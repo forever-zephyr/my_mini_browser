@@ -14,6 +14,14 @@ on:
         type: string
         description: Reuse this workflow's completed archives for the selected target
         required: false
+      repair:
+        type: string
+        description: Rebuild a single missing archive (0-11) from parts_run
+        required: false
+      repaired_run:
+        type: string
+        description: Reuse the selected replacement archive from an earlier repair
+        required: false
 permissions:
   contents: read
   actions: read
@@ -21,13 +29,13 @@ env:
   TARGET: ${{ inputs.target }}
 jobs:
   compile:
-    if: inputs.parts_run == ''
+    if: inputs.parts_run == '' || (inputs.repair != '' && inputs.repaired_run == '')
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        part: ${{ fromJSON(inputs.repair != '' && format('[{0}]', inputs.repair) || '[0,1,2,3,4,5,6,7,8,9,10,11]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,7 +46,9 @@ jobs:
           path: objects
           key: elf-191f82c-v1-${{ inputs.target }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: elf-191f82c-v1-${{ inputs.target }}-${{ matrix.part }}-
-      - run: python3 ci/elf_v8.py ${{ matrix.part }}
+      - run: python3 ci/elf_v8.py "$PART"
+        env:
+          PART: ${{ matrix.part }}
       - uses: actions/cache/save@v4
         if: "!cancelled()"
         with:
@@ -62,6 +72,8 @@ jobs:
         env:
           ICU: ${{ inputs.icu_run }}
           PARTS: ${{ inputs.parts_run }}
+          REPAIR: ${{ inputs.repair }}
+          PATCH_RUN: ${{ inputs.repaired_run }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -72,6 +84,8 @@ jobs:
           }
           verify "$ICU" icu
           if [[ -n "$PARTS" ]]; then verify "$PARTS" elf-v8; fi
+          if [[ -n "$REPAIR" ]]; then [[ -n "$PARTS" && "$REPAIR" =~ ^([0-9]|1[01])$ ]]; fi
+          if [[ -n "$PATCH_RUN" ]]; then [[ -n "$REPAIR" ]]; verify "$PATCH_RUN" elf-v8; fi
       - uses: actions/download-artifact@v4
         with:
           pattern: elf-${{ inputs.target }}-part-*
@@ -81,10 +95,18 @@ jobs:
           path: combined
       - uses: actions/download-artifact@v4
         with:
+          name: elf-${{ inputs.target }}-part-${{ inputs.repair }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.repaired_run || github.run_id }}
+          path: combined
+        if: inputs.repair != ''
+      - uses: actions/download-artifact@v4
+        with:
           name: icu71-data
           github-token: ${{ github.token }}
           run-id: ${{ inputs.icu_run }}
           path: combined
+      - run: cd combined && sha256sum -c SHA256SUMS
       - run: bash ci/elf-link.sh bootstrap
       - uses: actions/upload-artifact@v4
         with:
@@ -131,6 +153,13 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.parts_run || github.run_id }}
           merge-multiple: true
+          path: combined
+      - uses: actions/download-artifact@v4
+        if: inputs.repair != ''
+        with:
+          name: elf-${{ inputs.target }}-part-${{ inputs.repair }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.repaired_run || github.run_id }}
           path: combined
       - uses: actions/download-artifact@v4
         with:
