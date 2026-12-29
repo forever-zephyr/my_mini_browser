@@ -771,6 +771,30 @@ def reopen_tab(server, slow_exit):
     add = find('新建标签页')
     tap(add)
     find('·  Mini Browser', stop='页面已退出')
+
+    # Reuse the one-tab dialog coordinates. Dumping the view tree
+    # between taps would wait for idle and miss the shutdown window.
+    def press(node):
+        x, y = center(node)
+        return f'input tap {x} {y}'
+
+    def since_close():
+        events = adb('logcat', '-d', '--pid', first['host'], 'MiniBrowser:I', '*:S')
+        _, closed, current = events.rpartition('Releasing page slot 1')
+        assert closed and current.count('Waiting for previous page in slot 1') == 1, events
+        return current
+
+    def replace(old):
+        tap(find('标签页'))
+        close = find('关闭当前页')
+        now = monotonic()
+        adb('shell', f'{press(close)}; sleep .30; {press(tabs)}; sleep .40; {press(add)}')
+        elapsed = monotonic()-now
+        print('Close and reopen in', round(elapsed, 2), 'seconds, old PID', old, flush=True)
+        if slow_exit:
+            assert elapsed < 9
+            assert adb('shell', 'pidof', package+':page1', check=False) == old
+
     seen = set()
     for trial in range(1, 4):
         visit('http://127.0.0.1:8765/recover')
@@ -779,20 +803,7 @@ def reopen_tab(server, slow_exit):
         old = before['page1']
         assert before == dict(first, page1=old) and old not in seen
         seen.add(old)
-        tap(find('标签页'))
-        close = find('关闭当前页')
-        # Reuse the one-tab dialog coordinates. Dumping the view tree
-        # between taps would wait for idle and miss the shutdown window.
-        def press(node):
-            x, y = center(node)
-            return f'input tap {x} {y}'
-        now = monotonic()
-        adb('shell', f'{press(close)}; sleep .30; {press(tabs)}; sleep .40; {press(add)}')
-        elapsed = monotonic()-now
-        print('Close and reopen', trial, 'in', round(elapsed, 2), 'seconds, old PID', old, flush=True)
-        if slow_exit:
-            assert elapsed < 9
-            assert adb('shell', 'pidof', package+':page1', check=False) == old
+        replace(old)
         find('·  Mini Browser', 75, stop='页面已退出')
         after = processes()
         assert after == dict(first, page1=after['page1']) and after['page1'] not in seen, after
@@ -800,11 +811,30 @@ def reopen_tab(server, slow_exit):
         assert server.recoveries == trial
         if slow_exit:
             assert 'Holding retired second page' in adb('logcat', '-d', '--pid', old, 'MiniBrowser:I', '*:S')
+            assert since_close().count('Binding page slot 1') == 1
         print('Reopened with a fresh second page', after, flush=True)
     visit('http://127.0.0.1:8765/recover')
     find('·  Visit-4')
-    tap(find('标签页'))
-    tap(find('1  ·  Session-0'))
+    if slow_exit:
+        # A fourth replacement is cancelled before the old process dies.
+        # A queued death callback must not bind a page for the closed tab.
+        old = after['page1']
+        replace(old)
+        find('正在等待上一页退出', 6)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        assert adb('shell', 'pidof', package+':page1', check=False) == old
+        find('·  Session-0')
+        deadline = monotonic()+20
+        while adb('shell', 'pidof', package+':page1', check=False):
+            assert monotonic() < deadline, processes()
+            sleep(.4)
+        assert find('标签页').get('text') == '1'
+        assert 'Binding page slot 1' not in since_close()
+        after = first
+        print('Closing the waiting tab cancelled its binding', flush=True)
+    else:
+        tap(find('标签页'))
+        tap(find('1  ·  Session-0'))
     find('·  Session-0')
     adb('shell', 'input', 'tap', *screen(False))
     find('·  Session-1')
