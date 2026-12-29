@@ -164,13 +164,10 @@ bool MbWebView::setCursorInfoTypeByCache() { return false; } // Caller owns the 
             raise RuntimeError("Review upstream keyboard handling")
         return s[:start] + """#if defined(__BIONIC__)
 extern "C" void mmbKeyboardMode(int mode) __attribute__((weak));
-extern "C" void mmbRestoreInput(mbWebView id);
 #endif
 """ + s[start:s.index("{", start)] + """{
 #if defined(__BIONIC__)
     if (!mmbKeyboardMode) return;
-    if (state && state->type == ui::TEXT_INPUT_TYPE_NONE && m_mbWebView)
-        mmbRestoreInput(m_mbWebView->getWebviewHandle());
     int mode = 0;
     if (state && !state->always_hide_ime && state->mode != ui::TEXT_INPUT_MODE_NONE &&
         state->type != ui::TEXT_INPUT_TYPE_NONE &&

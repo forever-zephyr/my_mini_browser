@@ -17,6 +17,7 @@ void finish() {
 void MB_CALL_TYPE title(mbWebView, void*, const utf8* value) {
 #if defined(__ANDROID__)
     if (editing && value) {
+        static int step = 0;
         std::printf("Form title: %s\n",value);
         if (!std::strcmp(value, "Ready")) {
             mbPostToUiThreadDelay([](mbWebView,void*) {
@@ -25,11 +26,24 @@ void MB_CALL_TYPE title(mbWebView, void*, const utf8* value) {
                 mbFireMouseEvent(active,MB_MSG_LBUTTONDOWN,320,240,MB_LBUTTON);
                 mbFireMouseEvent(active,MB_MSG_LBUTTONUP,320,240,0);
             },nullptr,400);
-        } else if (!std::strcmp(value,"Focused")) {
+        } else if (step == 0 && !std::strcmp(value,"Focused")) {
+            ++step;
             mbPostToUiThreadDelay([](mbWebView,void*) {
-                mmbEdit(active,7,1,0,"测试42");
+                mmbEdit(active,11,1,0,"ceshi");
             },nullptr,250);
-        } else if (!std::strcmp(value,"Typed-测试42")) {
+        } else if (step == 1 && !std::strcmp(value,"Typed-ceshi")) {
+            ++step;
+            mmbEdit(active,11,1,0,"测试");
+        } else if (step == 2 && !std::strcmp(value,"Typed-测试")) {
+            ++step;
+            mmbEdit(active,7,1,0,"测试43");
+        } else if (step == 3 && !std::strcmp(value,"Typed-测试43")) {
+            ++step;
+            mmbEdit(active,13,1,0,"");
+        } else if (step == 4 && !std::strcmp(value,"Typed-测试4")) {
+            ++step;
+            mmbEdit(active,7,1,0,"2");
+        } else if (step == 5 && !std::strcmp(value,"Typed-测试42")) {
             title_ok=true;
             mbExitMessageLoop();
         }

@@ -91,6 +91,7 @@ def check(tls=None, ca=None, encoding=None):
                     assert proc.returncode == (5 if windows else 2), proc.returncode
                     if not (windows or ndk):
                         assert b"Network error -207" in proc.stderr, proc.stderr
+                        assert b"timed out" not in proc.stderr and not proc.stdout, proc
                     print("Untrusted TLS certificate refused", server.rejections, flush=True)
                 else:
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)

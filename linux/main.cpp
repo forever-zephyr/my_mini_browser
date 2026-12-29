@@ -18,6 +18,7 @@ struct Page {
     std::atomic<unsigned> generation{};
     // Stable contexts owned until engine shutdown, including cancelled timers.
     std::deque<Document> documents;
+    bool network_failed=false;
 };
 void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue value) {
     const auto& doc=*static_cast<Document*>(data);
@@ -98,12 +99,16 @@ int main(int argc,char** argv) try {
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");
     mbOnDocumentReadyInBlinkThread(view,ready,&page);
-    mbOnLoadUrlFail(view,[](mbWebView, void*, const char*, void*) {
+    mbOnLoadUrlFail(view,[](mbWebView, void* context, const char*, void*) {
+        auto& page=*static_cast<Page*>(context);
+        if (page.done || page.network_failed) return;
+        page.network_failed=true;
+        ++page.generation;
         auto reason=mmbNavigationError();
         mini::log_line(std::string("Main document request failed: ")+mini::navigation_error(reason));
         mini::log_line("Network error "+std::to_string(reason),true);
         mbExitMessageLoop();
-    },nullptr);
+    },&page);
     mini::log_line("Loading page");
     mbCallUiThreadAsync(load,&page,&view);
     mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr,
@@ -111,6 +116,10 @@ int main(int argc,char** argv) try {
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
+    if (page.network_failed) {
+        close(output);
+        return 2;
+    }
     if (!page.done) throw std::runtime_error("Page timed out or extraction failed");
     for (char& ch:page.result) if ((static_cast<unsigned char>(ch)<32 && ch!='\n' && ch!='\t') || ch==127) ch=' ';
     FILE* stream=fdopen(output,"w");
