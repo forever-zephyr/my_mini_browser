@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <utility>
 #include "mbvip/core/mb.h"
+extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 
 // The process owns one view and message loop. No Activity, JNIEnv or Java
 // object is retained. The visible Activity consumes the most recent frame.
@@ -79,9 +80,16 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         mbFireMouseEvent(view, MB_MSG_LBUTTONUP, x, y, 0);
         break;
     case 6: mbFireMouseWheelEvent(view, x, y, value, 0); break;
-    case 7: mbFireKeyPressEvent(view, value, 0, FALSE); break;
+    case 7: case 11: case 12: case 13:
+        mmbEdit(view, kind, x, y, text.c_str());
+        break;
     case 8:
+        if (value == 8 || value == 46) {
+            mmbEdit(view, kind, value, 0, "");
+            break;
+        }
         mbFireKeyDownEvent(view, value, 0, FALSE);
+        if (value == 13) mbFireKeyPressEvent(view, value, 0, FALSE);
         mbFireKeyUpEvent(view, value, 0, FALSE);
         break;
     case 9: mbSetZoomFactor(view, std::clamp(value, 50, 300) / 100.0f); break;
@@ -138,6 +146,11 @@ API jboolean JNICALL NAME(command)(JNIEnv* env, jclass, jint kind, jint x, jint 
     if (!running.load()) return false;
     auto url = kind == 1 ? mini::address(from(env, text)) : std::string{};
     if (kind == 1 && url.empty()) throw std::runtime_error("Invalid HTTP(S) address");
+    if (kind == 7 || kind == 11) {
+        url = from(env, text);
+        x = std::clamp(x, -262144, 262144);
+    }
+    if (kind == 13 && (x<0 || y<0 || x>262144 || y>262144)) return false;
     mbCallUiThreadAsync(execute, new Command{kind, x, y, value, std::move(url)}, nullptr);
     return true;
 } catch (const std::exception& ex) { fail(env, ex); return false; }

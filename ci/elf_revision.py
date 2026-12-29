@@ -48,6 +48,8 @@ def revise(root, target, units, *, android):
     from elf_system import services
     services(root, target, units, changed, patch)
     if android:
+        editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
+        patch("mbvip/core/mb.cpp", lambda s: s + "\n" + editing)
         # Android apps have no /dev/shm. Keep Chromium's private, unlinked
         # files and read-only descriptor checks in the app's cache directory.
         patch("base/files/file_util_posix.cc", lambda s: s.replace(

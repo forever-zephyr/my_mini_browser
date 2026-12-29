@@ -224,8 +224,7 @@ public final class Browser extends Activity {
             }
             int ch=event.getUnicodeChar();
             if (ch>=32 && Character.isValidCodePoint(ch) && !event.isCtrlPressed()) {
-                for(char c:Character.toChars(ch)) command(7,0,0,c,null);
-                return true;
+                return command(7,1,0,0,utf(new String(Character.toChars(ch))));
             }
             return super.onKeyDown(code,event);
         }
@@ -240,15 +239,25 @@ public final class Browser extends Activity {
             case 6: info.inputType|=InputType.TYPE_TEXT_VARIATION_URI; break;
             }
             info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
-            return new BaseInputConnection(this,false) {
+            return new BaseInputConnection(this,true) {
+                private boolean sendText(int kind,CharSequence text,int cursor) {
+                    if (text==null || text.length()>262144 || !hasFocus()) return false;
+                    byte[] bytes=utf(text.toString());
+                    if (bytes.length>262144) return false;
+                    try { return command(kind,cursor,0,0,bytes); }
+                    catch(IllegalArgumentException invalid) { return false; }
+                }
                 @Override public boolean commitText(CharSequence text,int cursor) {
-                    for(int i=0;i<text.length();i++) command(7,0,0,text.charAt(i),null);
-                    return true;
+                    return sendText(7,text,cursor);
+                }
+                @Override public boolean setComposingText(CharSequence text,int cursor) {
+                    return sendText(11,text,cursor);
+                }
+                @Override public boolean finishComposingText() {
+                    return hasFocus() && command(12,0,0,0,null);
                 }
                 @Override public boolean deleteSurroundingText(int before,int after) {
-                    for(int i=0;i<Math.min(before,256);i++) command(8,0,0,8,null);
-                    for(int i=0;i<Math.min(after,256);i++) command(8,0,0,46,null);
-                    return true;
+                    return hasFocus() && command(13,before,after,0,null);
                 }
                 @Override public boolean performEditorAction(int action) { return command(8,0,0,13,null); }
                 @Override public boolean sendKeyEvent(KeyEvent event) {
