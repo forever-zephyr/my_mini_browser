@@ -4,6 +4,18 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
+下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-05 22:48 至 22:57 到期。开发包仍在同一进程中运行多个网页，尚未完成渲染进程隔离、依赖升级和许可复核。
+
+| 平台与构建 | 获取及启动 | ZIP SHA-256 |
+| --- | --- | --- |
+| [Windows x64 · 4ffcd42](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545927955) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545927955/artifacts/18154068432)，运行 `MyMiniBrowser.exe` | `7c9b5428a1195c210353be0aa4317c7b54e9a337c7dbef5b415d4b1ac1fadd9c` |
+| [Linux x64 · 108d1d2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544199099) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544199099/artifacts/18154866543)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `f0af39f85d3693495ece164153806f19839e0afacde0d452afea5997d0a06946` |
+| [Android arm64 · 108d1d2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544221093) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544221093/artifacts/18154936177)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `3c222d0ff294d475d0f37c929b45ddabc61f38ca525582bb95d179759a4ae5e6` |
+
+Windows 使用已从源码生成的内核分片重链，UPX 后为 27,972,096 字节。Linux 和 Android 各完成 20 个分片的全量构建。Android 开发包按次签名，升级前请导出要保留的配置。上述 APK 的 SHA-256 为 `b4ebd51dd5ea86321fab2d40712dae2cde2e59c1955d643b73d27548391fafad`。
+
+### 早期开发包，仅用于追溯
+
 | 平台 | 获取及启动 | 已验证范围 |
 | --- | --- | --- |
 | Windows x64 | [开发 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270/artifacts/18139805755)，解压运行 `MyMiniBrowser.exe` | Win32 窗口、脚本、HTTP(S)、证书拒绝、配置、WebDAV、UPX |
@@ -17,6 +29,14 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 `windows/main.cpp` 使用 Win32 控件和 MiniBlink 子窗口。标题显示版本，工具栏依次提供后退、前进、刷新、主页和前往。按 `Ctrl+L` 聚焦地址栏，输入完整 HTTP 或 HTTPS 网址并回车。省略协议时默认使用 HTTPS。`core/browser.hpp` 负责版本和输入处理。地址栏的协议限制仅对用户输入生效，不能替代网页隔离。
 
 仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需扩大网站兼容性测试、评估进程隔离、更新依赖和完成许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
+
+## 多标签和附件
+
+Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标签，最多打开 8 个。Android 点击底栏的标签数量可新建、选择或关闭标签，最多打开 4 个。两端都会保留最后一个标签。每个标签有独立的页面、脚本状态和导航记录，所有标签共用主页、书签、缩放和本次进程内的最近访问列表。关闭应用后不恢复标签。
+
+`core/attachment.hpp` 接收浏览内核识别为附件的 HTTP(S) 主文档响应，只接受状态码 200。每次接收一个附件，最多在内存中收取 16 MiB 的文件数据。服务器未提供长度时，超过上限会丢弃数据，网络请求可能继续到响应结束。客户端忽略服务器给出的文件名，不自动打开文件。Windows 询问是否保存，Android 通过系统文件选择器指定位置，Linux 需要显式传入 `--download`。Windows 和 Linux 均不覆盖已存在的文件。
+
+[Android 14 模拟器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545201740)通过系统选择器保存附件，逐字节验证了 131,072 字节。切回第一页后，点击计数从 49 继续到 50，关闭第一页后第二页的表单仍能获得焦点。Windows 在压缩前后检查双标签切换、关闭及保留页脚本。[Windows 界面回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52549128249)在临时配置目录启动压缩后的程序，从地址栏请求两次附件，第一次取消保存，第二次在原生窗口输入中文文件名，核对实际保存的 131,072 字节和正常退出。
 
 ## 上游版本
 
@@ -148,12 +168,15 @@ mmb --verison
 mmb -h
 mmb example.org
 mmb --timeout 20 --wait-ms 1500 --title example.org
+mmb --timeout 60 --download ./report.bin "$ATTACHMENT_URL"
 mmb --home example.org --zoom 115 --bookmark example.org/docs --export settings.mmb
 mmb -d -color --title --timeout 45 --open-home
 mmb --import settings.mmb --list
 mmb --push
 mmb --pull
 ```
+
+下载示例中的 `ATTACHMENT_URL` 需指向实际返回附件的 HTTP(S) 地址。如果响应为普通网页或目标文件已存在，命令会报错退出。[Linux 下载回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52547444520)逐字节核对了正好 16 MiB 的文件。已知或未知总长度时超出上限、响应提前结束、HTTP 503 四种情况均会报错，未留下目标文件或临时文件。
 
 WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定。详细日志开关 `-d`、`-debug`、`--debug`、`-v` 互为别名。只有指定 `-color` 且标准错误连接到支持颜色的终端时才启用颜色。`NO_COLOR` 可禁止着色。
 
@@ -173,7 +196,9 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 三端用 `tests/navigation.py` 验证可信 HTTPS 下的 gzip、deflate 和 Brotli 响应以及不受信任证书的拒绝行为。Linux 与 Android 的 curl 分别从源码静态链接 zlib 和 Brotli，独立前缀避免与内核其他版本混用。网络库来源见 [DEPENDENCIES.md](DEPENDENCIES.md)。诊断开关 `-d` 会额外输出网络错误码。
 
-在 [compatibility.yml](.github/workflows/compatibility.yml) 中填写同时带有 `linux-x64-development` 和 `cli-symbols` 的成功运行号，可分别执行公开站点和 Apache WebDAV 检查。公网检查使用新的临时配置目录，不带入同步环境变量。符号表单独保存，方便从异常栈定位函数。
+在 [compatibility.yml](.github/workflows/compatibility.yml) 中选择平台，将对应构建的成功运行号填入 `build`。Linux 构建需提供 `linux-x64-development` 和 `cli-symbols`，Windows 构建需提供 `windows-x64-development`。Android 使用 [android-ui.yml](.github/workflows/android-ui.yml)，填写 APK 的构建号并勾选 `public_sites`。默认的浏览和配置恢复回归分别运行在两台全新的模拟器上，使用运行器上的临时服务器。
+
+[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545339198) 已在新的配置目录下验证 example.org 和 IANA 示例域名说明页的标题与正文，另一个作业验证 Apache WebDAV。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52546698825) 核对主文档地址、窗口可见性、版本和标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545957761) 通过地址栏访问相同站点，核对显示地址和标题。
 
 [首次解码复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)在 IANA 页面加载远程字体时发现缺少本地替代字体。目录字体管理器现在把通用字体族映射到平台已安装的字体。Linux 与 Android 离屏检查会测量文字的布局宽高，Linux 还会模拟外部字体下载失败。[公网复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52536895435)在 Linux 上分别验证了 example.org 和 IANA 示例域名说明页的标题及正文。这两个网页只覆盖公开文档浏览，不代表登录、媒体播放或复杂应用可用。
 
@@ -191,7 +216,9 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 `android/Browser.java` 使用系统控件和位图视图。地址栏访问 HTTP(S)，底栏支持前进、后退、主页、刷新和菜单。长按网页输入位置可调出键盘。菜单可管理书签、主页和缩放，通过系统文件选择器导入导出，或使用 HTTPS WebDAV 文件地址同步。同步只替换配置，不传输网站数据和密码。应用只使用 AndroidCAStore 的系统信任根，启动时在私有目录原子更新证书文件。系统证书不可用时会停止启动。
 
-`android/host.cpp` 在独立线程运行 MiniBlink，由 UI 消费最新位图。应用进程持有唯一会话，Activity 重建不保留 Java 界面引用。静态链接浏览器和 C++ 依赖进入 `libmmb.so`，Android 平台通过 JNI 加载它。仅允许 libc、libm、libdl、liblog、libandroid、libjnigraphics 系统库。APK 和 JNI 动态库不使用 UPX。开发包使用隔离包名 `org.minibrowser.mmb.dev` 和单次 CI 临时签名，不可用作正式升级包。
+`android/host.cpp` 在独立线程运行 MiniBlink。每个标签拥有一个视图和位图缓冲，界面只复制活动标签的最新画面。关闭时先移除视图注册，再销毁内核视图，迟到的回调会被丢弃。Activity 重建不保留旧的 Java 界面引用。浏览器和 C++ 依赖静态链接进 `libmmb.so`，Android 平台通过 JNI 加载它。仅允许 libc、libm、libdl、liblog、libandroid、libjnigraphics 系统库。APK 和 JNI 动态库不使用 UPX。开发包使用隔离包名 `org.minibrowser.mmb.dev` 和单次 CI 临时签名，不可用作正式升级包。
+
+[配置恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52548430869/job/162584112105)使用 Android 系统文件选择器导出 `profile.mmb`，对比文件中的书签和 125% 缩放。只在新建的 Actions 模拟器上清除临时应用数据，确认缩放回到 100% 后，选择同一文件导入。重启进程后缩放仍为 125%，点击恢复的书签可以重新加载测试页。此测试未连接真机或远端 WebDAV 账户。
 
 [Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-host.yml) 编译 Java、DEX、清单、JNI 和共享配置代码。完整链接另由内核工作流完成，检查依赖、16 KiB 对齐和签名。源码检查、内核运行、APK 安装和真机操作是不同的验证步骤。当前尚无真机验收结果。
 
