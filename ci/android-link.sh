@@ -3,9 +3,9 @@ set -euo pipefail
 source ci/android-input.sh
 so=app/lib/arm64-v8a/libmmb.so
 echo '{ global: Java_org_minibrowser_mmb_dev_Browser_*; local: *; };' > app/jni.map
-"$cc" -shared -static-libstdc++ -Wl,-soname,libmmb.so,--no-undefined,--gc-sections,--error-limit=0 \
+"$cc" -shared -fPIC -std=c++20 -Oz -static-libstdc++ -Wl,--wrap=abort -Wl,-soname,libmmb.so,--no-undefined,--gc-sections,--error-limit=0 \
   -Wl,-z,max-page-size=16384,-z,relro,-z,now,-z,noexecstack,--version-script=app/jni.map \
-  -o "$so" app/{host,profile,webdav}.o -Wl,--start-group kernel*.a libminiv8.a fonts/android/libfreetype.a \
+  -o "$so" app/{host,profile,webdav}.o ci/android-diagnostic.cpp -Wl,--start-group kernel*.a libminiv8.a fonts/android/libfreetype.a \
   net/lib/lib{curl,ssl,crypto}.a -Wl,--end-group -ljnigraphics -llog -landroid -ldl -lm 2>&1 | tee android-link.log
 "$ndk/llvm-readelf" -d "$so" | tee app/dependencies.txt
 if grep 'NEEDED' app/dependencies.txt | grep -vE '\[(libc|libm|libdl|liblog|libandroid|libjnigraphics)\.so\]'; then exit 1; fi
@@ -21,6 +21,7 @@ for fields in segments:
     if alignment < 16384 or alignment & (alignment - 1) or (address - offset) % alignment:
         raise SystemExit(f"Invalid LOAD alignment: {fields}")
 PY
+"$ndk/llvm-nm" --numeric-sort --defined-only "$so" > app/native-symbols.txt
 "$ndk/llvm-strip" --strip-unneeded "$so"
 "$ndk/llvm-nm" -D --defined-only "$so" | awk '{print $NF}' | sort > app/exports.txt
 printf 'Java_org_minibrowser_mmb_dev_Browser_%s\n' command copy settings start status version | diff -u - app/exports.txt

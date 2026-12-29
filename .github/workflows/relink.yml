@@ -75,6 +75,7 @@ jobs:
           path: |
             link.log
             android-link.log
+            app/native-symbols.txt
             compiled/*json
             compiled/*txt
           retention-days: 3

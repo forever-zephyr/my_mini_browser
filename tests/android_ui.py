@@ -53,8 +53,12 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+pids = set()
+
+
 def start():
     print(adb('shell', 'am', 'start', '-W', '-n', package+'/.Browser'), flush=True)
+    pids.update(adb('shell', 'pidof', package, check=False).split())
 
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
@@ -85,6 +89,9 @@ try:
         print('Bookmark survived process restart', flush=True)
         server.shutdown()
 except Exception:
+    for pid in pids:
+        print(adb('logcat', '--pid', pid, '-d', '-t', '180', check=False))
+    print(adb('logcat', '-d', 'MiniBrowser:E', '*:S', check=False))
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
