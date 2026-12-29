@@ -15,7 +15,10 @@ bool pageToken(PageHandle& token) {
     alignas(DWORD) BYTE admin[SECURITY_MAX_SID_SIZE];
     DWORD size=sizeof(admin);
     SID_AND_ATTRIBUTES disabled{admin,0};
-    return OpenProcessToken(GetCurrentProcess(),TOKEN_DUPLICATE|TOKEN_QUERY,&current.value)
+    // CreateRestrictedToken preserves the handle access mask. The host must
+    // be able to assign the copy as the primary token in CreateProcessAsUserW.
+    constexpr DWORD access=TOKEN_DUPLICATE|TOKEN_QUERY|TOKEN_ASSIGN_PRIMARY;
+    return OpenProcessToken(GetCurrentProcess(),access,&current.value)
         && CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)
         && CreateRestrictedToken(current.value,DISABLE_MAX_PRIVILEGE,1,&disabled,
                                   0,nullptr,0,nullptr,&token.value);
