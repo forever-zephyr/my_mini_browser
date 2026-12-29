@@ -110,6 +110,15 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
             ++step;
             mmbEdit(active,7,1,0,"2");
         } else if (step == 5 && !std::strcmp(value,"Typed-测试42")) {
+            ++step;
+            mmbEdit(active,7,1,0,"🚀");
+        } else if (step == 6 && !std::strcmp(value,"Typed-测试42🚀")) {
+            ++step;
+            mmbEdit(active,7,0,0,"𠮷");
+        } else if (step == 7 && !std::strcmp(value,"Typed-测试42🚀𠮷")) {
+            ++step;
+            mmbEdit(active,18,1,1,"");
+        } else if (step == 8 && !std::strcmp(value,"Typed-测试42")) {
             title_ok=true;
             mbExitMessageLoop();
         }

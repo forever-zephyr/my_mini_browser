@@ -133,7 +133,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         mbFireMouseEvent(view, MB_MSG_LBUTTONUP, x, y, 0);
         break;
     case 6: mbFireMouseWheelEvent(view, x, y, value, 0); break;
-    case 7: case 11: case 12: case 13:
+    case 7: case 11: case 12: case 13: case 18:
         mmbEdit(view, kind, x, y, text.c_str());
         break;
     case 8:
@@ -207,7 +207,7 @@ API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint
         url = from(env, text);
         x = std::clamp(x, -262144, 262144);
     }
-    if (kind == 13 && (x<0 || y<0 || x>262144 || y>262144)) return false;
+    if ((kind == 13 || kind == 18) && (x<0 || y<0 || x>262144 || y>262144)) return false;
     mbCallUiThreadAsync(execute, new Command{kind,x,y,value,std::move(url)}, nullptr);
     return true;
 } catch (const std::exception& ex) { fail(env, ex); return false; }

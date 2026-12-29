@@ -18,6 +18,8 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
                 ime->FinishComposingText(blink::WebInputMethodController::kKeepSelection);
             } else if (action == 13) {
                 frame->DeleteSurroundingText(before, after);
+            } else if (action == 18) {
+                frame->DeleteSurroundingTextInCodePoints(before, after);
             } else if (action == 8) {
                 frame->ExecuteCommand(blink::WebString::FromUTF8(before == 8 ? "DeleteBackward" : "DeleteForward"));
             } else {

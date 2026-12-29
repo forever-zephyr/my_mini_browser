@@ -334,6 +334,7 @@ public final class Browser extends Activity {
     private class Page extends View {
         Bitmap bitmap;
         int keyboardMode;
+        private InputConnection editor;
         long lastTap=-10000;
         final GestureDetector gestures;
         Page() {
@@ -392,9 +393,19 @@ public final class Browser extends Activity {
             case 6: info.inputType|=InputType.TYPE_TEXT_VARIATION_URI; break;
             }
             info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
-            return new BaseInputConnection(this,true) {
+            final long owner=activeTab;
+            return editor=new BaseInputConnection(this,true) {
+                // Android can finish queued edits after a tab switch or
+                // restartInput. Only the connection that owns this View may edit.
+                private boolean currentEditor() {
+                    return editor==this && owner==activeTab && hasFocus() && isAttachedToWindow();
+                }
+                @Override public void closeConnection() {
+                    super.closeConnection();
+                    if (editor==this) editor=null;
+                }
                 private boolean sendText(int kind,CharSequence text,int cursor) {
-                    if (text==null || text.length()>262144 || !hasFocus()) return false;
+                    if (text==null || text.length()>262144 || !currentEditor()) return false;
                     byte[] bytes=utf(text.toString());
                     if (bytes.length>262144) return false;
                     try { return command(kind,cursor,0,0,bytes); }
@@ -407,13 +418,23 @@ public final class Browser extends Activity {
                     return sendText(11,text,cursor);
                 }
                 @Override public boolean finishComposingText() {
-                    return hasFocus() && command(12,0,0,0,null);
+                    return currentEditor() && command(12,0,0,0,null);
+                }
+                private boolean deleteAround(int kind,int before,int after) {
+                    return before>=0 && after>=0 && before<=262144 && after<=262144 &&
+                           currentEditor() && command(kind,before,after,0,null);
                 }
                 @Override public boolean deleteSurroundingText(int before,int after) {
-                    return hasFocus() && command(13,before,after,0,null);
+                    return deleteAround(13,before,after);
                 }
-                @Override public boolean performEditorAction(int action) { return command(8,0,0,13,null); }
+                @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) {
+                    return deleteAround(PageService.DELETE_CODE_POINTS,before,after);
+                }
+                @Override public boolean performEditorAction(int action) {
+                    return currentEditor() && command(8,0,0,13,null);
+                }
                 @Override public boolean sendKeyEvent(KeyEvent event) {
+                    if (!currentEditor()) return false;
                     int key;
                     switch(event.getKeyCode()) {
                     case KeyEvent.KEYCODE_DEL: key=8; break;
