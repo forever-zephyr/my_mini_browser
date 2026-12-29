@@ -74,8 +74,9 @@ SSLCertificateKeyFile "{root}/key.pem"
 
 
 if __name__ == "__main__":
+    import site_data
     app = Path(sys.argv[1]).resolve()
-    with TemporaryDirectory() as temp, apache(Path(temp)) as (env, remote, _):
+    with TemporaryDirectory() as temp, apache(Path(temp)) as (env, remote, dav_port):
         root = Path(temp)
 
         def cli(profile, *args, conflict=False):
@@ -99,3 +100,13 @@ if __name__ == "__main__":
         cli(b, "--pull")
         assert a.read_bytes() == b.read_bytes() == remote.read_bytes()
         print("Apache mod_dav_fs HTTPS create, read, update, stale conflict and refresh passed")
+        with site_data.site() as page:
+            # Only the new page process gets the TCP port selection. The host
+            # must be able to fetch a fresh profile from the separate DAV port.
+            assert dav_port != page.server_port
+            fresh = root / "fresh" / "settings.mmb"
+            url = f"http://127.0.0.1:{page.server_port}/empty"
+            assert cli(fresh, "--pull", "--allow-tcp-port", str(page.server_port),
+                       "--title", url) == "Storage-empty\n"
+            assert fresh.read_bytes() == remote.read_bytes() and page.visits == ["empty"]
+            print("Host DAV pull and page-only TCP restriction verified on separate ports")
