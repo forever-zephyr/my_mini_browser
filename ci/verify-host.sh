@@ -11,4 +11,5 @@ if [[ "$TARGET" == linux ]]; then
 else
   test "$TARGET" == android
   test -s app/MiniBrowser-dev.apk
+  python3 tests/navigation.py ./page-check
 fi

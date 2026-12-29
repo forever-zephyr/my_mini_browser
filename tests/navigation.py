@@ -14,7 +14,7 @@ class Page(BaseHTTPRequestHandler):
         if self.path != "/page":
             return self.send_error(404)
         self.server.requested = True
-        body = (b'<!doctype html><meta charset="utf-8"><body><p id=x>7</p><script>'
+        body = (b'<!doctype html><meta charset="utf-8"><style>html{background:#00ff00}</style><body><p id=x>7</p><script>'
                 b'for(const n of ["mbConsoleLog","mbQuery","mbSendToNative","__setMbQuery__"])'
                 b'if(n in globalThis)throw Error("native binding present");'
                 b'x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
@@ -41,6 +41,7 @@ class Server(HTTPServer):
 
 app = Path(sys.argv[1]).resolve()
 windows = app.suffix.lower() == ".exe"
+ndk = app.name == "page-check"
 
 
 def check(tls=None, ca=None):
@@ -57,7 +58,9 @@ def check(tls=None, ca=None):
         try:
             negative = tls and not ca
             cases = [(["--check-http", url], None)] if windows else [(["-d","--timeout", "10", url], b"Result 42")]
-            if not windows and not negative:
+            if ndk:
+                cases = [([url], None)]
+            elif not windows and not negative:
                 cases.insert(0, (["-d","--title", url], b"Mini-42"))
             for args, expected in cases:
                 server.requested = False

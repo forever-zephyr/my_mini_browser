@@ -4,11 +4,12 @@
 
 namespace {
 bool title_ok, pixels_ok;
+const char* network_url;
 void finish() {
     if (title_ok && pixels_ok) mbExitMessageLoop();
 }
 void MB_CALL_TYPE title(mbWebView, void*, const utf8* value) {
-    if (value && std::strcmp(value, "Blink-42") == 0) title_ok = true;
+    if (value && std::strcmp(value, network_url ? "Mini-42" : "Blink-42") == 0) title_ok = true;
     finish();
 }
 void MB_CALL_TYPE paint(mbWebView, void*, const void* data, const mbRect*, int w, int h) {
@@ -20,11 +21,17 @@ void MB_CALL_TYPE paint(mbWebView, void*, const void* data, const mbRect*, int w
 void MB_CALL_TYPE load(void* handle, void*) {
     auto view = *static_cast<mbWebView*>(handle);
     mbResize(view, 640, 480);
+    if (network_url) {
+        mbLoadURL(view, network_url);
+        return;
+    }
     mbLoadHtmlWithBaseUrl(view, "<!doctype html><style>html{background:#00ff00}</style><p id=x>7</p>"
         "<script>document.title='Blink-'+(Number(document.getElementById('x').textContent)*6)</script>", "about:blank");
 }
 }
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2) network_url = argv[1];
+    else if (argc != 1) return 4;
 #if defined(__ANDROID__)
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
@@ -37,6 +44,8 @@ int main() {
     mbOnTitleChanged(view, title, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbCallUiThreadAsync(load, &view, nullptr);
+    if (network_url)
+        mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
     std::puts("Running view loop");
     mbRunMessageLoop();
     mbDestroyWebView(view);
