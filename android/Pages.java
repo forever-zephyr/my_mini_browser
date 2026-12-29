@@ -39,6 +39,7 @@ final class Pages {
         final long created=SystemClock.elapsedRealtime();
         Messenger service;
         boolean bound,ready,dead;
+        int writes;
         String title="",url="",error="",pending;
         int flags=4,keyboard;
         String download="",size="";
@@ -73,6 +74,20 @@ final class Pages {
         }
         void lost() {
             failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
+        }
+        boolean canSleep() {
+            return this!=selected && ready && bound && !dead && (flags&4)==0 && error.isEmpty() &&
+                   !origin(url).isEmpty() && download.isEmpty() && writes==0;
+        }
+        void sleepPage() {
+            // Keep the tab identity and its committed address. Selecting it
+            // must not issue a network request or replay the prior navigation.
+            release();
+            dead=true;
+            flags=keyboard=0;
+            title="已休眠 · "+(title.isEmpty()?url:title);
+            error="此标签已释放内存。选择“重新访问”可重新加载上方地址，之前的页面状态无法恢复。";
+            dirty=true;
         }
         private void failed(String heading,String message) {
             if (dead || !tabs.contains(this)) return;
@@ -268,6 +283,27 @@ final class Pages {
         return selected;
     }
     int index() { return tabs.indexOf(selected); }
+    // Snapshot the individual generations and addresses shown to the user.
+    // A page can change while the confirmation dialog is open.
+    final class SleepPlan {
+        private final Tab keep=selected;
+        private final Map<Tab,String> targets=new LinkedHashMap<>();
+        SleepPlan() {
+            if (keep!=null && keep.ready)
+                for (Tab tab:tabs) if (tab.canSleep()) targets.put(tab,tab.url);
+        }
+        int count() { return targets.size(); }
+        int apply() {
+            if (selected!=keep || keep==null || !keep.ready) return 0;
+            int count=0;
+            for (Tab tab:tabs) if (tab.canSleep() && tab.url.equals(targets.get(tab))) {
+                tab.sleepPage();
+                ++count;
+            }
+            return count;
+        }
+    }
+    SleepPlan planSleep() { return new SleepPlan(); }
     String[] labels() {
         String[] out=new String[tabs.size()];
         for (int i=0;i<tabs.size();i++) {
@@ -286,13 +322,18 @@ final class Pages {
                 Message msg=Message.obtain(null,SAVE);
                 msg.getData().putLong("offer",token&0xffffffffL);
                 if (file!=null) {
+                    ++tab.writes;
                     msg.getData().putParcelable("fd",file);
                     msg.replyTo=new Messenger(new Handler(Looper.getMainLooper(),reply->{
+                        --tab.writes;
                         result.complete(reply.what==SAVED && reply.arg1==1);
                         return true;
                     }));
                 }
-                if (!tab.send(msg)) result.complete(false);
+                if (!tab.send(msg)) {
+                    if (file!=null) --tab.writes;
+                    result.complete(false);
+                }
                 else if (file==null) result.complete(true);
                 return;
             }

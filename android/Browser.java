@@ -290,9 +290,24 @@ public final class Browser extends Activity {
                 if (tabTitles.length>=4) notice("最多同时打开 4 个标签页");
                 else switchTab(14,0);
             });
-        if (tabTitles.length>1)
+        if (tabTitles.length>1) {
             dialog.setNegativeButton("关闭当前页",(d,k)->switchTab(16,0));
+            if (pages.planSleep().count()>0)
+                dialog.setNeutralButton("释放内存",(d,k)->confirmSleep());
+        }
         dialog.show();
+    }
+    private void confirmSleep() {
+        Pages.SleepPlan plan=pages.planSleep();
+        if (plan.count()==0) { notice("没有可休眠的后台网页"); return; }
+        new AlertDialog.Builder(this).setTitle("休眠 "+plan.count()+" 个后台标签？")
+            .setMessage("只保留这些标签的标题和地址，未保存的表单、脚本状态和前进后退记录会丢失。"
+                +"当前标签不受影响。选回休眠标签后，可手动重新访问。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("休眠",(d,k)->{
+                int count=plan.apply();
+                notice(count==0?"没有可休眠的后台网页":"已休眠 "+count+" 个后台标签");
+            }).show();
     }
     private void switchTab(int op,int index) {
         content.requestFocus();

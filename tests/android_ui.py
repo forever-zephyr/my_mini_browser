@@ -109,6 +109,10 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/recover':
             self.server.recoveries += 1
             body = f"<!doctype html><script>document.title='Visit-'+{self.server.recoveries}</script>".encode()
+        elif re.fullmatch(r'/tab/[123]', self.path):
+            self.server.tab_visits.append(self.path)
+            title = f'Tab-{self.path[-1]}-visit-{self.server.tab_visits.count(self.path)}'
+            body = f'<!doctype html><title>{title}</title><p>{title}</p>'.encode()
         elif self.path == '/page':
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
@@ -670,6 +674,74 @@ def dav_round_trip(root, endpoint, remote, port):
     print('Apache WebDAV create, update, conflict and pull survived Android restart', flush=True)
 
 
+def sleep_tabs(server):
+    server.rotations = 0
+    server.tab_visits = []
+    root = 'http://127.0.0.1:8765'
+    visit(root+'/rotate')
+    find('·  Session-0')
+    screen(False)
+    first = processes()
+    assert set(first) == {'host', 'page0'}
+    paths = ['/tab/1', '/tab/2', '/tab/3']
+    pending = iter(paths)
+
+    def open_page():
+        path = next(pending)
+        visit(root+path)
+        find('·  Tab-'+path[-1]+'-visit-1')
+
+    def switch(label):
+        tap(find('标签页'))
+        tap(find(label))
+
+    def confirm(action):
+        tap(find('标签页'))
+        tap(find('释放内存', button=True))
+        find('休眠 3 个后台标签')
+        find('未保存的表单')
+        tap(find(action, button=True))
+
+    fill_tabs(open_page)
+    switch('1  ·  Session-0')
+    screen(False)
+    before = memory('four-before-sleep')
+    full = processes()
+    confirm('取消')
+    assert processes() == full and server.tab_visits == paths
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-1')
+    confirm('休眠')
+    deadline = monotonic()+20
+    while processes() != first:
+        if monotonic() > deadline:
+            raise RuntimeError(('Background services still present', processes()))
+        sleep(.4)
+    assert find('标签页').get('text') == '4'
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-2')
+    after = memory('after-sleep')
+    assert after < before and server.rotations == 1
+    tap(find('标签页'))
+    for n in (1, 2, 3):
+        find(f'{n+1}  ·  已休眠 · Tab-{n}-visit-1')
+    tap(find('3  ·  已休眠 · Tab-2-visit-1'))
+    find('此标签已释放内存')
+    assert find('android.widget.EditText').get('text') == root+'/tab/2'
+    assert processes() == first and server.tab_visits == paths
+    tap(find('重新访问', button=True))
+    find('·  Tab-2-visit-2', 120)
+    restored = processes()
+    assert restored == dict(first, page2=restored['page2']) and restored['page2'] != full['page2']
+    assert server.tab_visits == paths+['/tab/2']
+    switch('1  ·  Session-2')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-3')
+    assert processes() == restored and server.rotations == 1
+    print('Android manual tab sleep verified, PSS KiB before and after:', before, after,
+          'requests', server.tab_visits, flush=True)
+
+
 def stability(server, cycles):
     # Keep the first document and its original process alive across cycles.
     initial = processes()
@@ -807,6 +879,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'sleep':
+            sleep_tabs(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
             visibility_check()
             server.shutdown()
