@@ -70,6 +70,50 @@ def patch_host():
     # Chromium's non-owning callback type checks require the full loop type.
     dispatcher = root / "content/common/ThreadCall.cpp"
     dispatcher.write_bytes(b'#include "third_party/libuv/include/uv.h"\n' + dispatcher.read_bytes())
+    # The POSIX facade already provides LOWORD/HIWORD. Preserve signed
+    # coordinates for pointer events outside the client rectangle.
+    view = root / "content/browser/MbWebview.cpp"
+    code = view.read_bytes().decode("latin1").replace("\r\n", "\n")
+    code = code.replace('#include <windowsx.h>', '''#define GET_X_LPARAM(lp) static_cast<int16_t>(LOWORD(lp))
+#define GET_Y_LPARAM(lp) static_cast<int16_t>(HIWORD(lp))''')
+    code = code.replace("#if defined(USE_OZONE)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
+    code = code.replace("#else\n        if (IsLinuxOpenglDraw()", "#elif defined(MINI_GTK_HOST)\n        if (IsLinuxOpenglDraw()")
+    start = code.index("#if 0 // defined(OS_WIN)\n    mbPaintBitUpdatedCallback")
+    end = code.index("#endif", start)
+    # The updater holds the bitmap lock until onPaintUpdatedInUiThread
+    # returns. The receiving host must copy any pixels it needs to retain.
+    code = code[:start] + """#if !defined(MINI_GTK_HOST)
+    auto callback = getClosure().m_PaintBitUpdatedCallback;
+    if (callback && m_bitmapByte && !m_bitmapByteSize.IsEmpty()) {
+        gfx::Rect damage(x, y, cx, cy);
+        damage.Intersect(gfx::Rect(m_bitmapByteSize));
+        if (!damage.IsEmpty()) {
+            mbRect rect(damage.x(), damage.y(), damage.width(), damage.height());
+            callback(getWebviewHandle(), getClosure().m_PaintBitUpdatedParam, m_bitmapByte,
+                     &rect, m_bitmapByteSize.width(), m_bitmapByteSize.height());
+        }
+    }
+""" + code[end:]
+    view.write_bytes(code.encode("latin1"))
+    # Keep the MiniBlink compatibility HWND distinct from an Ozone widget
+    # or ANativeWindow. GTK alone needs an additional Cairo backing store.
+    for ext in ("h", "cpp"):
+        file = root / ("content/viz/OffscreenDisplayClient." + ext)
+        code = file.read_text(encoding="utf-8-sig")
+        code = code.replace("gfx::AcceleratedWidget m_hwnd", "HWND m_hwnd")
+        if ext == "h":
+            code = '#include <windows.h>\n' + code
+        else:
+            code = code.replace('#include "skia/ext/skia_utils_win.h"', '#include "third_party/skia/include/core/SkCanvas.h"')
+            code = code.replace("#if !BUILDFLAG(IS_WIN)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
+            code = code.replace("#if BUILDFLAG(IS_LINUX)\n    cairo_surface_t", "#if defined(MINI_GTK_HOST)\n    cairo_surface_t")
+            code = code.replace("#if !defined(OS_WIN)\n    if (m_surface)", "#if defined(MINI_GTK_HOST)\n    if (m_surface)")
+            code = code.replace("#else\n    surface = skia::GetNativeDrawingContext", "#elif defined(OS_WIN)\n    surface = skia::GetNativeDrawingContext")
+            code = code.replace("#else\n    if (!m_isWebWindowMode)", "#elif defined(MINI_GTK_HOST)\n    if (!m_isWebWindowMode)")
+        file.write_text(code)
+    device = root / "components/viz/service/display_embedder/software_output_device_winlinux.cc"
+    code = device.read_text(encoding="utf-8-sig").replace("#include <cairo.h>", "")
+    device.write_text(code)
 
 
 def android_interfaces(out):
@@ -168,7 +212,9 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
             print("Android IDL generation failed", ex.returncode, flush=True)
     for unit in ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
                  "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp",
-                 "content/common/ThreadCall.cpp", "content/browser/MbWebview.cpp"):
+                 "content/common/ThreadCall.cpp", "content/browser/MbWebview.cpp",
+                 "content/viz/OffscreenDisplayClient.cpp",
+                 "components/viz/service/display_embedder/software_output_device_winlinux.cc"):
         name = target + "-" + Path(unit).stem
         argv = [compiler, *opts, "-c", unit, "-o", "../" + name + ".o"]
         proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace")
