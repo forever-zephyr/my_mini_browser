@@ -45,5 +45,7 @@ def revise(root, target, units):
             end = code.index("\n}", fallback)
             return code[:start] + code[function:fallback] + "    return GetLastResortFallbackFont(font_description);" + code[end:]
         patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
+    from elf_system import services
+    services(root, target, units, changed, patch)
     changed.add("../ci/elf-page.cpp")
     return changed

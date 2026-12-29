@@ -12,6 +12,8 @@ if not 0 <= index < parts:
     raise ValueError("Invalid kernel shard")
 prepare_renderer(root)
 restrict_defaults(root)
+from view_defaults import remove_debug_bridge
+remove_debug_bridge(root)
 from tls_defaults import secure_sources
 secure_sources(root, windows=True)
 

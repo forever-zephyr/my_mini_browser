@@ -12,7 +12,7 @@ class Page(BaseHTTPRequestHandler):
             return self.send_error(404)
         self.server.requested = True
         body = (b'<!doctype html><meta charset="utf-8"><body><p id=x>7</p>'
-                b'<script>x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
+                b'<script>if(typeof mbConsoleLog!=="undefined")throw Error("debug bridge present");x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
