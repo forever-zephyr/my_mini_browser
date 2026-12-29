@@ -1,0 +1,11 @@
+/ref/
+/build/
+.gradle/
+local.properties
+*.jks
+*.keystore
+*.apk
+*.exe
+*.so
+*.dll
+.env

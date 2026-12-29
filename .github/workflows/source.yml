@@ -1,0 +1,67 @@
+name: Source dependencies
+on:
+  push:
+    paths: ['ci/**', 'tests/**', '.github/workflows/source.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {task: curl, arch: x86, kernel: '49', rev: 60e9e0e3d2d2bec8e4625dd1252d9e5ec1125ad7}
+          - {task: curl, arch: x64, kernel: '49', rev: 60e9e0e3d2d2bec8e4625dd1252d9e5ec1125ad7}
+          - {task: inventory, arch: x64, kernel: '132', rev: 191f82c33fc0ff9ddaeedab90e6406a54a8e76c6}
+          - {task: thunks, arch: x64, kernel: '132', rev: 191f82c33fc0ff9ddaeedab90e6406a54a8e76c6}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned source and discard precompiled inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir upstream out
+          curl -fLsS --retry 3 'https://codeload.github.com/weolar/miniblink${{ matrix.kernel }}/tar.gz/${{ matrix.rev }}' | tar -xz -C upstream --strip-components=1 --exclude='*.[lL][iI][bB]' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.res' --exclude='*.a' --exclude='*.o' --exclude='*.vcxproj.user'
+          echo "weolar/miniblink${{ matrix.kernel }} @ ${{ matrix.rev }}" > out/source.txt
+      - if: matrix.task == 'thunks'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pair in YY-Thunks:6214e558dcbd9f21c78b51e45787d290701aa4b8 LibMaker:a5c5d1966c515c3b0b6bed7ec79b687e7adad26b CppHelper:1c5b169b7ad7823e81481b208119014418817e8a; do
+            mkdir "${pair%:*}"
+            curl -fLsS --retry 3 "https://codeload.github.com/Chuyu-Team/${pair%:*}/tar.gz/${pair#*:}" | tar -xz -C "${pair%:*}" --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe'
+            echo "$pair" >> out/source.txt
+          done
+      - name: Build and link
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }} || exit /b 1
+          call ci\${{ matrix.task }}.cmd
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mb${{ matrix.kernel }}-${{ matrix.task }}-${{ matrix.arch }}
+          path: out/
+          retention-days: 5
+  ffmpeg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, i686]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/ffmpeg.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mb49-ffmpeg-${{ matrix.arch }}
+          path: out/
+          retention-days: 5
