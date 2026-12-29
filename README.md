@@ -4,15 +4,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-05 22:48 至 22:57 到期。开发包仍在同一进程中运行多个网页，尚未完成渲染进程隔离、依赖升级和许可复核。
+下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 00:04 至 00:35 到期。开发包仍在同一进程中运行多个网页，尚未完成渲染进程隔离、依赖升级和许可复核。Android 旧版曾在关闭标签时退出，新版仍需长期验证。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 4ffcd42](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545927955) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545927955/artifacts/18154068432)，运行 `MyMiniBrowser.exe` | `7c9b5428a1195c210353be0aa4317c7b54e9a337c7dbef5b415d4b1ac1fadd9c` |
-| [Linux x64 · 108d1d2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544199099) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544199099/artifacts/18154866543)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `f0af39f85d3693495ece164153806f19839e0afacde0d452afea5997d0a06946` |
-| [Android arm64 · 108d1d2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544221093) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52544221093/artifacts/18154936177)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `3c222d0ff294d475d0f37c929b45ddabc61f38ca525582bb95d179759a4ae5e6` |
+| [Windows x64 · b9b8067](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558549824) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558549824/artifacts/18159254178)，运行 `MyMiniBrowser.exe` | `4a6b7de864c7f4db81c478a491ae1d722b51674157f068096c92d76e13f13cad` |
+| [Linux x64 · b9b8067](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558592435) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558592435/artifacts/18161002539)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `d5add3025fb9412b4ae693ab87b99defeefe45813fa15bc673fbe6a77178f62b` |
+| [Android arm64 · 60c00d8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52564828386) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52564828386/artifacts/18162992077)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `4e386f4bc4d814de316fb43f6fdba67a0ba678f33adb76634d98887a3f252365` |
 
-Windows 使用已从源码生成的内核分片重链，UPX 后为 27,972,096 字节。Linux 和 Android 各完成 20 个分片的全量构建。Android 开发包按次签名，升级前请导出要保留的配置。上述 APK 的 SHA-256 为 `b4ebd51dd5ea86321fab2d40712dae2cde2e59c1955d643b73d27548391fafad`。
+Windows 使用已从源码生成的内核分片重链，UPX 后为 27,970,560 字节。Linux 完成 20 个分片的全量构建。Android 以 `b9b8067` 的全量构建为基准，重编关闭标签涉及的实现并重新链接，未启用互斥锁跟踪。解压后 `mmb` 的 SHA-256 为 `672c1c6fb50bc75304ea3713748c41ed61c06c794563df4031dc3abf8bdca93e`，APK 的 SHA-256 为 `14b74b738dab13c51f00964618c1975ff04ae88dcaf2a2fff7a74a50ecf7cd69`。Android 开发包按次签名，升级前请导出要保留的配置。
 
 ### 早期开发包，仅用于追溯
 
@@ -184,7 +184,9 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 
 ### ELF 增量验证
 
-`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 分别固定 Linux `53d2b8a` 和 Android `d7e1fd5` 对应的运行号，适合短期修复单个实现文件。它按归档目录删除受影响的旧对象，重新编译失败或修改的文件，保留原始诊断。修改公共头、ABI、工具链或依赖后必须重新全量编译。旧产物到期后需更新基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
+`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 使用 `b9b8067` 的 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558592435) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52558571908) 全量构建。工作流核验来源、提交和成功状态，按归档目录移除受影响的旧对象，再编译失败或修改的文件。修改公共头、ABI、工具链或依赖后必须重新全量编译。旧产物到期后需更新基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
+
+Android 的 `trace_mutex` 默认关闭。仅在临时模拟器上排查关闭页面时启用。诊断包记录最近销毁过的互斥锁地址，重新初始化时清除记录。若尝试再次锁定同一地址，先打印原生调用栈，再执行系统原有检查。地址也可能被复用，需要结合系统错误和同次构建的符号判断。
 
 ### 真实导航验证
 
@@ -196,9 +198,17 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 三端用 `tests/navigation.py` 验证可信 HTTPS 下的 gzip、deflate 和 Brotli 响应以及不受信任证书的拒绝行为。Linux 与 Android 的 curl 分别从源码静态链接 zlib 和 Brotli，独立前缀避免与内核其他版本混用。网络库来源见 [DEPENDENCIES.md](DEPENDENCIES.md)。诊断开关 `-d` 会额外输出网络错误码。
 
-在 [compatibility.yml](.github/workflows/compatibility.yml) 中选择平台，将对应构建的成功运行号填入 `build`。Linux 构建需提供 `linux-x64-development` 和 `cli-symbols`，Windows 构建需提供 `windows-x64-development`。Android 使用 [android-ui.yml](.github/workflows/android-ui.yml)，填写 APK 的构建号并勾选 `public_sites`。默认的浏览和配置恢复回归分别运行在两台全新的模拟器上，使用运行器上的临时服务器。
+在 [compatibility.yml](.github/workflows/compatibility.yml) 中选择平台，将对应构建的成功运行号填入 `build`。Linux 构建需提供 `linux-x64-development` 和 `cli-symbols`，Windows 构建需提供 `windows-x64-development`。Android 使用 [android-ui.yml](.github/workflows/android-ui.yml)，填写 APK 的构建号。勾选 `public_sites` 只访问下列两个公开页面。默认的 `suite=all` 在四台临时模拟器上分别运行浏览、配置恢复、生命周期和中文输入测试。可选 `browsing`、`profile`、`lifecycle`、`ime` 单独复测。`history` 可单独检查浏览测试中的单页应用导航。动态页面压力测试 `stability` 和 WebDAV 界面测试 `dav` 需单独选择。
 
-[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545339198) 已在新的配置目录下验证 example.org 和 IANA 示例域名说明页的标题与正文，另一个作业验证 Apache WebDAV。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52546698825) 核对主文档地址、窗口可见性、版本和标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545957761) 通过地址栏访问相同站点，核对显示地址和标题。
+[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559778193) 在新的配置目录下验证了 example.org 和 IANA 示例域名说明页的标题与正文，另有作业验证 Apache WebDAV 和附件边界。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559605812) 核对主文档地址、窗口可见性、版本和标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565333275) 通过地址栏访问相同站点，核对显示地址和标题。
+
+[购物清单测试](tests/webapp.py)在运行器上启动独立 HTTP 服务。页面加载两级 JavaScript 模块，用 Fetch 读取中文 JSON，回读 Canvas 像素，通过 `history.pushState` 切换路径，再用 POST 提交首件商品的名称与清单总价。服务端核对商品“书”、金额 42 和一次提交，页面收到回执后显示标题 `Basket-42`。上述 Windows、Linux 运行和 [Android 浏览作业](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565308339/job/162642895356)均已通过，Linux 还核对可见正文“合计 42 元”。这是受控应用测试，未覆盖外部购物网站或支付。
+
+### 单页应用的前进和后退
+
+旧版 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52555719137) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52555744553) 在同一网页内后退和前进时能恢复地址与标题，却还会请求 `/app` 和 `/basket/42`。[Linux 脚本测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52557859965)另发现后退后 `history.forward()` 无效。运行器通过 [ci/view_defaults.py](ci/view_defaults.py) 修改固定的 132 源码副本，让同一文档内的导航在发起网络请求前直接提交，导航控制器再把当前位置和条目数同步给 Blink。跨文档访问继续使用原有加载流程。
+
+每个标签最多保留 Blink 规定的 50 条会话历史。它与菜单里跨标签的 32 条最近访问各自维护。测试连续添加 55 个路径，退回 49 步核对第 6 个路径及其脚本状态，再开新分支，历史长度应为 2。测试还核对每次打开应用只请求一份主文档、两份模块、一份数据和一次提交。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559605812)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559778193) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559707481/job/162623385584) 的脚本导航均已通过。Windows 和 Android 另用原生按钮完成后退与前进。
 
 [首次解码复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)在 IANA 页面加载远程字体时发现缺少本地替代字体。目录字体管理器现在把通用字体族映射到平台已安装的字体。Linux 与 Android 离屏检查会测量文字的布局宽高，Linux 还会模拟外部字体下载失败。[公网复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52536895435)在 Linux 上分别验证了 example.org 和 IANA 示例域名说明页的标题及正文。这两个网页只覆盖公开文档浏览，不代表登录、媒体播放或复杂应用可用。
 
@@ -209,6 +219,24 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [Windows 52537497675](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52537497675) 在 UPX 处理前后均已验证标题、HTTP(S)、三种压缩响应、证书拒绝、旧页面隐藏及重试地址，压缩后为 27,967,488 字节。该运行复用了源码编译分片，重新编译应用和内核接口后链接。
 
 ### Android ARM64 开发端
+
+**关闭标签的稳定性仍在验证。** 在 [Android 14 生命周期作业](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559707481/job/162623385501)中，`b9b8067` 经过旋转、后台恢复和打开四个标签后，关闭标签时渲染线程访问已销毁的互斥锁，导致整个应用退出。模拟器报告的调用栈只显示系统和 ARM64 转译层，无法确认触发异常的具体调用。相同开发包在[另一轮测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559565676)中成功开关了 12 个动态页面，原页面的脚本计数和进程仍保留。
+
+[ci/android_teardown.py](ci/android_teardown.py) 在运行器的 Android 内核副本中修正两处并发问题。视图等宿主和合成服务都完成关闭后才投递一次释放任务。合成客户端和服务端使用同一把锁登记和解除双向引用。[独立 ARM64 程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52564828386/job/162642237235)通过 `--tab-cycles` 反复创建页面，等待绘制到指定像素后再关闭，连续 24 次后点击首个页面，标题更新为 `Retained-42`。
+
+[普通 APK 动态页面压力测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565356375)保留第一个页面，在另外三个标签中打开清单应用，再逐个关闭。四轮共关闭 12 页，进程号不变，首个文档只请求一次，像素和点击计数都通过检查。首次打开一页时进程 PSS 为 250,438 KiB，四轮恢复到一页后分别为 311,488、319,763、326,419、328,668 KiB。采样来自带 ARM64 转译的 Android 14 模拟器。末轮高于首轮，需要更长时间的测试才能判断增长是否持续。
+
+[配置恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52566671633/job/162647700866)通过系统选择器导出配置，仅在全新模拟器上卸载本次测试应用，逐字节核对下载目录中的配置，再安装同一个普通 APK。首次启动检查默认缩放 100%，导入并重启后检查 125% 和书签复访。此前使用 `pm clear` 的[一次测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565308339/job/162642896107)在清理后未启动新进程。
+
+[WebDAV 界面测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52566268395)与 [Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52566290324) 共用临时 Apache `mod_dav_fs` 服务的启动代码。Android 从菜单推送 125% 和 150% 的配置，核对服务端文件和 HTTP 201、204。服务端另行修改文件后，旧版本写入收到 412，两端内容均保留。用户界面确认拉取后收到 200，重启时显示 90% 和新书签。
+
+`dav` 作业比对开发构建的 Java 和应用清单，复用并逐字节核对开发包的 `libmmb.so`。它为临时模拟器另建 `testOnly` APK，只给此副本增加运行器的短期回环证书。证书和主机名校验保持开启，不修改 Android 系统证书、普通开发包或真机。该副本不上传为产物。
+
+[中文输入法回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52566671633/job/162647700932)在全新的 Android 14 模拟器中安装独立测试键盘，通过系统 `InputConnection` 对开发浏览器的普通文本框执行固定编辑。页面逐步显示 `ceshi`、`测试`、`测试43`、`测试4`、`测试42`，提交后 HTTP 服务核对 UTF-8 参数。键盘没有网络或存储权限，不读取输入框内容，不打进浏览器 APK，测试结束后恢复原输入法并卸载。独立 NDK 测试覆盖 Blink 编辑接口，模拟器覆盖系统输入通道，两者均未验证真机日常输入法。
+
+[生命周期回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565308339/job/162642895788)和[第二次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52566671633/job/162647700506)用屏幕中心像素和 JavaScript 计数核对横竖屏切换、后台恢复和四个标签的增删。服务端只收到一次原页面请求，切回时点击计数继续到 5。此前[旧版旋转测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52550666914)会丢失未提交的网址。现在 Activity 重建时只给同一标签恢复草稿和选择范围，不写入配置或系统保存的 Bundle。进程退出后不恢复草稿。
+
+`core/frame.hpp` 为每个视图保留一份完整画面，合并变化区域。`android/host.cpp` 按 Android 位图的行跨度复制有变化的像素，切换标签或重建位图时完整刷新。尺寸不符时保留待复制内容。[两种架构的组件检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52551704450)覆盖了部分刷新和调整尺寸。`60c00d8` 的一次模拟器采样中，一页、四页、关三页后的进程 PSS 分别为 260,972、301,883、292,451 KiB。单轮数据不能说明长期占用。
 
 早期的 `ffa6575` 开发包点击普通网页文字可能退出。离屏视图现已取消桌面输入法专用的光标矩形计算，并使用系统中可用的默认字体。点击可编辑输入框时按 Blink 报告的字段类型请求键盘。Java 通过 JNI 传递 UTF-8 字符串，Blink 线程处理组词、提交和删除。密码框使用密码输入类型。
 
