@@ -232,11 +232,22 @@ if sys.argv[2:] == ['storage']:
                     storage('reload')
                     post(user.GetDlgItem(main, 111), BM_CLICK)
                     wait('new tab', lambda: '新标签页' in text(main))
-                    assert wait('second renderer', visible_page) != first
+                    second = wait('second renderer', visible_page)
+                    assert second != first
+                    def switch_and_check(pid, expected):
+                        post(main, 0x111, 113)
+                        try:
+                            wait(expected, lambda: visible_page() == pid and (
+                                'Storage-'+expected in text(main) or 'Storage-error-' in text(main)))
+                        finally:
+                            print('Win32 live storage', expected, ascii(text(main)), flush=True)
+                        assert 'Storage-'+expected in text(main)
                     storage('second')
-                    post(main, 0x111, 113)
-                    wait('original tab retained', lambda: visible_page() == first and 'Storage-reload' in text(main))
+                    switch_and_check(first, 'changed')
                     storage('merge')
+                    switch_and_check(second, 'synced')
+                    storage('remove')
+                    switch_and_check(first, 'removed')
                 elif step == 'resume':
                     storage('clear')
                 post(main, WM_CLOSE)
@@ -245,7 +256,7 @@ if sys.argv[2:] == ['storage']:
                 if app.poll() is None:
                     app.kill()
                     app.wait(timeout=10)
-        assert store.visits == ['write', 'reload', 'second', 'merge', 'resume', 'clear', 'empty']
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
     sys.exit(0)
 

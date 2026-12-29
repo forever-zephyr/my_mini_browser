@@ -460,18 +460,24 @@ def storage():
         find('·  Mini Browser', 120)
         current = processes()
         assert current == dict(first, page1=current['page1'])
+        def switch_and_check(number, expected):
+            tap(find('标签页'))
+            tap(find(f'{number}  ·  Storage-'))
+            find('·  Storage-'+expected, 30, stop='Storage-error-')
+            assert processes() == current
+            print('Android live storage', expected, flush=True)
         load('second')
-        tap(find('标签页'))
-        tap(find('1  ·  Storage-reload'))
-        find('·  Storage-reload')
-        assert processes() == current
+        switch_and_check(1, 'changed')
         load('merge')
+        switch_and_check(2, 'synced')
+        load('remove')
+        switch_and_check(1, 'removed')
         reopen()
         load('resume')
         load('clear')
         reopen()
         load('empty')
-        assert store.visits == ['write', 'reload', 'second', 'merge', 'resume', 'clear', 'empty']
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty']
 
 
 def history():

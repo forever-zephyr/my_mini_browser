@@ -16,7 +16,16 @@ function check(ok, what) { if (!ok) throw new Error(what); }
 try {
   const local = window.localStorage, session = window.sessionStorage;
   const text = "我的购物单 📒\n待办 42";
-  check(session.getItem("tab") === (["reload", "merge"].includes(stage) ? "first" : null), "tab");
+  const tab = ["reload", "merge"].includes(stage) ? "first" : stage === "remove" ? "second" : null;
+  check(session.getItem("tab") === tab, "tab");
+  function watch(key, oldValue, newValue, path, title) {
+    addEventListener("storage", e => {
+      if (e.key !== key) return;
+      const ok = e.url === location.origin+path && e.storageArea === local &&
+        e.oldValue === oldValue && e.newValue === newValue && local.getItem(key) === newValue;
+      document.title = ok ? "Storage-"+title : "Storage-error-event-"+key;
+    });
+  }
   if (stage === "write" || stage === "empty") {
     check(local.length === 0, "not-empty");
   } else {
@@ -33,14 +42,24 @@ try {
     session.setItem("tab", "first");
     check(local.length === 2 && local.getItem("草稿") === text &&
           session.getItem("tab") === "first", "write");
+  } else if (stage === "reload") {
+    watch("theme", null, "night", "/second", "changed");
   } else if (stage === "second") {
+    watch("paper", null, "grid", "/merge", "synced");
     session.setItem("tab", "second");
     local.setItem("theme", "night");
   } else if (stage === "merge") {
+    check(local.getItem("theme") === "night", "live-theme");
+    watch("bookmark", "42", null, "/remove", "removed");
     local.setItem("paper", "grid");
+    local.setItem("bookmark", "42");
+  } else if (stage === "remove") {
+    check(local.getItem("paper") === "grid" && local.getItem("bookmark") === "42", "live-paper");
+    local.removeItem("bookmark");
   } else if (stage === "resume") {
     check(local.getItem("theme") === "night", "second-tab");
     check(local.getItem("paper") === "grid", "first-tab");
+    check(local.getItem("bookmark") === null, "live-removed");
   } else if (stage === "left" || stage === "right") {
     // Both processes must have read the old data before either can modify it.
     const both = new XMLHttpRequest();
@@ -76,7 +95,7 @@ class Site(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if self.path not in ('/write', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
-                             '/left', '/right', '/both', '/special'):
+                             '/left', '/right', '/both', '/special', '/remove'):
             return self.send_error(404)
         stage = self.path[1:]
         if stage == 'write' and self.server.visits:
