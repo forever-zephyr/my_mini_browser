@@ -1,0 +1,35 @@
+name: Resolve developer APK crash frames
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        type: string
+        required: true
+        description: Relink run containing matching native symbols
+      job:
+        type: string
+        required: true
+        description: Failed activity job ID
+permissions:
+  contents: read
+  actions: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          BUILD: ${{ inputs.build }}
+          JOB: ${{ inputs.job }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ && "$JOB" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$JOB" | jq -e '.name=="activity" and .head_branch=="main"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$JOB/logs" > activity.log
+          grep -qF "BUILD: $BUILD" activity.log
+          gh run download "$BUILD" -n diagnostics -D diagnostics
+          python3 ci/android-stack.py activity.log
