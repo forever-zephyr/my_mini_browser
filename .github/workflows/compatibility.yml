@@ -47,6 +47,15 @@ jobs:
           if [[ "${{ matrix.suite }}" == public || "${{ matrix.suite }}" == websocket ]]; then
             gh run download "$BUILD" -n cli-symbols
           fi
+          if [[ "${{ matrix.suite }}" == websocket ]]; then
+            # The pre-UPX executable retains unwind information for GDB.
+            source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .path)
+            artifact=page-linux
+            if [[ "$source" == .github/workflows/relink.yml ]]; then artifact=host-linux; fi
+            if gh run download "$BUILD" -n "$artifact" -D unpacked; then
+              chmod +x unpacked/mmb
+            fi
+          fi
           chmod +x mmb
           sha256sum mmb
       - name: Check example sites from an empty browser profile

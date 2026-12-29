@@ -108,6 +108,10 @@ def site(tls=None, device_port=None):
 
 def diagnose_linux(command, temp, env):
     # Keep the original failure, even if the diagnostic rerun succeeds.
+    unpacked = Path('unpacked/mmb').resolve()
+    if unpacked.exists():
+        command = [unpacked, *command[1:]]
+        print('Repeating the page on the same build before UPX', flush=True)
     trace = subprocess.run(['gdb', '-nx', '-batch', '-ex', 'run', '-ex', 'bt 24',
                             '--args', *command], cwd=temp, env=env, timeout=40,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
