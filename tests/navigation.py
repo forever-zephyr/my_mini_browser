@@ -142,18 +142,17 @@ with tempfile.TemporaryDirectory() as folder:
     if windows:
         check(tls, cert, attachment=True)
     check(tls)
-    if windows:
-        for protocol, expected in ((ssl.TLSVersion.TLSv1_2, "TLSv1.2"), (ssl.TLSVersion.TLSv1_3, "TLSv1.3")):
-            exact = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            exact.minimum_version = exact.maximum_version = protocol
-            exact.load_cert_chain(cert, key)
-            check(exact, cert, version=expected)
-        # The client explicitly trusts this certificate, whose SAN contains
-        # only a DNS name. The URL still uses the numeric loopback address.
-        mismatch = Path(folder, "wrong-host.pem")
-        subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
-                        "-out", mismatch, "-days", "1", "-subj", "/CN=localhost",
-                        "-addext", "subjectAltName=DNS:localhost"], check=True, stderr=subprocess.PIPE)
-        other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        other.load_cert_chain(mismatch, key)
-        check(other, mismatch, wrong_host=True)
+    for protocol, expected in ((ssl.TLSVersion.TLSv1_2, "TLSv1.2"), (ssl.TLSVersion.TLSv1_3, "TLSv1.3")):
+        exact = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        exact.minimum_version = exact.maximum_version = protocol
+        exact.load_cert_chain(cert, key)
+        check(exact, cert, version=expected)
+    # The client explicitly trusts this certificate, whose SAN contains
+    # only a DNS name. The URL still uses the numeric loopback address.
+    mismatch = Path(folder, "wrong-host.pem")
+    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+                    "-out", mismatch, "-days", "1", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=DNS:localhost"], check=True, stderr=subprocess.PIPE)
+    other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    other.load_cert_chain(mismatch, key)
+    check(other, mismatch, wrong_host=True)

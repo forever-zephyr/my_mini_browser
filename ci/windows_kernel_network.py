@@ -23,34 +23,8 @@ def prepare(root):
     rmtree(curl)
     copytree(net / "include/curl", curl)
 
-    # Blink uses a small C++ compatibility layer in the fork's header tree.
-    # OpenSSL 3 owns the opaque objects. Never pass stack storage sized by
-    # the previous version of OpenSSL to a new library.
-    headers = root / "third_party/openssl/openssl/include/openssl"
-    for name, ctx in (("digest", "EVP_MD_CTX"), ("cipher", "EVP_CIPHER_CTX")):
-        header = headers / (name + ".h")
-        code = header.read_text(encoding="utf-8-sig")
-        start = code.index("using Scoped" + ctx + " = internal::StackAllocated<")
-        end = code.index("BSSL_NAMESPACE_END", start)
-        owner = """class ScopedCTX {
-    CTX* context = CTX_new();
-public:
-    ScopedCTX() { if (!context) __builtin_trap(); }
-    ScopedCTX(const ScopedCTX&) = delete;
-    ScopedCTX& operator=(const ScopedCTX&) = delete;
-    ~ScopedCTX() { CTX_free(context); }
-    CTX* get() { return context; }
-    void Reset() { if (CTX_reset(context) != 1) __builtin_trap(); }
-};
-""".replace("CTX", ctx)
-        header.write_text(code[:start] + owner + code[end:], encoding="utf-8")
-    rsa = root / "components/webcrypto/algorithms/rsa.cc"
-    code = rsa.read_bytes()
-    for old, new in ((b"GetRSA_N(rsa)", b"RSA_get0_n(rsa)"), (b"GetRSA_E(rsa)", b"RSA_get0_e(rsa)")):
-        if old not in code:
-            raise ValueError("Review the fork's RSA public-key accessors")
-        code = code.replace(old, new)
-    rsa.write_bytes(code)
+    from openssl_compat import prepare_openssl
+    prepare_openssl(root)
     return identity
 
 

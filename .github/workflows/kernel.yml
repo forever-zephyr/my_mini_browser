@@ -65,8 +65,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: objects
-          key: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py') }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py') }}-${{ matrix.part }}-
+          key: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py', 'ci/openssl_compat.py') }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py', 'ci/openssl_compat.py') }}-${{ matrix.part }}-
       - shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
@@ -75,7 +75,7 @@ jobs:
         if: "!cancelled()"
         with:
           path: objects
-          key: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py') }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: mb132-net-${{ inputs.network_run }}-${{ hashFiles('ci/windows_kernel_network.py', 'ci/openssl_compat.py') }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: "!cancelled()"
         with:

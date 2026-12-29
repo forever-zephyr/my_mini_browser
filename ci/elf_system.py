@@ -56,24 +56,10 @@ def services(root, target, units, changed, patch):
           "0 == m_readDataTaskCount", "0 == __atomic_load_n(&m_readDataTaskCount, __ATOMIC_SEQ_CST)").replace(
           "0 != m_stopThread", "0 != __atomic_load_n(&m_stopThread, __ATOMIC_SEQ_CST)").replace(
           "0 == m_stopThread", "0 == __atomic_load_n(&m_stopThread, __ATOMIC_SEQ_CST)"))
-    patch("components/webcrypto/algorithms/rsa.cc", lambda s: s.replace("GetRSA_N(rsa)", "RSA_get0_n(rsa)").replace("GetRSA_E(rsa)", "RSA_get0_e(rsa)"))
-    # OpenSSL owns the opaque context. Keep the size/alignment of the old
-    # wrapper for other translation units containing blink::Digestor.
-    digest = root / "third_party/openssl/openssl/include/openssl/digest.h"
-    code = digest.read_text(encoding="utf-8-sig")
-    digest.write_text(cut(code, "using ScopedEVP_MD_CTX =", "BSSL_NAMESPACE_END", """
-class alignas(EVP_MD_CTX) ScopedEVP_MD_CTX {
-    EVP_MD_CTX* context = EVP_MD_CTX_new();
-    unsigned char reserved[sizeof(EVP_MD_CTX)-sizeof(EVP_MD_CTX*)];
-public:
-    ScopedEVP_MD_CTX() { if (!context) __builtin_trap(); }
-    ScopedEVP_MD_CTX(const ScopedEVP_MD_CTX&) = delete;
-    ~ScopedEVP_MD_CTX() { EVP_MD_CTX_free(context); }
-    EVP_MD_CTX* get() { return context; }
-    void Reset() { if (EVP_MD_CTX_reset(context) != 1) __builtin_trap(); }
-};
-static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
-"""))
+    from openssl_compat import prepare_openssl
+    prepare_openssl(root)
+    changed.add("components/webcrypto/algorithms/rsa.cc")
+    changed.update(src for src in units if src.endswith(("/algorithms/aes_cbc.cc", "/algorithms/aes_ctr.cc")))
     changed.update(src for src in units if src.endswith(("/crypto_digestor.cc", "/algorithms/ecdsa.cc",
         "/algorithms/rsa_sign.cc", "/algorithms/sha.cc", "/algorithms/ed25519.cc",
         "/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc",
