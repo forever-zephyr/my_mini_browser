@@ -16,9 +16,10 @@ def run(*args):
                 print(path, path.stat().st_size)
         sys.exit(f"{args[0]} exited with {proc.returncode:#x}")
 
-def link(output, *objects):
-    run("lld-link", "/nologo", "/errorlimit:0", "/out:" + output, "/subsystem:console", "/opt:ref", "/opt:icf",
-        "/stack:16777216", "/include:main", "/map:" + output + ".map", *objects, *libraries,
+def link(output, *objects, gui=False):
+    subsystem, main = ("windows", "wWinMain") if gui else ("console", "main")
+    run("lld-link", "/nologo", "/errorlimit:0", "/out:" + output, "/subsystem:" + subsystem, "/opt:ref", "/opt:icf",
+        "/stack:16777216", "/include:" + main, "/map:" + output + ".map", *objects, *libraries,
         *(name + ".lib" for name in system))
 
 if __name__ == "__main__":

@@ -1,0 +1,201 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <commctrl.h>
+#include <string>
+#include <string_view>
+#include "mb.h"
+#include "../core/browser.hpp"
+
+namespace {
+HWND window, field, page, buttons[5];
+HFONT font, icons;
+mbWebView view;
+int dpi = 96;
+bool checking, verified;
+const auto background = RGB(240, 244, 248);
+const auto accent = RGB(0, 105, 99);
+const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往"};
+const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974"};
+constexpr int commands = 100;
+constexpr UINT navigate = WM_APP + 1;
+constexpr UINT focusAddress = WM_APP + 2;
+
+int px(int n) { return MulDiv(n, dpi, 96); }
+std::wstring wide(const char* value) {
+    if (!value || !*value) return {};
+    int n = MultiByteToWideChar(CP_UTF8, 0, value, -1, nullptr, 0);
+    if (!n) return {};
+    std::wstring result(n, 0);
+    MultiByteToWideChar(CP_UTF8, 0, value, -1, result.data(), n);
+    result.pop_back();
+    return result;
+}
+std::string typed() {
+    std::wstring value(GetWindowTextLengthW(field) + 1, 0);
+    int n = GetWindowTextW(field, value.data(), static_cast<int>(value.size()));
+    int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(), n, nullptr, 0, nullptr, nullptr);
+    std::string result(bytes, 0);
+    if (bytes) WideCharToMultiByte(CP_UTF8, 0, value.data(), n, result.data(), bytes, nullptr, nullptr);
+    return mini::address(result);
+}
+void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
+    auto caption = L"My Mini Browser  " + wide(mini::version);
+    if (text && *text) caption += L"    ·    " + wide(text).substr(0, 180);
+    SetWindowTextW(window, caption.c_str());
+    if (checking && text && std::string_view(text) == "Mini-42") {
+        wchar_t value[256]{};
+        GetWindowTextW(window, value, 256);
+        verified = std::wstring_view(value).find(wide(mini::version)) != std::wstring_view::npos
+                && IsWindow(page) && GetParent(page) == window;
+        PostMessageW(window, WM_CLOSE, 0, 0);
+    }
+}
+void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL forward) {
+    if (url && GetFocus() != field)
+        SetWindowTextW(field, std::string_view(url) == "about:blank" ? L"" : wide(url).c_str());
+    EnableWindow(buttons[0], back);
+    EnableWindow(buttons[1], forward);
+}
+void home() {
+    SetWindowTextW(field, L"");
+    mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><title>新标签页</title><style>
+body{margin:0;display:grid;place-content:center;height:100vh;background:#f8fafc;color:#162e37;
+font:16px "Microsoft YaHei UI",sans-serif;text-align:center}
+svg{margin:auto}h1{font:600 36px "Segoe UI";letter-spacing:-1.3px;margin:14px 0 6px}
+p{color:#506875;margin:4px}kbd{border:1px solid #cedde1;border-radius:5px;padding:2px 6px;background:white}
+</style><svg width="66" height="66" viewBox="0 0 64 64"><rect width="64" height="64" rx="19" fill="#006963"/>
+<path d="M15 44V20L32 36L49 20V44" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+</svg><h1>My Mini Browser</h1><p>按 <kbd>Ctrl + L</kbd> 输入网址，回车访问</p></html>)HTML", "about:blank");
+}
+void layout() {
+    if (!page) return;
+    RECT rc{};
+    GetClientRect(window, &rc);
+    int w = rc.right, h = rc.bottom;
+    for (int i=0; i<5; ++i)
+        MoveWindow(buttons[i], i==4 ? w-px(50) : px(8 + i*38), px(10), px(36), px(36), TRUE);
+    MoveWindow(field, px(178), px(17), std::max(1,w-px(247)), px(24), TRUE);
+    MoveWindow(page, 0, px(56), w, std::max(1,h-px(56)), TRUE);
+    InvalidateRect(window, nullptr, TRUE);
+}
+LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    if (m == WM_KEYDOWN && w == VK_RETURN) {
+        PostMessageW(window, navigate, 0, 0);
+        return 0;
+    }
+    if (m == WM_CHAR && w == VK_RETURN) return 0;
+    return DefSubclassProc(h,m,w,l);
+}
+LRESULT CALLBACK keys(int n, WPARAM w, LPARAM l) {
+    if (n >= 0 && w == PM_REMOVE) {
+        auto* msg = reinterpret_cast<MSG*>(l);
+        if (msg->message == WM_KEYDOWN && msg->wParam == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+            PostMessageW(window, focusAddress, 0, 0);
+            msg->message = WM_NULL;
+        }
+    }
+    return CallNextHookEx(nullptr,n,w,l);
+}
+LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    switch (m) {
+    case WM_GETMINMAXINFO:
+        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(420),px(260)};
+        return 0;
+    case WM_SIZE: layout(); return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        HDC dc=BeginPaint(h,&ps);
+        RECT rc{}; GetClientRect(h,&rc);
+        HBRUSH b=CreateSolidBrush(background);
+        FillRect(dc,&rc,b); DeleteObject(b);
+        auto pen=CreatePen(PS_SOLID,1,RGB(207,220,227));
+        auto old=SelectObject(dc,pen);
+        auto brush=SelectObject(dc,GetStockObject(WHITE_BRUSH));
+        RoundRect(dc,px(162),px(9),rc.right-px(58),px(47),px(25),px(25));
+        SelectObject(dc,brush); SelectObject(dc,old); DeleteObject(pen);
+        EndPaint(h,&ps); return 0;
+    }
+    case WM_DRAWITEM: {
+        auto* item=reinterpret_cast<DRAWITEMSTRUCT*>(l);
+        int i=int(item->CtlID)-commands;
+        if (i<0 || i>=5) break;
+        HDC dc=item->hDC; RECT r=item->rcItem;
+        int saved=SaveDC(dc);
+        SetDCBrushColor(dc,background);
+        FillRect(dc,&r,(HBRUSH)GetStockObject(DC_BRUSH));
+        SelectObject(dc,GetStockObject(NULL_PEN));
+        SelectObject(dc,GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc, (item->itemState & ODS_SELECTED) ? RGB(179,214,214) : i==4 ? accent : background);
+        RoundRect(dc,0,0,r.right,r.bottom,px(21),px(21));
+        SetBkMode(dc,TRANSPARENT);
+        SetTextColor(dc,(item->itemState & ODS_DISABLED) ? RGB(158,175,184) : i==4 ? RGB(255,255,255) : RGB(32,60,72));
+        SelectObject(dc,icons);
+        DrawTextW(dc,glyphs[i],-1,&r,DT_SINGLELINE|DT_CENTER|DT_VCENTER);
+        if (item->itemState & ODS_FOCUS) DrawFocusRect(dc,&r);
+        RestoreDC(dc,saved); return TRUE;
+    }
+    case WM_COMMAND:
+        switch (LOWORD(w)) {
+        case commands: mbGoBack(view); return 0;
+        case commands+1: mbGoForward(view); return 0;
+        case commands+2: mbReload(view); return 0;
+        case commands+3: home(); return 0;
+        case commands+4: PostMessageW(h,navigate,0,0); return 0;
+        }
+        break;
+    case focusAddress:
+        SetFocus(field); SendMessageW(field,EM_SETSEL,0,-1); return 0;
+    case navigate: {
+        auto url=typed();
+        if (url.empty()) { MessageBeep(MB_ICONWARNING); SendMessageW(h,focusAddress,0,0); return 0; }
+        SetFocus(page);
+        mbLoadURL(view,url.c_str()); return 0;
+    }
+    case WM_CLOSE: mbExitMessageLoop(); return 0;
+    }
+    return DefWindowProcW(h,m,w,l);
+}
+}
+int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
+    checking = std::wstring_view(args)==L"--check";
+    SetProcessDPIAware();
+    mbInit(nullptr);
+    WNDCLASSW c{};
+    c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
+    c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    if (!RegisterClassW(&c)) return 1;
+    window=CreateWindowExW(0,c.lpszClassName,L"My Mini Browser",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
+        CW_USEDEFAULT,CW_USEDEFAULT,1060,760,nullptr,nullptr,instance,nullptr);
+    if (!window) return 2;
+    HDC dc=GetDC(window); dpi=GetDeviceCaps(dc,LOGPIXELSX); ReleaseDC(window,dc);
+    title(0,nullptr,nullptr);
+    font=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+    icons=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe MDL2 Assets");
+    for (int i=0;i<5;++i)
+        buttons[i]=CreateWindowW(L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,
+            window,reinterpret_cast<HMENU>(INT_PTR(commands+i)),instance,nullptr);
+    EnableWindow(buttons[0],FALSE); EnableWindow(buttons[1],FALSE);
+    field=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,0,0,0,0,window,nullptr,instance,nullptr);
+    SendMessageW(field,WM_SETFONT,(WPARAM)font,FALSE);
+    SendMessageW(field,EM_SETLIMITTEXT,8192,0);
+    SendMessageW(field,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入网址");
+    SetWindowSubclass(field,edit,1,0);
+    HHOOK hook=SetWindowsHookExW(WH_GETMESSAGE,keys,nullptr,GetCurrentThreadId());
+    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,window,0,px(56),900,650);
+    page=mbGetHostHWND(view);
+    if (!field || !view || !page || !hook) return 3;
+    mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
+    layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
+    if (checking) {
+        SetWindowTextW(field,L"example.org");
+        if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
+        mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
+    } else home();
+    mbRunMessageLoop();
+    UnhookWindowsHookEx(hook);
+    mbDestroyWebView(view); DestroyWindow(window); mbUninit();
+    DeleteObject(icons); DeleteObject(font);
+    return checking && !verified ? 5 : 0;
+}

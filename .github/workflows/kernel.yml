@@ -122,3 +122,29 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
           cd combined || exit /b 1
           python ..\ci\link132.py
+      - name: Compress applications over 20 MiB and repeat the GUI check
+        shell: pwsh
+        working-directory: combined/standalone
+        run: |
+          $app = Get-Item MyMiniBrowser.exe
+          if ($app.Length -gt 20MB) {
+            $zip = "$env:RUNNER_TEMP/upx.zip"
+            Invoke-WebRequest 'https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-win64.zip' -OutFile $zip
+            if ((Get-FileHash $zip).Hash -ne '9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04') { throw 'UPX archive digest mismatch' }
+            Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/tools"
+            $upx = "$env:RUNNER_TEMP/tools/upx-5.3.1-win64/upx.exe"
+            & $upx --best $app.FullName
+            if ($LASTEXITCODE) { throw "UPX compression failed" }
+            & $upx -t $app.FullName
+            if ($LASTEXITCODE) { throw "UPX verification failed" }
+            $process = Start-Process $app.FullName -ArgumentList '--check' -PassThru
+            if (!$process.WaitForExit(90000)) { $process.Kill(); throw "GUI check timeout" }
+            if ($process.ExitCode -ne 0) { throw "Packed GUI exit code $($process.ExitCode)" }
+            Write-Host "Packed GUI bytes: $((Get-Item $app.FullName).Length)"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-development
+          path: combined/standalone/MyMiniBrowser.exe
+          retention-days: 2
+          if-no-files-found: error
