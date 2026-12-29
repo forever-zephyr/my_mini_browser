@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [public, apache]
+        suite: [public, apache, attachments]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -47,6 +47,9 @@ jobs:
       - name: Check example sites from an empty browser profile
         if: matrix.suite == 'public'
         run: python3 tests/public_sites.py ./mmb
+      - name: Check actual file contents and incomplete HTTP transfers
+        if: matrix.suite == 'attachments'
+        run: python3 tests/attachments.py ./mmb
       - name: Check two clients against a TLS Apache DAV filesystem
         if: matrix.suite == 'apache'
         run: |
