@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Run regular browsing checks or the separate WS and WSS page
+        description: Run browsing, WebSocket or website data checks
         default: standard
-        options: [standard, websocket]
+        options: [standard, websocket, storage]
 permissions:
   actions: read
   contents: read
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.suite == 'websocket' && '["websocket"]' || '["public","apache","attachments","webapp"]') }}
+        suite: ${{ fromJSON(inputs.suite == 'standard' && '["public","apache","attachments","webapp"]' || format('["{0}"]', inputs.suite)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -67,6 +67,9 @@ jobs:
       - name: Render an application with modules, canvas, history and JSON requests
         if: matrix.suite == 'webapp'
         run: python3 tests/webapp.py ./mmb
+      - name: Verify Web Storage after normal and immediate CLI exits
+        if: matrix.suite == 'storage'
+        run: python3 tests/site_data.py ./mmb
       - name: Exchange UTF-8 messages and close WS and WSS connections
         if: matrix.suite == 'websocket'
         run: |
@@ -109,10 +112,13 @@ jobs:
         if: inputs.suite == 'websocket'
         run: python tests/realtime.py MyMiniBrowser.exe
       - name: Verify file dialogs, retained tabs, renderer recovery and job cleanup
-        if: inputs.suite != 'websocket'
+        if: inputs.suite == 'standard'
         run: python tests/windows_ui.py MyMiniBrowser.exe
+      - name: Verify Web Storage after a reload, second tab and restart
+        if: inputs.suite == 'storage'
+        run: python tests/windows_ui.py MyMiniBrowser.exe storage
       - name: Read example.org and IANA using the GUI and Windows trust store
-        if: "!cancelled() && steps.package.outcome == 'success' && inputs.suite != 'websocket'"
+        if: "!cancelled() && steps.package.outcome == 'success' && inputs.suite == 'standard'"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

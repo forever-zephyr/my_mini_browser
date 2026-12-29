@@ -425,6 +425,54 @@ def chinese_input(server):
         adb('uninstall', keyboard, check=False)
 
 
+def storage():
+    import site_data
+    with site_data.site() as store:
+        adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+        def load(stage):
+            url = 'http://127.0.0.1:8767/'+('write' if stage == 'reload' else stage)
+            if stage == 'reload':
+                tap(find('刷新'))
+            else:
+                visit(url)
+            find('·  Storage-'+stage, 35, stop='Storage-error-')
+            assert find('android.widget.EditText').get('text') == url
+            print('Android Web Storage', stage, flush=True)
+
+        def reopen():
+            tap(find('菜单'))
+            tap(find('退出浏览器', button=True))
+            tap(find('退出', button=True))
+            deadline = monotonic()+20
+            while any(p.startswith('page') for p in processes()):
+                if monotonic() >= deadline:
+                    raise RuntimeError('Previous page still running')
+                sleep(.4)
+            start()
+            find('0.1.0-dev  ·  Mini Browser', 100)
+            assert find('标签页').get('text') == '1'
+
+        first = processes()
+        load('write')
+        load('reload')
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser', 120)
+        current = processes()
+        assert current == dict(first, page1=current['page1'])
+        load('second')
+        tap(find('标签页'))
+        tap(find('1  ·  Storage-reload'))
+        find('·  Storage-reload')
+        assert processes() == current
+        reopen()
+        load('resume')
+        load('clear')
+        reopen()
+        load('empty')
+        assert store.visits == ['write', 'reload', 'second', 'resume', 'clear', 'empty']
+
+
 def history():
     with webapp.site() as port:
         adb('reverse', 'tcp:8767', f'tcp:{port}')
@@ -682,6 +730,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'storage':
+            storage()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'startup':
             slow_start(server)
             server.shutdown()

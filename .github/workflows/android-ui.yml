@@ -13,7 +13,7 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, stability, endurance, modules, streaming, startup, dav, websocket, recovery, wss]
+        options: [all, browsing, profile, lifecycle, ime, history, stability, endurance, modules, streaming, startup, dav, websocket, recovery, wss, storage]
         default: all
 permissions:
   actions: read

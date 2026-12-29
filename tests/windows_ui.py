@@ -204,6 +204,50 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+if sys.argv[2:] == ['storage']:
+    import site_data
+    with TemporaryDirectory() as temp, site_data.site() as store:
+        def storage(stage):
+            url = f'http://127.0.0.1:{store.server_port}/'+('write' if stage == 'reload' else stage)
+            if stage == 'reload':
+                post(user.GetDlgItem(main, 102), BM_CLICK)
+            else:
+                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                post(field, WM_KEYDOWN, 13)
+            wait('storage '+stage, lambda: 'Storage-error-' in text(main) or
+                 ('Storage-'+stage in text(main) and text(field) == url))
+            title = text(main)
+            print('Win32 Web Storage', stage, ascii(title), flush=True)
+            assert 'Storage-'+stage in title and text(field) == url
+
+        for step in ('write', 'resume', 'empty'):
+            app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                                   env=dict(os.environ, LOCALAPPDATA=temp))
+            try:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first renderer', visible_page)
+                storage(step)
+                if step == 'write':
+                    storage('reload')
+                    post(user.GetDlgItem(main, 111), BM_CLICK)
+                    wait('new tab', lambda: '新标签页' in text(main))
+                    assert wait('second renderer', visible_page) != first
+                    storage('second')
+                    post(main, 0x111, 113)
+                    wait('original tab retained', lambda: visible_page() == first and 'Storage-reload' in text(main))
+                elif step == 'resume':
+                    storage('clear')
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+            finally:
+                if app.poll() is None:
+                    app.kill()
+                    app.wait(timeout=10)
+        assert store.visits == ['write', 'reload', 'second', 'resume', 'clear', 'empty']
+    sys.exit(0)
+
+
 with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ExitStack() as handles:
     server.requests = []
     Thread(target=server.serve_forever, daemon=True).start()
