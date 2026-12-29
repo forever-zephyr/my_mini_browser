@@ -110,6 +110,11 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder) try {
     mbOnTitleChanged(view, named, nullptr);
     mbOnURLChanged(view, moved, nullptr);
     mbOnLoadingFinish(view, finished, nullptr);
+    mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
+        std::lock_guard guard(metadata);
+        error = "页面加载失败，请检查网址、网络和证书";
+        dirty = true;
+    }, nullptr);
     running.store(true);
     mbRunMessageLoop();
     running.store(false);

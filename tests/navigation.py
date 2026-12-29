@@ -64,7 +64,11 @@ def check(tls=None, ca=None):
                 cases.insert(0, (["-d","--title", url], b"Mini-42"))
             for args, expected in cases:
                 server.requested = False
-                proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE)
+                try:
+                    proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE)
+                finally:
+                    if windows and Path("gui-check.log").exists():
+                        print(Path("gui-check.log").read_text(errors="replace")[-1500:], flush=True)
                 if negative:
                     assert not server.requested, "Untrusted endpoint received HTTP data"
                     assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)

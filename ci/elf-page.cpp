@@ -42,6 +42,10 @@ int main(int argc, char** argv) {
     auto view = mbCreateWebView();
     if (!view) return 1;
     mbOnTitleChanged(view, title, nullptr);
+    mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
+        std::puts("Top-level navigation failed");
+        mbExitMessageLoop();
+    }, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbCallUiThreadAsync(load, &view, nullptr);
     if (network_url)

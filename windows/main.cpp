@@ -26,7 +26,6 @@ constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
 constexpr UINT loadFailed = WM_APP + 4;
-constexpr UINT_PTR checkTimer = 77;
 
 int px(int n) { return MulDiv(n, dpi, 96); }
 std::wstring wide(const char* value) {
@@ -67,6 +66,10 @@ void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL for
 }
 void MB_CALL_TYPE finished(mbWebView,void*,mbWebFrameHandle,const char*,mbLoadingResult result,const char*) {
     if (result==MB_LOADING_FAILED) PostMessageW(window,loadFailed,0,0);
+}
+void MB_CALL_TYPE failed(mbWebView,void*,const char*,void*) {
+    if (checking) std::fputs("Top-level navigation failed\n",stderr);
+    PostMessageW(window,loadFailed,0,0);
 }
 void home() {
     if (!settings.home.empty()) {
@@ -179,13 +182,6 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (checking) PostMessageW(h,WM_CLOSE,0,0);
         else title(view,nullptr,"加载失败，请检查网址、网络和证书");
         return 0;
-    case WM_TIMER:
-        if (checking && w==checkTimer) {
-            KillTimer(h,checkTimer);
-            PostMessageW(h,WM_CLOSE,0,0);
-            return 0;
-        }
-        break;
     case WM_CLOSE: mbExitMessageLoop(); return 0;
     }
     return DefWindowProcW(h,m,w,l);
@@ -247,9 +243,13 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (checking) std::fputs("Child window ready\n", stderr);
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
     mbOnLoadingFinish(view,finished,nullptr);
+    mbOnLoadUrlFail(view,failed,nullptr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
-        if (!SetTimer(window,checkTimer,12000,nullptr)) return 16;
+        mbPostToUiThreadDelay([](mbWebView,void*) {
+            std::fputs("Navigation timeout\n",stderr);
+            mbExitMessageLoop();
+        },nullptr,12000);
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
         if (checkUrl.empty())

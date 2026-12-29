@@ -82,6 +82,10 @@ int main(int argc,char** argv) try {
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");
     mbOnDocumentReadyInBlinkThread(view,ready,&page);
+    mbOnLoadUrlFail(view,[](mbWebView, void*, const char*, void*) {
+        mini::log_line("Main document request failed");
+        mbExitMessageLoop();
+    },nullptr);
     mini::log_line("Loading page");
     mbCallUiThreadAsync(load,&page,&view);
     mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr,

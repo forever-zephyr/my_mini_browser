@@ -101,6 +101,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 132 的 `fastmake/buildcfg` 指向早期 mb108 目录和 GTK 动态库。Blink 清单 3,713 条字面路径中有 468 条不匹配，V8 生成清单 571 条中有 472 条不匹配。`ci/elf_manifest.py` 改从 132 工程提取候选路径，按目标替换部分实现。Linux 解析到 7,461 个文件，Android 解析到 7,445 个文件。这些数字只统计路径。完整编译改用离屏绘制、POSIX 事件与输入实现，独立构建网络和加密库。
 
 ## 依赖取舍
+主要组件的许可证依据、构建输入清单和分发前检查见 [DEPENDENCIES.md](DEPENDENCIES.md)。
 
 - ELF 构建从 FreeType 源码生成静态库，禁用外部压缩和整形依赖。测试以运行器中的 DejaVu Sans 为输入，字体文件不打包。字体产物附带 `FTL.TXT`。Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
