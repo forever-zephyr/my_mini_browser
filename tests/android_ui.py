@@ -143,8 +143,7 @@ pids = set()
 
 
 def start():
-    # ActivityManager's -W can hang after pm clear on a fresh AVD. Each
-    # caller waits for the expected visible title, including on warm resume.
+    # Each caller also waits for the expected visible title on cold or warm start.
     print(adb('shell', 'am', 'start', '-n', package+'/.Browser'), flush=True)
     deadline = monotonic() + 30
     while monotonic() < deadline:
@@ -153,6 +152,10 @@ def start():
             pids.update(current)
             return
         sleep(.3)
+    events = adb('logcat', '-d', '-b', 'events', '-t', '600', check=False)
+    for event in events.splitlines():
+        if package in event:
+            print(event, flush=True)
     raise RuntimeError('Browser process did not start')
 
 
@@ -179,22 +182,17 @@ def profile_round_trip():
     find('profile.mmb', 30, picker=True)
     tap(find('Save', 25, picker=True))
     find('菜单', 25)
-    verify_saved_file('profile.mmb', b'MMB/1\nhome=\nzoom=125\nbookmark=http://127.0.0.1:8765/page\n')
+    expected = b'MMB/1\nhome=\nzoom=125\nbookmark=http://127.0.0.1:8765/page\n'
+    verify_saved_file('profile.mmb', expected)
     print('Android system picker exported the exact bookmark and zoom profile', flush=True)
 
     # This workflow installed the app on a fresh, dedicated Actions AVD.
-    # Leave the user-selected document in Downloads and remove app-private data.
+    # Reinstall the exact same APK with fresh private storage. A pm clear
+    # followed by an immediate start can race task removal on this API 34 AVD.
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
-    adb('shell', 'am', 'force-stop', package)
-    deadline = monotonic() + 20
-    while adb('shell', 'pidof', package, check=False):
-        if monotonic() > deadline:
-            raise RuntimeError('Browser process still running before profile reset')
-        sleep(.3)
-    assert adb('shell', 'pm', 'clear', package) == 'Success'
-    # A completed data clear can still have a task scheduled for removal.
-    # Finish it before creating the new isolated profile.
-    adb('shell', 'am', 'force-stop', package)
+    assert 'Success' in adb('uninstall', package)
+    verify_saved_file('profile.mmb', expected)
+    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
     start()
     find('·  Mini Browser', 100)
     tap(find('菜单'))
@@ -205,7 +203,7 @@ def profile_round_trip():
     try:
         document = find('profile.mmb', 9, picker=True)
     except RuntimeError:
-        # Some DocumentsUI versions open an empty Recent view after pm clear.
+        # Some DocumentsUI versions open an empty Recent view after reinstall.
         tap(find('Show roots', 10, picker=True))
         tap(find('Downloads', 10, picker=True))
         document = find('profile.mmb', 20, picker=True)
