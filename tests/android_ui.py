@@ -442,6 +442,35 @@ def chinese_input(server):
         adb('uninstall', keyboard, check=False)
 
 
+def visibility_check():
+    import visibility
+    with visibility.site() as server:
+        adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
+        visit('http://127.0.0.1:8767/page')
+        find('·  Foreground-0')
+        screen(False)
+        first = processes()
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser', 120)
+        both = processes()
+        assert both == dict(first, page1=both['page1'])
+
+        def restore():
+            tap(find('标签页'))
+            tap(find('1  ·  Foreground-0'))
+
+        visibility.transition(server, restore)
+        find('·  Foreground-1')
+        screen(False)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+        visibility.transition(server, start)
+        find('·  Foreground-2')
+        screen(False)
+        assert processes() == both
+        print('Android retained document, painting and animation resume verified', flush=True)
+
+
 def storage():
     import site_data
     with site_data.site() as store:
@@ -765,6 +794,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'visibility':
+            visibility_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage':
             storage()
             server.shutdown()

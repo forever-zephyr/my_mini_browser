@@ -204,6 +204,38 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+if sys.argv[2:] == ['visibility']:
+    import visibility
+    user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]
+    with TemporaryDirectory() as temp, visibility.site() as server:
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                               env=dict(os.environ, LOCALAPPDATA=temp))
+        try:
+            main = find(None, 'MiniBrowserHost', '新标签页')
+            field = find(main, 'Edit', '')
+            first = wait('first renderer', visible_page)
+            url = f'http://127.0.0.1:{server.server_port}/page'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            wait('running animation', lambda: 'Foreground-0' in text(main))
+            post(user.GetDlgItem(main, 111), BM_CLICK)
+            wait('other tab', lambda: '新标签页' in text(main) and visible_page() not in (None, first))
+            visibility.transition(server, lambda: post(main, 0x111, 113))
+            wait('retained tab', lambda: 'Foreground-1' in text(main) and visible_page() == first)
+            assert user.ShowWindowAsync(main, 6)  # SW_MINIMIZE
+            visibility.transition(server, lambda: user.ShowWindowAsync(main, 9))  # SW_RESTORE
+            wait('restored window', lambda: 'Foreground-2' in text(main) and visible_page() == first)
+            assert text(field) == url
+            print('Win32 retained document and animation resume verified', flush=True)
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait(timeout=10)
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['storage']:
     import site_data
     with TemporaryDirectory() as temp, site_data.site() as store:
