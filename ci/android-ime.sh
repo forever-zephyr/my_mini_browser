@@ -14,6 +14,7 @@ javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" ci/ime/T
 "$bt/aapt2" link -I "$sdk" --manifest ci/ime/AndroidManifest.xml -o "$work/base.apk" "$work/res.zip"
 (cd "$work/dex" && zip -q ../base.apk classes.dex)
 "$bt/zipalign" -f 4 "$work/base.apk" "$work/aligned.apk"
-keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass android -alias test +  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable emulator input'
+keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass android -alias test \
+  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable emulator input'
 "$bt/apksigner" sign --ks "$work/test.jks" --ks-pass pass:android --out "$RUNNER_TEMP/keyboard.apk" "$work/aligned.apk"
 "$bt/apksigner" verify "$RUNNER_TEMP/keyboard.apk"
