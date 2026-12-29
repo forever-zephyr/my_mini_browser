@@ -151,7 +151,8 @@ class Page(BaseHTTPRequestHandler):
             <form action="/submit"><input name="q" id="field" autocomplete="off"
             style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"
             onfocus="document.title='Field-focused'"
-            oninput="document.title='Typed-'+this.value+'-end'"></form>'''
+            oninput="document.title='Typed-'+this.value.replace(/[\\u{10000}-\\u{10ffff}]/gu,
+                c=>'+'+c.codePointAt(0).toString(16))+'-end'"></form>'''
         elif self.path.startswith('/submit?'):
             value = parse_qs(self.path.split('?', 1)[1]).get('q')
             if value not in (['mmb42'], ['测试42']):
@@ -471,7 +472,8 @@ def chinese_input(server):
         adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
         find('Field-focused', 20)
         for action, value in [('拼音', 'ceshi'), ('候选', '测试'), ('确认', '测试43'),
-                              ('退格', '测试4'), ('追加', '测试42')]:
+                              ('退格', '测试4'), ('追加', '测试42'),
+                              ('插入', '测试42+1f680+20bb7'), ('双删', '测试42')]:
             tap(find('测试键'+action, 20, ime=True))
             find('Typed-'+value+'-end', 20)
             print('Android IME edit verified', action, value, flush=True)

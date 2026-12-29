@@ -21,7 +21,7 @@ public final class TestKeyboard extends InputMethodService {
     @Override public boolean onEvaluateFullscreenMode() { return false; }
     @Override public View onCreateInputView() {
         LinearLayout keys=new LinearLayout(this);
-        String[] names={"拼音","候选","确认","退格","追加","提交"};
+        String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交"};
         for(int i=0;i<names.length;i++) {
             int operation=i;
             Button button=new Button(this);
@@ -41,7 +41,12 @@ public final class TestKeyboard extends InputMethodService {
             case 2: editor.commitText("测试43",1); break;
             case 3: editor.deleteSurroundingText(1,0); break;
             case 4: editor.commitText("2",1); break;
-            case 5: editor.performEditorAction(EditorInfo.IME_ACTION_DONE); break;
+            case 5:
+                editor.commitText("🚀",1);
+                editor.commitText("𠮷",0); // Leave the cursor between two surrogate pairs.
+                break;
+            case 6: editor.deleteSurroundingTextInCodePoints(1,1); break;
+            case 7: editor.performEditorAction(EditorInfo.IME_ACTION_DONE); break;
         }
     }
 }
