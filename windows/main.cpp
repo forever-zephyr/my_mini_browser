@@ -6,6 +6,7 @@
 #include <string_view>
 #include "mb.h"
 #include "../core/browser.hpp"
+#pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 namespace {
 HWND window, field, page, buttons[5];
@@ -155,7 +156,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     checking = std::wstring_view(args)==L"--check";
     SetProcessDPIAware();
-    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES};
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
     if (!InitCommonControlsEx(&controls)) return 6;
     mbInit(nullptr);
     WNDCLASSW c{};

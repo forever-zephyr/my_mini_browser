@@ -46,7 +46,7 @@ app = Path("standalone/MyMiniBrowser.exe")
 run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
     "/DUNICODE", "/D_UNICODE", "/DENABLE_MB=1", "/I.", "/c", "../windows/main.cpp", "/Fobrowser.obj")
 link(str(app), "browser.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
-     "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", gui=True)
+     "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", "/manifest:embed", gui=True)
 run("dumpbin", "/dependents", str(app))
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
 subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
