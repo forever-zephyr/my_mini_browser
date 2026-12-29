@@ -33,6 +33,8 @@ void attachment(mini::Attachment file,void*) {
 
 void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     if (ipc::read(channel->stopping)) { mbExitMessageLoop(); return; }
+    auto update=mini::sites::take();
+    if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);
     if (size && size!=extent) {
         extent=size;
@@ -43,6 +45,7 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         if (p.bytes>sizeof(p.data)) { mbExitMessageLoop(); return; }
         std::string value(p.data,p.bytes);
         switch (p.op) {
+        case ipc::Op::storage: mini::sites::receive(value); break;
         case ipc::Op::load:
             if (!value.empty() && value==mini::address(value)) mbLoadURL(view,value.c_str());
             break;
@@ -77,6 +80,7 @@ int run(std::wstring_view arg) {
     if (!GetWindowThreadProcessId(container,&owner) || owner!=channel->host ||
         owner==GetCurrentProcessId() || !(window=GetParent(container))) return 22;
     if (!checkFlagPages(false,false)) return 11;
+    mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!checkFlagPages(true,false)) return 12;
     view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,900,650);

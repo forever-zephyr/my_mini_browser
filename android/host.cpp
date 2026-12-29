@@ -4,6 +4,7 @@
 #include <sys/mman.h>
 #include "../core/frame.hpp"
 #include "../core/navigation.hpp"
+#include "../core/site_updates.hpp"
 #include "../core/webdav.hpp"
 #include <atomic>
 #include <cerrno>
@@ -104,6 +105,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     std::unique_ptr<Command> cmd(static_cast<Command*>(ptr));
     const auto& [kind,x,y,value,text]=*cmd;
     switch (kind) {
+    case 16: mini::sites::receive(text); break;
     case 0:
         if (x > 0 && y > 0 && x <= 4096 && y <= 4096) {
             mbResize(view,x,y);
@@ -183,6 +185,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
         throw std::runtime_error("Application cache unavailable");
     if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1) ||
         setenv("MMB_CA_FILE", (path + "/roots.pem").c_str(), 1)) throw std::runtime_error("Storage unavailable");
+    mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!createTab()) throw std::runtime_error("Engine initialization failed");
     running.store(true);
@@ -197,7 +200,7 @@ API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint
     if (!running.load()) return false;
     auto url = kind == 1 ? mini::address(from(env, text)) : std::string{};
     if (kind == 1 && url.empty()) throw std::runtime_error("Invalid HTTP(S) address");
-    if (kind == 7 || kind == 11) {
+    if (kind == 7 || kind == 11 || kind == 16) {
         url = from(env, text);
         x = std::clamp(x, -262144, 262144);
     }
@@ -212,16 +215,18 @@ API jbyteArray JNICALL NAME(address)(JNIEnv* env,jclass,jbyteArray text) try {
 
 API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     std::lock_guard guard(metadata);
-    if (!running.load() || !dirty) return nullptr;
+    if (!running.load()) return nullptr;
+    auto change=mini::sites::take();
+    if (!dirty && change.empty()) return nullptr;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(8+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(9+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward + 4*nav.loading);
     auto keyboard=std::to_string(page.keyboardMode);
     auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
     const std::string* fields[]={&page.title,&nav.display(),&flags,&nav.error,&keyboard,
-                                 &offered.url,&token,&length};
+                                 &offered.url,&token,&length,&change};
     int index=0;
     auto put=[&](const std::string& value) {
         auto item=bytes(env,value);

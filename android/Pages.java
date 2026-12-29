@@ -22,6 +22,15 @@ final class Pages {
     private boolean dirty;
     Pages(Context app) { context=app; }
 
+    // These are committed, canonical HTTP(S) addresses from the engine.
+    private static String origin(String url) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return "";
+        int start=url.indexOf("://")+3;
+        for (int i=start;i<url.length();i++)
+            if ("/?#".indexOf(url.charAt(i))>=0) return url.substring(0,i);
+        return url;
+    }
+
     final class Tab implements ServiceConnection {
         final int slot;
         final long id=++generation;
@@ -117,10 +126,10 @@ final class Pages {
         }
         private boolean receive(Message msg) {
             if (msg.sendingUid!=android.os.Process.myUid() || !bound || msg.what!=STATE ||
-                    msg.arg1<8 || msg.arg1>40) return true;
+                    msg.arg1<9 || msg.arg1>41) return true;
             String[] values=new String[msg.arg1];
             for (int i=0;i<values.length;i++) values[i]=new String(msg.getData().getByteArray("s"+i),UTF_8);
-            for (int i=8;i<values.length;i++) {
+            for (int i=9;i<values.length;i++) {
                 recent.remove(values[i]);
                 recent.add(0,values[i]);
                 if (recent.size()>32) recent.remove(32);
@@ -148,6 +157,15 @@ final class Pages {
             download=values[5];
             offer=(id<<32)|(Long.parseLong(values[6])&0xffffffffL);
             size=values[7];
+            if (values[8].length()>1 && values[8].length()<=8192) {
+                String site=origin(values[8].substring(1));
+                if (!site.isEmpty() && site.equals(origin(url))) {
+                    byte[] signal=values[8].getBytes(UTF_8);
+                    for (Tab other:tabs)
+                        if (other!=this && other.ready && site.equals(origin(other.url)))
+                            other.command(16,0,0,0,signal);
+                }
+            }
             dirty=true;
             return true;
         }

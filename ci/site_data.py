@@ -21,6 +21,8 @@ def prepare(root):
 
     replace("namespace content {", """#include <map>
 #include <optional>
+#include <set>
+#include <vector>
 #include "base/threading/platform_thread.h"
 #include "base/time/time.h"
 namespace content {""")
@@ -31,7 +33,7 @@ namespace content {""")
             "static base::FilePath getLocalStorageDirByLocalFrameToken", "};\n\n"+backend+"\n")
     section("        m_localStorageDir = getLocalStorageDirByLocalFrameToken", "    ~StorageAreaStub()",
             """        m_impl = std::make_unique<StorageAreaImpl>(
-            isLocal, storageKey, getLocalStorageDirByLocalFrameToken(localFrameToken));
+            isLocal, storageKey, getLocalStorageDirByLocalFrameToken(localFrameToken), m_observers);
     }
 
 """)
@@ -42,7 +44,7 @@ namespace content {""")
     if code.count("m_impl->toSave();") != 3:
         raise ValueError("Review local storage mutations")
     for operation in ("put(key, value)", "remove(key)", "clear()"):
-        code = code.replace("m_impl->toSave();", "m_impl->"+operation+";", 1)
+        code = code.replace("m_impl->toSave();", "m_impl->source(source);\n        m_impl->"+operation+";", 1)
     section("        //m_impl->loadFromFile(", "        return true;",
             "        m_impl->load(outData);\n")
     section("    void Checkpoint() override", "    mojo::RemoteSet<::blink::mojom::blink::StorageAreaObserver> m_observers;",

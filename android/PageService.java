@@ -88,7 +88,7 @@ public class PageService extends Service {
             break;
         }
         default:
-            if (msg.what>=1 && msg.what<=13)
+            if ((msg.what>=1 && msg.what<=13) || msg.what==16)
                 Browser.dispatch(msg.what,msg.arg1,msg.arg2,data.getInt("arg"),data.getByteArray("text"));
         }
         return true;

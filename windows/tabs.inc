@@ -110,6 +110,13 @@ void pollPages() {
             case ipc::Op::title: title(tab,data.c_str()); break;
             case ipc::Op::address: changed(tab,data.c_str(),p.argument&1,p.argument&2); break;
             case ipc::Op::failure: failed(tab,data.c_str(),p.argument); break;
+            case ipc::Op::storage:
+                if (mini::sites::matches(data,tab->nav.current)) {
+                    for (auto& other:tabs)
+                        if (other.get()!=tab && other->worker.ready && mini::sites::matches(data,other->nav.current))
+                            other->worker.send(ipc::Op::storage,data);
+                }
+                break;
             case ipc::Op::fileError:
             case ipc::Op::file: {
                 mini::Attachment file;
