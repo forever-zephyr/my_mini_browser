@@ -11,6 +11,7 @@
 | ICU | 132 的 ICU 源文件和 Unicode ICU 71.1 数据源码，提交 `c205e7ee49a7086a28b9c275fcfdac9ca3dc815d` | `third_party/icu/LICENSE` 和数据构建的 `LICENSE.icu`。精简数据优先保留英文、中文和粤语 |
 | Skia、HarfBuzz、FreeType | 软件绘制、文字整形和字体渲染。ELF 平台单独构建 FreeType `37515cf56ba3349656049edbed89ffc6f6466f2d` | `third_party/skia/LICENSE`、`third_party/harfbuzz-ng/src/COPYING`、`fonts/FTL.TXT`。系统字体不随包分发 |
 | curl、OpenSSL | Linux 和 Android 采用 `ci/elf-network.sh` 的固定源码和静态归档。Windows 采用 132 内含的实现 | ELF 产物 `net/licenses` 提供 curl 与 Apache-2.0 许可。Windows 的 curl 8.5.0-DEV 和 OpenSSL 3.0.13+quic 需要更新和单独审查 |
+| [zlib 1.4](https://github.com/madler/zlib/tree/99623ef7097352da7993ba614161fd6a311e046e)、[Brotli 1.2.1](https://github.com/google/brotli/tree/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d) | ELF 的 curl 使用独立构建的 gzip、deflate 和 Brotli 解码器，网络归档内的符号使用 `mmb_net_` 前缀，与内核内置修订分开 | zlib 许可和 MIT 许可。网络产物提供 `licenses/zlib.txt`、`licenses/brotli.txt`、`codec-symbols.txt` 和源码提交清单 |
 | libuv、libxml2、libxslt | 事件与文档处理 | `third_party/libuv/include/uv/version.h`、`third_party/libxml/src/Copyright`、`third_party/libxslt/linux/COPYING`，均有 MIT 类许可声明 |
 | libpng、libjpeg-turbo、libwebp、libavif、dav1d、zlib | 图像、解码和压缩 | 上游同名组件的 LICENSE 或 LICENSE.md。嵌套组件、不同格式插件及实际进入最终链接的代码仍需按平台核对 |
 | YY-Thunks | Windows 兼容层，按固定修订从源码编译。构建辅助工具为 LibMaker 和 CppHelper | MIT，三个固定提交见 `.github/workflows/source.yml` |

@@ -7,6 +7,8 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import gzip
+import zlib
 
 
 class Page(BaseHTTPRequestHandler):
@@ -19,6 +21,17 @@ class Page(BaseHTTPRequestHandler):
                 b'if(n in globalThis)throw Error("native binding present");'
                 b'x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
         self.send_response(200)
+        encoding = self.server.encoding
+        if encoding:
+            assert encoding in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
+            self.send_header("Content-Encoding", encoding)
+            if encoding == "br":
+                # RFC 7932, one uncompressed meta-block with a four-nibble size.
+                assert 0 < len(body) <= 65536
+                bits = ((len(body) - 1) << 3) | (1 << 19)
+                body = b"\x21\x03" + bits.to_bytes(3, "little") + body + b"\x03"
+            else:
+                body = gzip.compress(body) if encoding == "gzip" else zlib.compress(body)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -44,9 +57,10 @@ windows = app.suffix.lower() == ".exe"
 ndk = app.name == "page-check"
 
 
-def check(tls=None, ca=None):
+def check(tls=None, ca=None, encoding=None):
     with Server(("127.0.0.1", 0), Page) as server:
         server.tls = tls
+        server.encoding = encoding
         server.rejections = []
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -82,7 +96,7 @@ def check(tls=None, ca=None):
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)
                     if expected:
                         assert proc.stdout.strip() == expected, proc.stdout[:256]
-                    print("Navigation, isolated JS and DOM passed", url, flush=True)
+                    print("Navigation, isolated JS and DOM passed", url, encoding or "identity", flush=True)
         finally:
             server.shutdown()
             thread.join()
@@ -97,4 +111,6 @@ with tempfile.TemporaryDirectory() as folder:
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     check(tls, cert)
+    for encoding in ("gzip", "deflate", "br"):
+        check(tls, cert, encoding)
     check(tls)
