@@ -15,6 +15,11 @@ def revise(root, target, units):
         changed.add(name)
 
     patch("mbvip/core/mbapi.cpp", lambda code: code.replace("display::Screen* getScreenOrCreate();", ""))
+    # Keep the real definitions in ui/color/color_provider_key.cc. The fork
+    # also ships two deliberately crashing definitions in the caption reader.
+    patch("ui/native_theme/caption_style.cc", lambda code:
+          code[:code.index("ColorProviderKey::ColorProviderKey(void)")] +
+          code[code.index("CaptionStyle::CaptionStyle()"):])
     # The embedding host installs a directory-backed SkFontMgr before Blink
     # starts. Let the same manager find glyphs for CSS fallback families.
     def skia(code):
