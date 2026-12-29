@@ -50,7 +50,8 @@ for name in ("profile", "webdav", "profile-test"):
     source = "../tests/profile.cpp" if name == "profile-test" else "../core/" + name + ".cpp"
     run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
         "/DUNICODE", "/D_UNICODE", "/I.", "/c", source, "/Fo" + name + ".obj")
-link("profile-test.exe", "profile-test.obj", "profile.obj", "webdav.obj", "YY_Thunks_x64.obj")
+link("profile-test.exe", "profile-test.obj", "profile.obj", "webdav.obj", "YY_Thunks_x64.obj",
+     "setup-isolate-deserialize.obj", "snapshot-external.obj", "embedded.obj", "resources.obj")
 subprocess.run([sys.executable, "../tests/dav_server.py", "profile-test.exe"], check=True, timeout=90)
 app = Path("standalone/MyMiniBrowser.exe")
 run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
