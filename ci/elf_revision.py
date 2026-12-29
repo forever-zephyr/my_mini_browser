@@ -71,7 +71,14 @@ void StackTrace::OutputToStreamWithPrefixImpl(std::ostream* os, cstring_view pre
         patch("ipc_lite/ipc_message_utils.cc", lambda s: s.replace(
             "WriteParam(m, p[i]);", "WriteParam(m, static_cast<bool>(p[i]));").replace(
             "LogParam((p[i]), l);", "LogParam(static_cast<bool>(p[i]), l);"))
-        patch("mojo/public/cpp/mojo_empty.cc", lambda s: s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] +
-              s[s.index("mojo::native::NativeStruct::~NativeStruct"):])
+    # Always use the URL validator from url/mojom/url_gurl_mojom_traits.cc.
+    # The duplicated implementation in the fork deliberately crashes.
+    def mojo(s):
+        start = s.index("base::StringPiece mojo::StructTraits<url::mojom::UrlDataView, GURL>::url(")
+        s = s[:start] + s[s.index("\n}", start) + 2:]
+        if android:
+            s = s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] + s[s.index("mojo::native::NativeStruct::~NativeStruct"):]
+        return s
+    patch("mojo/public/cpp/mojo_empty.cc", mojo)
     changed.add("../ci/elf-page.cpp")
     return changed

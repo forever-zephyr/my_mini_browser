@@ -1,0 +1,52 @@
+name: Android development APK on a disposable emulator
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Successful Android APK run on main
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  activity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ANDROID_SERIAL: emulator-5554
+      BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify provenance and fetch the tested development APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            (.path==".github/workflows/ports.yml" or .path==".github/workflows/relink.yml") and
+            .head_branch=="main" and .head_repository.full_name==$repo and
+            .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
+          gh run download "$BUILD" -n android-arm64-development
+          sha256sum MiniBrowser-dev.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify MiniBrowser-dev.apk
+      - name: Boot a clean API 34 emulator with ARM64 translation
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager "$image" >/dev/null
+          echo no | avdmanager create avd -n mini -k "$image" --device pixel_5
+          "$ANDROID_HOME/emulator/emulator" -avd mini -port 5554 -no-window -no-snapshot -no-audio \
+            -gpu swiftshader_indirect -no-boot-anim -accel on > "$RUNNER_TEMP/boot.log" 2>&1 &
+          timeout 240 bash -c 'until [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -50 "$RUNNER_TEMP/boot.log"; exit 1; }
+          adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abilist | grep arm64-v8a
+          adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
+          adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
+      - name: Install, open the start page and navigate to a local JavaScript page
+        run: python3 tests/android_ui.py
+      - if: always()
+        run: adb -s "$ANDROID_SERIAL" emu kill || true
