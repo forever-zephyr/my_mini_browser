@@ -1,0 +1,101 @@
+name: MiniBlink 132 static kernel
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_run:
+        description: Optional source run with all 20 kernel archives
+        required: false
+        type: string
+      snapshot_run:
+        description: Successful V8 run with all 12 archives and generated snapshot
+        type: string
+        required: true
+      icu_run:
+        description: ICU source data run used by the snapshot
+        type: string
+        required: true
+      deps_run:
+        description: Source dependencies run for YY-Thunks
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    if: inputs.kernel_run == ''
+    runs-on: windows-2022
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir upstream
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fsSL --retry 4 --connect-timeout 20 --speed-limit 4096 --speed-time 45 -o src.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
+          tar -xzf src.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.o' --exclude='*.dat' --exclude='*.bin' --exclude='*/content/resources/embedded_win*' --exclude='*/content/resources/*SnapshotBlob*' --exclude='*/content/resources/icudtl.cpp' --exclude='*/gen/v8x64win/embedded.*'
+      - uses: actions/cache/restore@v4
+        with:
+          path: objects
+          key: mb132-191f82c-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: mb132-191f82c-v1-${{ matrix.part }}-
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\kernel.py ${{ matrix.part }}
+      - uses: actions/cache/save@v4
+        if: "!cancelled()"
+        with:
+          path: objects
+          key: mb132-191f82c-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: kernel-part-${{ matrix.part }}
+          path: out/
+          retention-days: 2
+  link:
+    needs: compile
+    if: "!cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped')"
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch source-built inputs from this repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KERNEL: ${{ inputs.kernel_run || github.run_id }}
+          V8: ${{ inputs.snapshot_run }}
+          ICU: ${{ inputs.icu_run }}
+          DEPS: ${{ inputs.deps_run }}
+        run: |
+          set -euo pipefail
+          mkdir combined
+          fetch() {
+            [[ "$1" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
+              jq -e --arg path ".github/workflows/$2.yml" --arg repo "$GITHUB_REPOSITORY" --arg own "$GITHUB_RUN_ID" '.path == $path and .head_repository.full_name == $repo and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push") and (.conclusion == "success" or (.id | tostring) == $own or $path == ".github/workflows/kernel.yml")'
+            gh run download "$1" -p "$3" -D fetched
+          }
+          fetch "$KERNEL" kernel 'kernel-part-*'
+          fetch "$V8" snapshot 'v8-*'
+          fetch "$ICU" icu icu71-data
+          fetch "$DEPS" source mb132-thunks-x64
+          find fetched -type f \( -name '*.lib' -o -name '*.obj' -o -name 'embedded.S' -o -name 'icudtl.dat' -o -name 'snapshot_blob.bin' \) -exec cp {} combined/ \;
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fsSL --retry 3 -o combined/mb.h "https://raw.githubusercontent.com/weolar/miniblink132/$rev/mbvip/core/mb.h"
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          cd combined || exit /b 1
+          python ..\ci\link132.py
