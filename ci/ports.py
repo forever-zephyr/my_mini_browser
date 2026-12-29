@@ -242,6 +242,20 @@ def prepare_target(target):
     expected = "NativePixmapPlaneDataView" if target == "linux" else "AHardwareBufferHandleDataView"
     if expected not in header or "DXGIHandleDataView" in header:
         raise RuntimeError("Incorrect platform in " + out)
+    # MiniBlink compiles out Perfetto and sets MOJO_TRACE_ENABLED to 0.
+    # Respect that setting in the generated trace writers only. Keep the
+    # actual Mojo constructors, validators and serializers unchanged.
+    trace_flags = (root / "gen/mojo/public/cpp/bindings/mojo_buildflags.h").read_text()
+    if "#define BUILDFLAG_INTERNAL_MOJO_TRACE_ENABLED() (0)" not in trace_flags:
+        raise RuntimeError("Review Perfetto configuration")
+    for suffix in (".mojom.cc", ".mojom-blink.cc"):
+        file = root / out / (interface + suffix)
+        code = file.read_text()
+        code, count = re.subn(r"(void \w+::WriteIntoTrace\(perfetto::TracedValue \w+\) const\s*\{)(.*?)(\n\})",
+                              r"\1\n#if BUILDFLAG(MOJO_TRACE_ENABLED)\2\n#endif\3", code, flags=re.S)
+        if "WriteIntoTracedValueWithFallback" in code and not count:
+            raise RuntimeError("Review generated trace methods in " + str(file))
+        file.write_text(code)
     print(target, "regenerated", expected, flush=True)
     return out
 
@@ -292,7 +306,13 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
                  "content/renderer/PlatformEventHandler.cpp", "content/renderer/RendererBlinkPlatformImpl.cpp",
                  "third_party/blink/renderer/core/layout/layout_theme_" + target + ".cc",
                  "third_party/blink/renderer/core/html/parser/html_document_parser.cc",
-                 out + "/" + interface + ".mojom.cc")
+                 out + "/" + interface + ".mojom.cc", out + "/" + interface + ".mojom-blink.cc",
+                 "third_party/blink/renderer/core/html/parser/html_tokenizer.cc",
+                 "third_party/blink/renderer/platform/fonts/font_cache.cc",
+                 f"third_party/blink/renderer/platform/fonts/{target}/font_cache_{target}.cc",
+                 "third_party/skia/src/ports/SkFontMgr_custom.cpp",
+                 "third_party/skia/src/ports/SkFontMgr_custom_directory.cpp",
+                 "base/message_loop/message_pump_epoll.cc")
     def compile_unit(unit):
         name = target + "-" + Path(unit).stem
         argv = [compiler, *opts, "-c", unit, "-o", "../" + name + ".o"]
