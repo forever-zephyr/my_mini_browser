@@ -443,6 +443,11 @@ def scroll_page(server):
     target = (y0-y1)*zoomed[0]/(2*cx)
     assert .78*target <= shifted[2]-zoomed[2] <= 1.28*target, (shifted, target)
     assert shifted[3:6] == zoomed[3:6]
+    # API 34 InputShellCommand sends only DOWN and UP for duration 0.
+    # A missing MOVE must neither lose the displacement nor synthesize a click.
+    adb('shell', swipe(right, y0, y1, 0))
+    sparse = read('Down and up without intermediate moves')
+    assert sparse[2]-shifted[2] >= .9*target and sparse[3:6] == shifted[3:6], sparse
     assert server.scroll_visits == 2
     print('Two-axis scrolling, fling, interruption, tab switch, reverse and zoom verified', flush=True)
 

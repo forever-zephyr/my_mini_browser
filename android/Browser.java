@@ -346,10 +346,12 @@ public final class Browser extends Activity {
         long lastTap=-10000;
         final GestureDetector gestures;
         private final OverScroller fling=new OverScroller(Browser.this);
+        private final ViewConfiguration touch=ViewConfiguration.get(Browser.this);
         private long gestureTab;
         private int anchorX,anchorY,lastX,lastY;
         private float remainderX,remainderY;
-        private boolean scrolling,stopTap;
+        private float startX,startY,touchX,touchY;
+        private boolean scrolling,stopTap,singleDrag;
 
         // One Blink gesture per drag, including its momentum. Keep the
         // hit-test point fixed and carry fractional bitmap pixels forward.
@@ -382,11 +384,21 @@ public final class Browser extends Activity {
                 stopScroll();
             }
         };
+        private boolean startFling(float vx,float vy) {
+            if (!scrolling || gestureTab!=activeTab) return false;
+            int limit=touch.getScaledMaximumFlingVelocity();
+            lastX=lastY=0;
+            fling.fling(0,0,Math.max(-limit,Math.min(limit,Math.round(vx))),
+                Math.max(-limit,Math.min(limit,Math.round(vy))),
+                Integer.MIN_VALUE,Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
+            postOnAnimation(coast);
+            return true;
+        }
         void stopScroll() {
             removeCallbacks(coast);
             fling.forceFinished(true);
             if (scrolling) pages.command(gestureTab,6,anchorX,anchorY,0,null);
-            scrolling=false;
+            scrolling=singleDrag=false;
             gestureTab=0;
             remainderX=remainderY=0;
         }
@@ -401,27 +413,28 @@ public final class Browser extends Activity {
                     stopTap=!fling.isFinished();
                     stopScroll();
                     gestureTab=activeTab;
+                    singleDrag=true;
+                    startX=touchX=e.getX();
+                    startY=touchY=e.getY();
                     anchorX=px(e);
                     anchorY=py(e);
                     return true;
                 }
                 @Override public boolean onSingleTapUp(MotionEvent e) {
-                    if (stopTap || gestureTab!=activeTab) return true;
+                    if (scrolling || stopTap || gestureTab!=activeTab) return true;
                     requestFocus(); performClick(); lastTap=SystemClock.uptimeMillis();
                     return command(5,px(e),py(e),0,null);
                 }
                 @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
+                    touchX=b.getX();
+                    touchY=b.getY();
                     return moveBy(-dx,-dy);
                 }
                 @Override public boolean onFling(MotionEvent a,MotionEvent b,float vx,float vy) {
-                    if (!scrolling || gestureTab!=activeTab) return false;
-                    lastX=lastY=0;
-                    fling.fling(0,0,Math.round(vx),Math.round(vy),
-                        Integer.MIN_VALUE,Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
-                    postOnAnimation(coast);
-                    return true;
+                    return startFling(vx,vy);
                 }
                 @Override public void onLongPress(MotionEvent e) {
+                    singleDrag=false;
                     if (stopTap || gestureTab!=activeTab) return;
                     requestFocus(); lastTap=SystemClock.uptimeMillis();
                     command(5,px(e),py(e),0,null);
@@ -433,8 +446,25 @@ public final class Browser extends Activity {
         int py(MotionEvent e){ return (int)(e.getY()*bitmap.getHeight()/getHeight()); }
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (bitmap==null) return false;
-            boolean handled=gestures.onTouchEvent(e);
             int action=e.getActionMasked();
+            if (action==MotionEvent.ACTION_POINTER_DOWN) singleDrag=false;
+            // GestureDetector only calls onScroll for MOVE. A busy device
+            // may deliver most (or all) of a swipe in the final UP.
+            boolean finish=singleDrag && action==MotionEvent.ACTION_UP;
+            float dx=e.getX()-touchX,dy=e.getY()-touchY;
+            int slop=touch.getScaledTouchSlop();
+            if (finish && (scrolling || Math.hypot(dx,dy)>slop))
+                moveBy(dx,dy);
+            boolean handled=gestures.onTouchEvent(e);
+            if (finish && scrolling && fling.isFinished() && Math.hypot(dx,dy)>slop) {
+                // Recover velocity only for short, straight gestures with
+                // a large missing tail and no velocity from the system.
+                long ms=e.getEventTime()-e.getDownTime();
+                float x=e.getX()-startX,y=e.getY()-startY;
+                if (ms>=32 && ms<=200 && dx*x+dy*y>=(x*x+y*y)*.25f &&
+                    Math.hypot(x,y)*1000>=touch.getScaledMinimumFlingVelocity()*ms)
+                    handled|=startFling(x*1000/ms,y*1000/ms);
+            }
             if (action==MotionEvent.ACTION_CANCEL || (action==MotionEvent.ACTION_UP && fling.isFinished()))
                 stopScroll();
             return handled;
