@@ -251,7 +251,13 @@ public final class Browser extends Activity {
         if (!address.hasFocus()) address.setText(current);
         loading=(tab.flags&4)!=0;
         failed=!tab.error.isEmpty();
-        heading.setText(brand+"  ·  "+(tab.dead?"页面已退出":failed?"访问失败":loading?"正在访问…":tab.title));
+        String caption=tab.title;
+        if (!tab.dead) {
+            if (!tab.ready) caption=tab.service==null?"正在连接页面服务…":"正在启动浏览内核…";
+            else if (failed) caption="访问失败";
+            else if (loading) caption="正在访问…";
+        }
+        heading.setText(brand+"  ·  "+caption);
         progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
         failure.setVisibility(failed?View.VISIBLE:View.GONE);
         if ((failed || loading) && page.hasFocus()) content.requestFocus();

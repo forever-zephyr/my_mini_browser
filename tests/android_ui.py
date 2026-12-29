@@ -274,6 +274,43 @@ def memory(label):
     return sum(samples.values())
 
 
+def slow_start(server):
+    # Suspend only the bound secondary page in this new Actions AVD. Make
+    # startup cross the former 45 s limit while keeping the Activity live.
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    initial = processes()
+    assert set(initial) == {'host', 'page0'}, initial
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    name = package+':page1'
+    deadline = monotonic()+35
+    while monotonic()<deadline:
+        events = adb('logcat', '-d', '--pid', initial['host'], 'MiniBrowser:I', '*:S')
+        if 'Connected page slot 1 after' in events:
+            assert 'Engine ready in slot 1' not in events
+            break
+        sleep(.15)
+    else:
+        raise RuntimeError('Second page did not bind')
+    pid = processes()['page1']
+    assert adb('shell', 'pidof', name) == pid
+    try:
+        adb('shell', 'kill', '-STOP', pid)
+        find('正在启动浏览内核', 12)
+        sleep(47)
+        find('正在启动浏览内核', 10)
+        assert processes() == dict(initial, page1=pid)
+    finally:
+        if adb('shell', 'pidof', name, check=False) == pid:
+            adb('shell', 'kill', '-CONT', pid)
+    find('·  Mini Browser', 65)
+    server.recoveries = 0
+    visit('http://127.0.0.1:8765/recover')
+    find('Visit-1')
+    assert processes() == dict(initial, page1=pid) and server.recoveries == 1
+    print('Slow engine startup passed 45 seconds and retained both original page processes', flush=True)
+
+
 def recovery(server):
     server.rotations = server.recoveries = 0
     visit('http://127.0.0.1:8765/rotate')
@@ -639,6 +676,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'startup':
+            slow_start(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'recovery':
             recovery(server)
             server.shutdown()
@@ -786,6 +827,7 @@ except Exception:
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
+    print(adb('logcat', '-d', 'MiniBrowser:I', '*:S', check=False), flush=True)
     mappings = adb('reverse', '--list', check=False)
     for port in ('tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):
         if any(line.split()[-2:-1] == [port] for line in mappings.splitlines()):

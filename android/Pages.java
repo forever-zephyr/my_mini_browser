@@ -26,7 +26,8 @@ final class Pages {
         final int slot;
         final long id=++generation;
         final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
-        final Runnable timeout=this::lost;
+        final Runnable timeout=this::expired;
+        final long created=SystemClock.elapsedRealtime();
         Messenger service;
         boolean bound,ready,dead;
         String title="",url="",error="",pending;
@@ -45,6 +46,12 @@ final class Pages {
             if (!bound) lost();
             else ui.postDelayed(timeout,45000);
         }
+        void expired() {
+            String phase=service==null?"连接页面服务":ready?"加载内置首页":"启动浏览内核";
+            android.util.Log.w("MiniBrowser","Page timeout in slot "+slot+" after "+
+                (SystemClock.elapsedRealtime()-created)+" ms, phase "+phase);
+            failed("页面启动超时",phase+"超时，请重新访问。");
+        }
         void release() {
             ui.removeCallbacks(timeout);
             if (bound) {
@@ -56,12 +63,15 @@ final class Pages {
             ready=false;
         }
         void lost() {
+            failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
+        }
+        private void failed(String heading,String message) {
             if (dead || !tabs.contains(this)) return;
             release();
             dead=true;
             if (this==selected) Browser.frame(-2,0,0);
-            title="页面已退出";
-            error="页面进程已退出，请重新访问。未保存的页面内容已丢失。";
+            title=heading;
+            error=message;
             flags=keyboard=0;
             download="";
             dirty=true;
@@ -71,10 +81,18 @@ final class Pages {
         @Override public void onNullBinding(ComponentName name) { lost(); }
         @Override public void onServiceConnected(ComponentName name,IBinder binder) {
             if (!bound || dead) return;
+            ui.removeCallbacks(timeout);
             service=new Messenger(binder);
             Message hello=Message.obtain(null,HELLO);
             hello.replyTo=inbox;
-            send(hello);
+            if (send(hello)) {
+                // Loading the native library and starting Blink can be much
+                // slower than connecting to the bound service on a cold boot.
+                ui.postDelayed(timeout,90000);
+                dirty=true;
+                android.util.Log.i("MiniBrowser","Connected page slot "+slot+" after "+
+                    (SystemClock.elapsedRealtime()-created)+" ms");
+            }
         }
         boolean send(Message msg) {
             if (service==null) return false;
@@ -109,13 +127,15 @@ final class Pages {
             }
             if (!ready) {
                 ready=true;
-                android.util.Log.i("MiniBrowser","Engine ready in slot "+slot);
+                ui.removeCallbacks(timeout);
+                dirty=true;
+                android.util.Log.i("MiniBrowser","Engine ready in slot "+slot+" after "+
+                    (SystemClock.elapsedRealtime()-created)+" ms");
                 if (this==selected) attach();
-                if (pending.isEmpty()) command(10,0,0,0,null);
-                else {
-                    ui.removeCallbacks(timeout);
-                    command(1,0,0,0,pending.getBytes(UTF_8));
-                }
+                if (dead) return true;
+                if (pending.isEmpty()) {
+                    if (command(10,0,0,0,null)) ui.postDelayed(timeout,30000);
+                } else command(1,0,0,0,pending.getBytes(UTF_8));
                 pending=null;
                 return true;
             }
@@ -203,6 +223,7 @@ final class Pages {
                 return true;
             }
             if (!tab.ready) { tab.pending=tab.url=url; dirty=true; return true; }
+            ui.removeCallbacks(tab.timeout);
             tab.url=url;
         }
         return tab.ready && tab.command(op,x,y,value,text);
