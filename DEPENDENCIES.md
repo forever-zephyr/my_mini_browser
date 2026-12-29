@@ -18,6 +18,22 @@
 
 Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
+## 三端开发构建的复核材料
+
+[运行 52593553820](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52593553820)针对 Windows `cb521b6`、Linux `80625d3`、Android `17932f6`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52593553820/artifacts/18175019404)，SHA-256 为 `7492969a14af3c85a4d3eb16a7b1d1ffd6e1484e7cc787da8e7ffc1fef0bdc29`，预计北京时间 2027-01-29 03:13 到期。
+
+- `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
+- `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
+- `comparison.tsv` 逐文件对照三端清单的路径并集，比较平台补丁应用前的原始字节。缺失表示一方没有同路径文件，差异可能包含换行或格式变化。外部许可标记为 `comparison_only`，版本号相同也不能据此认定许可适用。
+
+| 组件及比对依据 | 原始字节相同 | 原始字节不同 | 路径缺失 |
+| --- | ---: | ---: | ---: |
+| [Chromium DEPS](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/DEPS) 对应的 [V8](https://github.com/v8/v8/tree/625e932f21c984db3f9fba8b56b9afa4e977994c) | 1 | 1,006 | 10 |
+| [Chromium 组件记录](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/third_party/abseil-cpp/README.chromium) 对应的 [Abseil](https://github.com/abseil/abseil-cpp/tree/4794821d8b081c66829b40a6b3608616b35be9d2) | 0 | 7 | 1 |
+| MiniBlink 版本头对应的 [libuv 1.50.0](https://github.com/libuv/libuv/tree/8fb9cb919489a48880680a56efecff6a7dfb4504) | 0 | 36 | 0 |
+
+重跑[许可工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml)前确认原始分片仍可下载。更换开发包或分片时，需要同步更新 [ci/notices.py](ci/notices.py) 的构建号、修订和来源，以及 [tests/notices.py](tests/notices.py) 的对应检查。旧材料仅适用于上述构建。
+
 ## 如何核查
 
 - 参考目录 `ref/` 不进入 Actions。构建在运行器重新获取固定修订，移除上游对象文件、实现库和二进制启动资源。保留可读的生成 C++、头文件和 IDL。49 的媒体验证和 InjectTool 不进入 132 浏览器。
@@ -25,4 +41,4 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 - Windows 每个静态库有对应的源码列表。链接前检查 20 个分片的网络输入摘要并排除 132 内含的 curl 与 OpenSSL 实现。`ci/link132.py` 用链接映射核对 curl、TLS、加密和两个解码器的符号来源，另检查直接导入的系统 DLL。[Windows 构建 52582792201](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52582792201) 的页面检查程序和 GUI 均通过。系统 IP Helper 库 `iphlpapi.dll` 仅允许本次确认的网络接口信息查询 `GetIfEntry`。检查不覆盖运行时按名称加载的所有模块。
 - ELF 的 `port-source-inventory` 包含选取及排除项。各分片 `part*.txt` 按归档顺序列出成功编译的源文件，V8 的 `members.tsv` 映射对象及来源。归档可以包含被链接器剔除的代码。内核链接时拒绝未解析符号，Linux CLI 拒绝 ELF 解释器和 NEEDED 项。
 - Android 仅允许链接 libc、libm、libdl、liblog、libandroid 和 libjnigraphics。Java 代码使用平台控件和本项目 JNI 入口。编译器、SDK、宿主系统、模拟器、UPX 与 GitHub Actions 属于构建或验证工具。
-- 开发包未完成完整的开源许可与版本审核。正式发布前要按链接映射复核嵌套和仅头文件依赖，准备许可、修改记录、对应源码和必要的重新链接材料，并重新评估单进程内核处理外部网页的风险。
+- 开发包尚未完成开源许可与版本审核。正式发布前要按链接映射复核嵌套和仅头文件依赖，准备许可、修改记录、对应源码和必要的重新链接材料。页面分进程可以限制崩溃影响，仍需逐端验证渲染进程的文件、网络及其他系统权限。
