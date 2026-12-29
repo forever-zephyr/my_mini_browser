@@ -127,8 +127,14 @@ jobs:
           set -euo pipefail
           chmod +x mksnapshot
           arch=x64
-          if [[ "$TARGET" == android ]]; then arch=arm64; fi
-          ./mksnapshot --startup-blob=snapshot_blob.bin --embedded-src=embedded.S --embedded-variant=Default --target-arch="$arch" --target-os="$TARGET"
+          options=()
+          if [[ "$TARGET" == android ]]; then
+            arch=arm64
+            # Keep the temporary blob at its original address through
+            # ClearEmbeddedBlob. The final runtime uses V8 defaults.
+            options+=(--no-short-builtin-calls)
+          fi
+          ./mksnapshot "${options[@]}" --startup-blob=snapshot_blob.bin --embedded-src=embedded.S --embedded-variant=Default --target-arch="$arch" --target-os="$TARGET"
           sha256sum snapshot_blob.bin embedded.S icudtl.dat | tee SHA256SUMS
           wc -c snapshot_blob.bin embedded.S
       - uses: actions/upload-artifact@v4

@@ -251,7 +251,7 @@ def prepare_target(target):
     for suffix in (".mojom.cc", ".mojom-blink.cc"):
         file = root / out / (interface + suffix)
         code = file.read_text()
-        code, count = re.subn(r"(void \w+::WriteIntoTrace\(perfetto::TracedValue \w+\) const\s*\{)(.*?)(\n\})",
+        code, count = re.subn(r"(void \w+::WriteIntoTrace\(\s*perfetto::TracedValue \w+\) const\s*\{)(.*?)(\n\})",
                               r"\1\n#if BUILDFLAG(MOJO_TRACE_ENABLED)\2\n#endif\3", code, flags=re.S)
         if "WriteIntoTracedValueWithFallback" in code and not count:
             raise RuntimeError("Review generated trace methods in " + str(file))
