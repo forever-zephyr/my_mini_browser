@@ -112,6 +112,54 @@ def visible_page():
     return next(iter(owners)) if len(owners) == 1 else None
 
 
+def check_page_rights(handle, pid):
+    # Inspect the actual packaged renderer as well as the launcher fixture.
+    # Do not print account names, SIDs or token contents.
+    class Group(ct.Structure):
+        _fields_ = [("sid", wt.LPVOID), ("attributes", wt.DWORD)]
+
+    class Luid(ct.Structure):
+        _fields_ = [("low", wt.DWORD), ("high", wt.LONG)]
+
+    class Privilege(ct.Structure):
+        _fields_ = [("luid", Luid), ("attributes", wt.DWORD)]
+
+    api = ct.WinDLL("advapi32", use_last_error=True)
+    api.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ct.POINTER(wt.HANDLE)]
+    api.GetTokenInformation.argtypes = [wt.HANDLE, wt.DWORD, wt.LPVOID, wt.DWORD, ct.POINTER(wt.DWORD)]
+    api.LookupPrivilegeValueW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, ct.POINTER(Luid)]
+    api.IsWellKnownSid.argtypes = [wt.LPVOID, wt.DWORD]
+    token = wt.HANDLE()
+    assert api.OpenProcessToken(handle, 8, ct.byref(token))  # TOKEN_QUERY only
+
+    def entries(kind, item):
+        class List(ct.Structure):
+            _fields_ = [("count", wt.DWORD), ("items", item * 1)]
+
+        size = wt.DWORD()
+        assert not api.GetTokenInformation(token, kind, None, 0, ct.byref(size))
+        assert ct.get_last_error() == 122 and size.value >= ct.sizeof(wt.DWORD)
+        data = ct.create_string_buffer(size.value)
+        assert api.GetTokenInformation(token, kind, data, len(data), ct.byref(size))
+        count = wt.DWORD.from_buffer(data).value
+        if count:
+            assert List.items.offset + count*ct.sizeof(item) <= size.value
+            yield from (item * count).from_buffer(data, List.items.offset)
+
+    try:
+        for group in entries(2, Group):  # TokenGroups, WinBuiltinAdministratorsSid
+            if api.IsWellKnownSid(group.sid, 26):
+                assert group.attributes & 0x10 and not group.attributes & 4  # deny-only
+        traverse = Luid()
+        assert api.LookupPrivilegeValueW(None, "SeChangeNotifyPrivilege", ct.byref(traverse))
+        for priv in entries(3, Privilege):  # TokenPrivileges
+            if priv.attributes & 2:
+                assert (priv.luid.low, priv.luid.high) == (traverse.low, traverse.high)
+        print("Packaged renderer token restrictions verified", pid, flush=True)
+    finally:
+        kernel.CloseHandle(token)
+
+
 def page_handle(handles, pid, terminate=False):
     # Keep handles open across process death to rule out PID reuse. Only the
     # visible web control in our own ephemeral browser may be stopped.
@@ -124,6 +172,7 @@ def page_handle(handles, pid, terminate=False):
     size = wt.DWORD(len(image))
     assert kernel.QueryFullProcessImageNameW(handle, 0, image, ct.byref(size))
     assert Path(image.value).samefile(sys.argv[1])
+    check_page_rights(handle, pid)
     return handle
 
 
