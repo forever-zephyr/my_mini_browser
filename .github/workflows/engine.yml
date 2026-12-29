@@ -1,0 +1,33 @@
+name: MiniBlink 132 source probes
+on:
+  push:
+    paths: ['ci/engine.py', '.github/workflows/engine.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir upstream out
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fLsS --retry 3 "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev" |
+            tar -xz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.o' --exclude='*.dat' --exclude='*.bin' --exclude='*/content/resources/embedded_win*' --exclude='*/content/resources/*SnapshotBlob*' --exclude='*/content/resources/icudtl.cpp' --exclude='*/gen/v8x64win/embedded.*'
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          clang-cl --version
+          python ci\engine.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: engine-probe-logs
+          path: out/*.log
+          retention-days: 5
