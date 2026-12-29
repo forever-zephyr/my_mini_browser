@@ -53,6 +53,33 @@ public final class Browser extends Activity {
     private String[] favorites={};
     private boolean loaded,visible,attached,loading,failed;
     private int zoom=100;
+    // Configuration changes recreate the Activity, not the tab. Do not put
+    // unsubmitted URLs in a saved-state Bundle or a persistent profile.
+    private static final class AddressDraft {
+        final long tab;
+        final String text;
+        final int start,end;
+        AddressDraft(long tab,EditText field) {
+            this.tab=tab;
+            text=field.getText().toString();
+            start=Math.max(0,field.getSelectionStart());
+            end=Math.max(0,field.getSelectionEnd());
+        }
+    }
+    private AddressDraft draft;
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        if (address.hasFocus()) return new AddressDraft(activeTab,address);
+        return draft;
+    }
+
+    private void restoreAddress() {
+        AddressDraft saved=draft;
+        draft=null;
+        if (saved==null || saved.tab!=activeTab || address.hasFocus()) return;
+        address.setText(saved.text);
+        if (address.requestFocus()) address.setSelection(saved.start,saved.end);
+    }
 
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
     private boolean command(int kind,int x,int y,int arg,byte[] text) {
@@ -81,6 +108,7 @@ public final class Browser extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state!=null) pickerOffer=state.getLong("attachmentPicker",0);
+        draft=(AddressDraft)getLastNonConfigurationInstance();
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
@@ -196,6 +224,7 @@ public final class Browser extends Activity {
                         }
                         tabButton.setText(Integer.toString(tabTitles.length));
                         current=new String(m[1],UTF_8);
+                        if (draft!=null) restoreAddress();
                         if (!address.hasFocus()) address.setText(current);
                         int flags=m[2][0]-'0';
                         loading=(flags&4)!=0; failed=m[3].length>0;
@@ -215,7 +244,11 @@ public final class Browser extends Activity {
                         if (m[5].length!=0) offerDownload(new String(m[5],UTF_8),
                             Long.parseLong(new String(m[6],UTF_8)),new String(m[7],UTF_8));
                     }
-                    if (copy(page.bitmap,first,activeTab)) page.invalidate();
+                    if (first) page.needsFullCopy=true;
+                    if (copy(page.bitmap,page.needsFullCopy,activeTab)) {
+                        page.needsFullCopy=false;
+                        page.invalidate();
+                    }
                 }
             }
             ui.postDelayed(this,attached?32:100);
@@ -260,6 +293,7 @@ public final class Browser extends Activity {
 
     private class Page extends View {
         Bitmap bitmap;
+        boolean needsFullCopy=true;
         int keyboardMode;
         long lastTap=-10000;
         final GestureDetector gestures;

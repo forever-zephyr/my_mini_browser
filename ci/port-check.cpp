@@ -38,6 +38,30 @@ int main() {
     if (!next.pixels || next.width != 2 || next.height != 1 || next.left || next.top ||
         next.right != 2 || next.bottom != 1 || next.pixels[0] != 11 || first.pixels[0] != 7) return 8;
     std::puts("Offscreen copy, clipping, coalescing and resize checks passed");
+    // Android reuses the complete native surface while copying only damage
+    // into the Java bitmap. A resized or recreated bitmap needs every pixel.
+    mini::Frames retained;
+    unsigned char canvas[32];
+    std::memset(canvas, 0xff, sizeof(canvas));
+    source[0] = 13;
+    source[20] = 77;
+    if (retained.submit(source, 3, 2, 1, 0, 1, 1) != Update::post ||
+        retained.copy_to(canvas, 2, 3, 16, false) || retained.copy_to(canvas, 3, 2, 11, false) ||
+        !retained.has_update() || !retained.copy_to(canvas, 3, 2, 16, false) ||
+        retained.has_update() || canvas[0] != 13 || canvas[24] != 77 || canvas[12] != 0xff ||
+        retained.copy_to(canvas, 3, 2, 16, false)) return 11;
+    std::memset(canvas, 0xcc, sizeof(canvas));
+    source[0] = 19; // outside both damage rectangles
+    source[4] = 55;
+    source[20] = 88;
+    if (retained.submit(source, 3, 2, 1, 0, 1, 1) != Update::post ||
+        retained.submit(source, 3, 2, 2, 1, 1, 1) != Update::merged ||
+        !retained.copy_to(canvas, 3, 2, 16, false) || canvas[0] != 0xcc ||
+        canvas[4] != 55 || canvas[24] != 88 || canvas[12] != 0xcc ||
+        !retained.copy_to(canvas, 3, 2, 16, true) || canvas[0] != 13 || canvas[24] != 88) return 12;
+    if (retained.submit(source, 2, 1, 1, 0, 1, 1) != Update::post ||
+        !retained.copy_to(canvas, 2, 1, 8, false) || canvas[0] != 19 || canvas[4] != 55) return 13;
+    std::puts("Retained surface, stride, partial update, resize and full refresh passed");
     auto* ids = common::LiveIdDetect::getMbWebviewIds();
     const auto id = ids->constructed(&queue);
     if (ids->getPtrLocked(id) != &queue) return 9;

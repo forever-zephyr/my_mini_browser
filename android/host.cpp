@@ -23,8 +23,6 @@ struct Tab {
     std::string title;
     int keyboardMode=0;
     mini::Frames frames;
-    mini::Frame displayed; // Android main thread only
-    bool pending=false;
     explicit Tab(mbWebView value) : id(value) {}
 };
 std::vector<std::shared_ptr<Tab>> tabs;
@@ -322,26 +320,13 @@ API jboolean JNICALL NAME(copy)(JNIEnv* env, jclass, jobject bitmap, jboolean re
     std::shared_ptr<Tab> tab;
     { std::lock_guard guard(metadata); if (view!=selected) return false; tab=lookup(view); }
     if (!tab) return false;
-    auto& frame=tab->displayed;
-    auto& pending=tab->pending;
-    auto update=tab->frames.take();
-    if (update.pixels) {
-        frame = std::move(update);
-        pending = true;
-    }
-    if (!pending && !refresh) return false;
-    if (!frame.pixels) return false;
+    if (!refresh && !tab->frames.has_update()) return false;
     AndroidBitmapInfo info{};
-    if (AndroidBitmap_getInfo(env, bitmap, &info) || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
-        info.width != unsigned(frame.width) || info.height != unsigned(frame.height) || info.stride < info.width * 4) return false;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return false;
     void* data = nullptr;
     if (AndroidBitmap_lockPixels(env, bitmap, &data)) return false;
-    for (unsigned y = 0; y < info.height; ++y)
-        std::memcpy(static_cast<unsigned char*>(data) + size_t(y) * info.stride,
-                    frame.pixels.get() + size_t(y) * info.width * 4, info.width * 4);
-    if (AndroidBitmap_unlockPixels(env, bitmap)) return false;
-    pending = false;
-    return true;
+    bool copied=tab->frames.copy_to(data,info.width,info.height,info.stride,refresh);
+    return AndroidBitmap_unlockPixels(env,bitmap)==0 && copied;
 }
 
 API jbyteArray JNICALL NAME(settings)(JNIEnv* env, jclass, jbyteArray folder, jint op, jbyteArray input,
