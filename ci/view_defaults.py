@@ -18,6 +18,16 @@ def restrict_defaults(root):
 
 
 def remove_debug_bridge(root):
+    # This private header is compiled into WebURLLoaderManager.cpp below.
+    # A subframe, redirect or error document must not offer an attachment.
+    header = root / "mbnet/WebURLLoaderManagerMainTask.h"
+    data = header.read_bytes()
+    old = b"if (job->m_downloadName.get() || (isDownloadResponse(job, contentType, contentLength) && !isRedirect))"
+    if data.count(old) != 1:
+        raise ValueError("Review attachment response dispatch")
+    header.write_bytes(data.replace(old, b"""if (!isRedirect && job->m_response.HttpStatusCode() == 200 &&
+            job->m_frameType == blink::mojom::RequestContextFrameType::kTopLevel &&
+            (job->m_downloadName.get() || isDownloadResponse(job, contentType, contentLength)))"""))
     # This browser has no native query API. Leave the normal frame lifecycle
     # callbacks alone and let Blink supply the worker context and web APIs.
     files = ("content/common/BindJsQuery.cpp", "content/browser/MbWebview.cpp",

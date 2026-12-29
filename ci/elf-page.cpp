@@ -1,4 +1,5 @@
 #include "mbvip/core/mb.h"
+#include "../core/attachment.hpp"
 #include <cstdio>
 #include <cstring>
 
@@ -94,6 +95,15 @@ int main(int argc, char** argv) {
     active = view;
     if (!view) return 1;
     mbOnTitleChanged(view, title, nullptr);
+    mini::Attachments attachments;
+    attachments.listen(view, [](mini::Attachment file,void*) {
+        bool ok=!file.error && file.data.size()==131072;
+        for (size_t i=0;ok && i<file.data.size();++i)
+            ok=static_cast<unsigned char>(file.data[i])==i%256;
+        std::printf("Binary attachment %zu bytes, verified=%d\n",file.data.size(),ok);
+        pixels_ok=title_ok=ok;
+        mbExitMessageLoop();
+    });
     mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
         std::puts("Top-level navigation failed");
         mbExitMessageLoop();

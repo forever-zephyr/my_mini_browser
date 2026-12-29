@@ -1,0 +1,42 @@
+"""Receive a real attachment and compare its contents, including NULs."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+from threading import Thread
+import sys
+
+payload = bytes(range(256)) * 512
+
+
+class Files(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.received.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/file")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", 'attachment; filename="from-server.bin"')
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        for start in range(0, len(payload), 4096):
+            self.wfile.write(payload[start:start+4096])
+
+
+app = Path(sys.argv[1]).resolve()
+with ThreadingHTTPServer(("127.0.0.1", 0), Files) as server, TemporaryDirectory() as temp:
+    server.received = []
+    Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        result = run([app, base+"/redirect"], cwd=temp, stdout=-1, timeout=30)
+        print(result.stdout, flush=True)
+        assert result.returncode == 0 and b"131072 bytes, verified=1" in result.stdout, result
+        assert server.received == ["/redirect", "/file"], server.received
+        assert not (Path(temp)/"from-server.bin").exists()
+        print("Redirect and binary attachment bytes verified", flush=True)
+    finally:
+        server.shutdown()

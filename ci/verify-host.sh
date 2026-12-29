@@ -6,6 +6,7 @@ timeout 90 ./page-check || {
   timeout -s INT -k 15 60 gdb -batch -ex run -ex 'thread apply all bt 18' ./page-check || true
   exit 1
 }
+python3 tests/attachments.py ./page-check
 if [[ "$TARGET" == linux ]]; then
   bash ci/cli-check.sh
 else
