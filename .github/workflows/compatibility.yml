@@ -63,7 +63,11 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify the Windows package and source repository
+        id: package
         shell: bash
         env:
           BUILD: ${{ inputs.build }}
@@ -76,7 +80,10 @@ jobs:
             .head_repository.full_name==$repo and .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -R "$GITHUB_REPOSITORY" -n windows-x64-development
           sha256sum MyMiniBrowser.exe
+      - name: Cancel and save a real attachment in the Windows file picker
+        run: python tests/windows_ui.py MyMiniBrowser.exe
       - name: Read example.org and IANA using the GUI and Windows trust store
+        if: "!cancelled() && steps.package.outcome == 'success'"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
