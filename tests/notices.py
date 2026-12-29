@@ -27,7 +27,16 @@ for item in texts:
     assert sha256(file.read_bytes()).hexdigest() == item["sha256"]
     assert item["revision"] in item["url"]
     seen.add(file)
-assert len({t["repository"] for t in texts}) == 9
+assert len({t["repository"] for t in texts if not t.get("comparison_only")}) == 9
+assert {t["repository"] for t in texts if t.get("comparison_only") and t["path"] == "LICENSE"} == {
+    "v8/v8", "abseil/abseil-cpp", "libuv/libuv"}
+with (root/"comparison.tsv").open() as f:
+    compared = list(csv.DictReader(f, delimiter="\t"))
+assert len(compared) > 900
+assert {row["component"] for row in compared} == {"v8", "third_party/libuv", "third_party/abseil-cpp"}
+for item in compared:
+    a, b = item["miniblink_sha256"], item["reference_sha256"]
+    assert item["result"] == ("missing" if not a or not b else "identical" if a == b else "different")
 for name in ("LICENSE", "third_party/blink/LICENSE_FOR_ABOUT_CREDITS", "third_party/icu/LICENSE",
              "third_party/skia/LICENSE", "third_party/libuv/include/uv/version.h", "v8/include/v8-version.h"):
     assert root/"texts/weolar/miniblink132"/name in seen, name
@@ -35,6 +44,7 @@ with (root/"components.tsv").open() as f:
     rows = {row["component"]: row for row in csv.DictReader(f, delimiter="\t")}
 for name in ("third_party/blink", "third_party/skia", "v8"):
     assert all(int(rows[name][target]) > 0 for target in evidence["packages"]), name
+assert rows["v8"]["standalone_notice_in_subtree"] == "review"
 for path in root.rglob("*"):
     if path.is_file():
         assert path in seen or path.suffix in (".json", ".tsv", ".txt", ".md"), path
