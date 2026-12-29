@@ -28,7 +28,9 @@ import shlex
 cfg = (root / "fastmake/buildcfg/blink_build.js").read_text(errors="replace")
 flags = re.findall(r'^\s*"(-D[^"]+)"', cfg.split('"cmd":[')[-1], re.M)
 paths = re.findall(r'^\s*"\$\{srcPath\}/([^"$]*)"', cfg.split("...constVal.includePaths,")[-1].split("],")[0], re.M)
-includes = list(dict.fromkeys([".", "linux", "gen", "v8", "v8/include", "third_party/fp16/src/include", *paths]))
+includes = list(dict.fromkeys([".", "linux", "gen", "v8", "v8/include", "third_party/fp16/src/include",
+                               "base/allocator/partition_allocator/src", "gen/base/allocator/partition_allocator/src",
+                               "third_party/zlib", "third_party/boringssl/src/include", *paths]))
 ndk = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
 gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
 results = {}
@@ -47,6 +49,8 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
         results[name] = {"status": proc.returncode, "command": argv, "diagnostics": proc.stderr}
         reason = next((s for s in proc.stderr.splitlines() if "error:" in s), "")
         print(name, "compiled" if proc.returncode == 0 else "blocked", reason, flush=True)
+        if proc.returncode:
+            print(proc.stderr[:1600], flush=True)
 Path("port-builds.json").write_text(json.dumps(results, indent=2))
 if any(entry["status"] for entry in results.values()):
     raise SystemExit("Port build incomplete. See port-builds.json for the exact commands and diagnostics.")
