@@ -21,8 +21,8 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 ## 如何核查
 
 - 参考目录 `ref/` 不进入 Actions。构建在运行器重新获取固定修订，移除上游对象文件、实现库和二进制启动资源。保留可读的生成 C++、头文件和 IDL。49 的媒体验证和 InjectTool 不进入 132 浏览器。
-- [curl 发布标签](https://github.com/curl/curl/releases/tag/curl-8_24_0)对应的 [curlver.h](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/include/curl/curlver.h) 保留了 `8.24.0-DEV` 字符串，版本号为 `0x081800`。三端直接构建该 Git 修订。`tests/network.c` 检查实际链接版本、解码器和协议列表，预期仅有 HTTP、HTTPS、WS、WSS。网页 WebSocket 交互需要单独验证。
-- Windows 每个静态库有对应的源码列表。链接前检查 20 个分片的网络输入摘要并排除 132 内含的 curl 与 OpenSSL 实现。`ci/link132.py` 用链接映射核对 curl、TLS、加密和两个解码器的符号来源，另检查直接导入的系统 DLL。检查不覆盖运行时按名称加载的所有模块。
+- [curl 发布标签](https://github.com/curl/curl/releases/tag/curl-8_24_0)对应的 [curlver.h](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/include/curl/curlver.h) 保留了 `8.24.0-DEV` 字符串，版本号为 `0x081800`。三端直接构建该 Git 修订。`tests/network.c` 检查实际链接版本、解码器和协议列表，预期仅有 HTTP、HTTPS、WS、WSS。网页 WebSocket 交互由 `tests/realtime.py` 独立验证。
+- Windows 每个静态库有对应的源码列表。链接前检查 20 个分片的网络输入摘要并排除 132 内含的 curl 与 OpenSSL 实现。`ci/link132.py` 用链接映射核对 curl、TLS、加密和两个解码器的符号来源，另检查直接导入的系统 DLL。[Windows 构建 52582792201](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52582792201) 的页面检查程序和 GUI 均通过。系统 IP Helper 库 `iphlpapi.dll` 仅允许本次确认的网络接口信息查询 `GetIfEntry`。检查不覆盖运行时按名称加载的所有模块。
 - ELF 的 `port-source-inventory` 包含选取及排除项。各分片 `part*.txt` 按归档顺序列出成功编译的源文件，V8 的 `members.tsv` 映射对象及来源。归档可以包含被链接器剔除的代码。内核链接时拒绝未解析符号，Linux CLI 拒绝 ELF 解释器和 NEEDED 项。
 - Android 仅允许链接 libc、libm、libdl、liblog、libandroid 和 libjnigraphics。Java 代码使用平台控件和本项目 JNI 入口。编译器、SDK、宿主系统、模拟器、UPX 与 GitHub Actions 属于构建或验证工具。
 - 开发包未完成完整的开源许可与版本审核。正式发布前要按链接映射复核嵌套和仅头文件依赖，准备许可、修改记录、对应源码和必要的重新链接材料，并重新评估单进程内核处理外部网页的风险。
