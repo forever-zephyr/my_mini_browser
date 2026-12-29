@@ -17,7 +17,7 @@ if [[ "$TARGET" == android ]]; then
 fi
 for i in {0..19}; do test -s "kernel$i.a"; done
 "$cc" -static -fuse-ld=lld -Wl,--gc-sections,--error-limit=0,-z,noexecstack -o page-check page.o \
-  -Wl,--start-group kernel*.a libminiv8.a "fonts/$TARGET/libfreetype.a" -Wl,--end-group \
+  -Wl,--start-group kernel*.a libminiv8.a "fonts/$TARGET/libfreetype.a" net/lib/lib{curl,ssl,crypto}.a -Wl,--end-group \
   "${runtime[@]}" -pthread -ldl -lm 2>&1 | tee link.log
 test ! -s failures.txt
 if readelf -d page-check | grep NEEDED; then exit 1; fi

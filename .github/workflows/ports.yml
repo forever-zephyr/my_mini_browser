@@ -11,6 +11,10 @@ on:
         type: string
         description: Successful ELF V8 run for this target (required for full link)
         required: false
+      network:
+        type: string
+        description: Successful static network build on main (required for full link)
+        required: false
       gtk:
         type: boolean
         description: Also install the old Linux GTK host headers for comparison
@@ -19,6 +23,7 @@ on:
     paths: ['ci/port-check.cpp', 'ci/offscreen_draw.inc', 'ci/ports.py', 'ci/elf_registry.py', 'ci/elf_manifest.py', 'ci/elf-fonts.sh', 'tests/font.c', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
   sources:
     runs-on: ubuntu-24.04
@@ -96,12 +101,23 @@ jobs:
         run: |
           set -euo pipefail
           python3 ci/ports.py
+      - name: Match the curl headers to the static network libraries
+        if: inputs.kernel == 'linux' || inputs.kernel == 'android'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.network }}
+          TARGET: ${{ inputs.kernel }}
+        run: |
+          bash ci/get-network.sh
+          mv upstream/third_party/libcurl/include/curl old-curl-headers
+          cp -R net/include/curl upstream/third_party/libcurl/include/
       - name: Stage the patched 132 source tree
         if: inputs.kernel == 'linux' || inputs.kernel == 'android'
         run: |
           set -euo pipefail
           tar -I 'zstd -T3 -3' -cf tree.tar.zst --exclude='*.bin' --exclude='*.dat' --exclude='*.pyc' \
             --exclude='upstream/gen/v8*/embedded.*' --exclude='upstream/content/resources/*Snapshot*' \
+            --exclude='upstream/content/resources/icudtl.cpp' --exclude='upstream/content/resources/embedded*' \
             upstream manifest-*.json compile-*.json freetype/include ft-*/include
       - uses: actions/upload-artifact@v4
         if: inputs.kernel == 'linux' || inputs.kernel == 'android'
@@ -205,6 +221,10 @@ jobs:
         with:
           pattern: kernel-${{ inputs.kernel }}-*
           merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.network }}
+        run: bash ci/get-network.sh
       - run: bash ci/elf-page.sh
       - uses: actions/upload-artifact@v4
         if: "!cancelled()"

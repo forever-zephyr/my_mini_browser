@@ -194,11 +194,20 @@ extern "C" const int MiniV8SnapshotSize;
                                                             "CreateSoftwareOutputDeviceWinOrLinux(nullptr,"))
 
 
-def android_interfaces(out):
+def platform_interfaces(out, target):
     viz = "services/viz/privileged/mojom/compositing/"
     blink = "third_party/blink/public/mojom/"
-    modules = {viz + "frame_sink_manager": viz + "compositing",
-               blink + "loader/resource_load_info_notifier": blink + "mojom_platform"}
+    modules = {viz + "display_private": viz + "compositing",
+               "gpu/ipc/common/gpu_channel": "gpu/ipc/common/gpu_channel_mojom",
+               blink + "page/widget": blink + "mojom_core"}
+    features = ["is_posix"]
+    if target == "android":
+        features += ["is_android", "can_set_refresh_rate"]
+        modules.update({viz + "frame_sink_manager": viz + "compositing",
+                        blink + "loader/resource_load_info_notifier": blink + "mojom_platform"})
+    else:
+        features += ["is_linux", "is_linux_or_chromeos", "supports_native_pixmap"]
+        modules[blink + "memory_usage_monitor_linux"] = blink + "mojom_core"
     pending = [name + ".mojom" for name in modules]
     inputs = set()
     while pending:
@@ -217,14 +226,18 @@ def android_interfaces(out):
         inputs.add(name)
         pending.extend(re.findall(r'^\s*(?:\[[^\]]+\]\s*)?import\s+"([^"]+)"', path.read_text(), re.M))
     subprocess.run([sys.executable, "mojo/public/tools/mojom/mojom_parser.py", "--input-root", ".",
-                    "--output-root", out, "--enable-feature", "is_android", "--enable-feature", "is_posix",
+                    "--output-root", out, *(v for flag in features for v in ("--enable-feature", flag)),
                     "--mojoms", *sorted(inputs)], check=True, cwd=root)
     for name, mapping in modules.items():
-        for options in (["--generate_non_variant_code"], ["--generate_non_variant_code", "--generate_message_ids"], []):
+        variants = [["--generate_non_variant_code"], ["--generate_non_variant_code", "--generate_message_ids"], []]
+        if name.startswith(blink):
+            variants.append(["--variant", "blink", "--for_blink"])
+        for options in variants:
+            suffix = "_blink" if "--for_blink" in options else ""
             subprocess.run([sys.executable, generator, "-o", out, "generate", "-g", "c++",
-                            "--bytecode_path", "templates", "--typemap", "gen/" + mapping + "__type_mappings",
+                            "--bytecode_path", "templates", "--typemap", "gen/" + mapping + suffix + "__type_mappings",
                             *options, "./" + name + ".mojom"], cwd=root, check=True)
-    print("Android callback bindings regenerated from", len(inputs), "IDL sources", flush=True)
+    print(target, "callback bindings regenerated from", len(inputs), "IDL sources", flush=True)
 
 
 def prepare_target(target):
@@ -285,6 +298,8 @@ if os.environ.get("WITH_GTK") == "true":
     gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
 results = {}
 patch_host()
+from elf_adapt import adapt
+adapt(root)
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
     out = prepare_target(target)
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out,
@@ -297,12 +312,8 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
         opts += ["-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
         if gtk:
             opts += ["-DMINI_GTK_HOST", "-DUSE_GLIB", *gtk]
-    else:
-        try:
-            android_interfaces(out)
-        except subprocess.CalledProcessError as ex:
-            results["android-bindings"] = {"status": ex.returncode, "command": ex.cmd}
-            print("Android IDL generation failed", ex.returncode, flush=True)
+    if not os.environ.get("FULL_TARGET") or target == os.environ["FULL_TARGET"]:
+        platform_interfaces(out, target)
     try:
         manifest(target)
     except (ValueError, FileNotFoundError) as ex:

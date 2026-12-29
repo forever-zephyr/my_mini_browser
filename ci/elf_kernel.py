@@ -60,6 +60,14 @@ def digest(path):
 def compile_one(src):
     args = [cc, "-std=gnu11"] if src.endswith(".c") else [cc + "++", "-std=c++20"]
     args += opts + project_flags(units[src])
+    if src.startswith("third_party/libwebp/"):
+        args.insert(2, "-Ithird_party/libwebp/src")
+    if src.startswith(("third_party/libxml/", "third_party/libxslt/")):
+        args[2:2] = ["-I" + "/".join(src.split("/")[:2]) + "/linux", "-Ithird_party/libxml/linux/include"]
+    if src.startswith("third_party/libuv/"):
+        args = [cc, "-std=gnu11", "-fPIC", "-Oz", "-ffunction-sections", "-fdata-sections",
+                "-D_GNU_SOURCE", "-D_FILE_OFFSET_BITS=64", "-D_LARGEFILE_SOURCE",
+                "-Ithird_party/libuv/include", "-Ithird_party/libuv/src", "-pthread"]
     args += ["-c", src]
     key = sha256(version + repr(args).encode()).hexdigest()
     dest = cache / (key + ".o")

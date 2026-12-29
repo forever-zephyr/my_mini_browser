@@ -68,6 +68,12 @@ def manifest(target):
             path = str(src)
             if path.startswith("content/resources/"):
                 removed[path] = "use freshly generated resources"
+            elif path in {"ui/gfx/gdi_util.cc", "ui/gfx/icon_util.cc", "linux/linuxgdi.cpp", "linux/linuxgl.cpp",
+                          "content/renderer/ClipboardHostImpl.cpp", "content/ui/ClipboardUtil.cpp",
+                          "base/profiler/win32_stack_frame_unwinder.cc"} or "_win_partition." in path:
+                removed[path] = "desktop platform only, offscreen view has no native clipboard"
+            elif path.startswith("third_party/dav1d/") and ("x86" in src.parts or "_init_tmpl" in src.name):
+                removed[path] = "no-assembly dav1d uses portable implementations"
             elif group != "miniblink108/miniblink108" and (set(src.parts) & {"crdtp", "abseil-cpp"} or
                     src.parent.name == "zlib" or src.name == "compression_utils_portable.cc"):
                 removed[path] = "shared V8 archive"
@@ -77,7 +83,7 @@ def manifest(target):
                 variants = []
                 for os_name in ("posix", target):
                     sibling = src.with_name(re.sub(r"_win(?:32|64)?$", "_" + os_name, src.stem) + src.suffix)
-                    if sibling != src and (root / sibling).is_file():
+                    if sibling != src and sibling.name != "font_fallback_linux.cc" and (root / sibling).is_file():
                         add(sibling, group)
                         variants.append(str(sibling))
                 removed[path] = variants or "Windows-specific"
@@ -99,7 +105,19 @@ def manifest(target):
                 "modules/skresources/src/SkAnimCodecPlayer.cpp", "modules/skshaper/src/SkShaper.cpp",
                 "modules/skshaper/src/SkShaper_factory.cpp", "modules/skshaper/src/SkShaper_primitive.cpp"):
         add(Path("third_party/skia") / src, "skia/skia")
+    uv = Path("third_party/libuv/src")
+    for src in sorted((root / uv).glob("*.c")):
+        add(src.relative_to(root), "platform")
+    unix = ("async core dl fs getaddrinfo getnameinfo linux loop loop-watcher pipe poll process procfs-exepath "
+            "random-devurandom random-getrandom random-sysctl-linux signal stream tcp thread tty udp")
+    for name in unix.split() + ["no-proctitle" if target == "android" else "proctitle"]:
+        add(uv / "unix" / (name + ".c"), "platform")
+    for module in ("web_memory", "v8_contexts"):
+        for suffix in (".mojom-blink.cc", ".mojom-shared.cc"):
+            add(Path("gen/components/performance_manager/public/mojom") / (module + suffix), "generated")
     for name in ("ui/gfx/mojom/native_handle_types", "services/viz/privileged/mojom/compositing/frame_sink_manager",
+                 "services/viz/privileged/mojom/compositing/display_private", "gpu/ipc/common/gpu_channel",
+                 "third_party/blink/public/mojom/page/widget", "third_party/blink/public/mojom/memory_usage_monitor_linux",
                  "third_party/blink/public/mojom/loader/resource_load_info_notifier"):
         for suffix in (".mojom.cc", ".mojom-shared.cc", ".mojom-blink.cc"):
             new = Path("gen-" + target) / (name + suffix)

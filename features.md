@@ -7,7 +7,7 @@
 implemented 表示该项的指定验证已通过。in progress 表示尚缺验证或实现。planned 表示未开始。deferred 表示暂缓。
 
 ## 当前能力
-- **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子导入导出。HTTPS WebDAV 支持条件创建和强 ETag 更新，待两端静态验证及界面接入。
+- **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子导入导出。HTTPS WebDAV 支持条件创建和强 ETag 更新，两端静态程序已通过真实 TLS 文件读写与冲突验证，待界面接入。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
 - **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
 - **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源并验证 JavaScript 运算及中文数字格式。完整和精简数据集均通过，精简数据包为 12,425,296 字节。
@@ -35,3 +35,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　完成双端各八个内核文件的源码编译检查。按目标生成图形接口，补充 Android 回调，拆分 GTK 窗口和位图回调。收紧视图默认权限，重新构建并验证 Win32 原型。
 - 2026-12-29　完成双端 V8 独立静态库及 FreeType 字形验证，修正 ARM64 快照生成和 Bionic 线程局部存储对齐，扩展至各 26 个宿主文件并验证位图数据传递。
 - 2026-12-29　新增共享配置、条件同步和 HTTPS 文件服务回归，启动 Linux 全量编译及双端网络源码构建。
+- 2026-12-29　两端网络源码构建及配置回归通过。按 Linux 全量编译诊断修正平台绑定、POSIX 兼容、图像解码和 XML 路径，正在复验。
