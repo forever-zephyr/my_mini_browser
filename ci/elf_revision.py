@@ -68,7 +68,9 @@ void StackTrace::OutputToStreamWithPrefixImpl(std::ostream* os, cstring_view pre
         patch("base/synchronization/lock_impl_posix.cc", lambda s: s.replace(
             "#if BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)",
             "#if defined(__BIONIC__) || BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)"))
-        patch("ipc_lite/ipc_message_utils.cc", lambda s: s.replace("WriteParam(m, p[i]);", "WriteParam(m, static_cast<bool>(p[i]));"))
+        patch("ipc_lite/ipc_message_utils.cc", lambda s: s.replace(
+            "WriteParam(m, p[i]);", "WriteParam(m, static_cast<bool>(p[i]));").replace(
+            "LogParam((p[i]), l);", "LogParam(static_cast<bool>(p[i]), l);"))
         patch("mojo/public/cpp/mojo_empty.cc", lambda s: s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] +
               s[s.index("mojo::native::NativeStruct::~NativeStruct"):])
     changed.add("../ci/elf-page.cpp")
