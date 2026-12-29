@@ -2,6 +2,10 @@ name: V8 snapshot from MiniBlink 132
 on:
   workflow_dispatch:
     inputs:
+      parts_run:
+        description: Optional run ID of this workflow with 12 successful compile jobs
+        type: string
+        required: false
       icu_run:
         description: Successful ICU source data run ID in this repository
         required: true
@@ -11,6 +15,7 @@ permissions:
   contents: read
 jobs:
   compile:
+    if: inputs.parts_run == ''
     runs-on: windows-2022
     timeout-minutes: 100
     strategy:
@@ -50,14 +55,36 @@ jobs:
           retention-days: 2
   generate:
     needs: compile
+    if: "!cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped')"
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify trusted build inputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ inputs.parts_run }}
+          ICU: ${{ inputs.icu_run }}
+        run: |
+          set -euo pipefail
+          check_run() {
+            [[ "$1" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
+              jq -e --arg path ".github/workflows/$2.yml" --arg repo "$GITHUB_REPOSITORY" '.path == $path and .head_repository.full_name == $repo and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push")'
+          }
+          check_run "$ICU" icu
+          if [[ -n "$PARTS" ]]; then
+            check_run "$PARTS" snapshot
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARTS/jobs" |
+              jq -e '[.jobs[] | select((.name | startswith("compile (")) and .conclusion == "success")] | length == 12'
+          fi
       - uses: actions/download-artifact@v4
         with:
           pattern: v8-part-*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.parts_run || github.run_id }}
           merge-multiple: true
           path: combined
       - uses: actions/download-artifact@v4
