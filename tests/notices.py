@@ -14,7 +14,9 @@ for target, package in evidence["packages"].items():
     link = f"/actions/runs/{package['run']}/artifacts/{package['artifact']}"
     row, = [line for line in current.splitlines() if link in line]
     assert package["digest"].removeprefix("sha256:") in row and package["commit"][:7] in row
-    assert package["size"] > 0 and package["member"] in row and package["sha256"] in current
+    assert package["size"] > 0 and package["member"] in row
+    file_row = f'| `{package["member"]}` | {package["size"]:,} | `{package["sha256"]}` |'
+    assert current.splitlines().count(file_row) == 1, (target, file_row)
     if target != "windows":
         symbols = package["symbols"]
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]
@@ -25,7 +27,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         assert not symbols["matches"]["DefaultPlatformWrap"]
         assert not symbols["matches"]["nodeCreateDefaultPlatform"]
-print("Verified package links, commit IDs, ZIP and executable hashes against README")
+print("Verified package links, commit IDs, member sizes, ZIP and executable hashes against README")
 counts = Counter()
 for row in evidence["inventories"]:
     path = root/row["path"]

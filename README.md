@@ -30,7 +30,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,549,632 | `7ea8ab83fdc6777ed54c1c4aef26618026bf73ba7e2b2c31dfd1d3e0b7128f4e` |
 | `mmb` | 34,043,296 | `1247893ab47ac0bb94a0dae2471bc4b864567b3d6d93a757ba70574667f7289a` |
-| `MiniBrowser-dev.apk` | 待复核 | `0b432cec1784d3a1dfbfd24c0efe9c8b38fa323fcbfe3e3c026252d3e46e945c` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `0b432cec1784d3a1dfbfd24c0efe9c8b38fa323fcbfe3e3c026252d3e46e945c` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,814,144 字节压缩至 28,549,632 字节。已通过[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625167355)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625179840)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625193920)检查。
 - Linux 基于 `072b619` 重编网页通信、共享内存、管道和网页存储相关文件。UPX 将静态程序从 90,300,712 字节压缩至 34,043,296 字节。已通过[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622240786)以及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622255156) 检查。
