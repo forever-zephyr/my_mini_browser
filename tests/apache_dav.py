@@ -1,0 +1,92 @@
+"""Exercise the actual static CLI against mod_dav_fs on a disposable TLS endpoint."""
+from pathlib import Path
+from subprocess import Popen, run
+from tempfile import TemporaryDirectory
+import os
+import secrets
+import socket
+import sys
+import time
+
+app = Path(sys.argv[1]).resolve()
+with TemporaryDirectory() as temp:
+    root = Path(temp)
+    share = root / "share"
+    share.mkdir()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "key.pem",
+         "-out", "root.pem", "-days", "1", "-subj", "/CN=localhost",
+         "-addext", "subjectAltName=IP:127.0.0.1"], cwd=root, check=True, capture_output=True)
+    password = secrets.token_urlsafe(20)
+    digest = run(["openssl", "passwd", "-apr1", "-stdin"], input=password + "\n",
+                 text=True, capture_output=True, check=True).stdout.strip()
+    (root / "users").write_text("browser:" + digest + "\n")
+    modules = "mpm_event authn_core authn_file authz_core authz_user auth_basic dav dav_fs ssl"
+    loads = "\n".join(f"LoadModule {m}_module /usr/lib/apache2/modules/mod_{m}.so" for m in modules.split())
+    config = root / "httpd.conf"
+    config.write_text(f"""ServerRoot "{root}"
+ServerName 127.0.0.1
+Listen 127.0.0.1:{port}
+PidFile httpd.pid
+ErrorLog errors.log
+{loads}
+DavLockDB "{root}/dav"
+DocumentRoot "{share}"
+SSLEngine on
+SSLCertificateFile "{root}/root.pem"
+SSLCertificateKeyFile "{root}/key.pem"
+<Directory "{share}">
+    Dav On
+    AuthType Basic
+    AuthName "Isolated test"
+    AuthBasicProvider file
+    AuthUserFile "{root}/users"
+    Require valid-user
+</Directory>
+""")
+    env = dict(os.environ, MMB_DAV_URL=f"https://127.0.0.1:{port}/settings.mmb",
+               MMB_DAV_USER="browser", MMB_DAV_PASSWORD=password, MMB_CA_FILE=str(root / "root.pem"))
+
+    def cli(profile, *args, conflict=False):
+        result = run([app, "--config", profile, *args], env=env, cwd=root,
+                     text=True, capture_output=True, timeout=40)
+        if conflict:
+            assert result.returncode == 2 and "conflict" in result.stderr.lower(), result
+        else:
+            assert result.returncode == 0, result
+        return result.stdout
+
+    server = Popen(["/usr/sbin/apache2", "-f", str(config), "-DFOREGROUND"], cwd=root, start_new_session=True)
+    try:
+        for i in range(100):
+            if server.poll() is not None:
+                raise RuntimeError("Apache exited during startup")
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise TimeoutError("Apache did not listen")
+        a, b, remote = root / "a", root / "b", share / "settings.mmb"
+        cli(a, "--bookmark", "example.org/中文", "--push")
+        assert a.read_bytes() == remote.read_bytes()
+        assert cli(b, "--pull", "--list") == "https://example.org/中文\n"
+        old = b.read_bytes()
+        cli(a, "--home", "example.org/docs", "--zoom", "125", "--push")
+        assert remote.read_bytes() == a.read_bytes() != old
+        cli(b, "--push", conflict=True)
+        assert b.read_bytes() == old and remote.read_bytes() == a.read_bytes()
+        cli(b, "--pull")
+        assert a.read_bytes() == b.read_bytes() == remote.read_bytes()
+        print("Apache mod_dav_fs HTTPS create, read, update, stale conflict and refresh passed")
+    except Exception:
+        if (root / "errors.log").exists():
+            print((root / "errors.log").read_text()[-1500:])
+        raise
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=10)

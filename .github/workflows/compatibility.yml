@@ -1,0 +1,49 @@
+name: Linux public HTTPS and Apache WebDAV
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Successful Linux CLI build on main
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [public, apache]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the source and download the tested CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" |
+            jq -e --arg repo "$GITHUB_REPOSITORY" '
+              (.path==".github/workflows/ports.yml" or .path==".github/workflows/relink.yml") and
+              .head_branch=="main" and .head_repository.full_name==$repo and
+              .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
+          gh run download "$BUILD" -n linux-x64-development
+          chmod +x mmb
+          sha256sum mmb
+      - name: Check example sites from an empty browser profile
+        if: matrix.suite == 'public'
+        run: python3 tests/public_sites.py ./mmb
+      - name: Check two clients against a TLS Apache DAV filesystem
+        if: matrix.suite == 'apache'
+        run: |
+          if ! test -f /usr/lib/apache2/modules/mod_dav_fs.so; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends apache2-bin
+          fi
+          python3 tests/apache_dav.py ./mmb
