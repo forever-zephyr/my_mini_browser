@@ -16,6 +16,16 @@ def verify_imports(path):
     report = subprocess.check_output(["dumpbin", "/dependents", str(path)], text=True, errors="replace")
     imports = set(re.findall(r"^\s*([\w.\-]+)\.dll\s*$", report.lower(), re.MULTILINE))
     print(path, "DLL imports:", sorted(imports), flush=True)
+    if "iphlpapi" in imports:
+        # curl's WinSock build resolves network interface names with IP Helper.
+        # Review imports at the API level before accepting this system DLL.
+        detail = subprocess.check_output(["dumpbin", "/imports:iphlpapi.dll", str(path)],
+                                         text=True, errors="replace")
+        print(detail, flush=True)
+        names = set(re.findall(r"^[ \t]+[0-9A-Fa-f]+[ \t]+(\w+)[ \t]*$", detail, re.MULTILINE))
+        if not names or names - {"if_nametoindex", "if_indextoname", "GetAdaptersAddresses"}:
+            sys.exit(f"Unexpected IP Helper imports for {path}: {sorted(names)}")
+        allowed.add("iphlpapi")
     if not {"kernel32", "user32"} <= imports or imports - allowed:
         sys.exit(f"Unexpected platform dependencies for {path}: {sorted(imports - allowed)}")
 
