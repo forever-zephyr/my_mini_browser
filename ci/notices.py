@@ -19,8 +19,8 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52624397155, "ce34c0d1f6095dda3ebd7e0007cde2eb936ecfce", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52621727370, "928fac766a62baed66b3cc921c4403a9b22fa0af", "linux-x64-development", "mmb"),
+    "windows": (52628871572, "1b6ebf40c0ac6546d6da896a0678a2f287404240", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52627987630, "cd4639e645580ebb88305fa42621eabbbb429a4d", "linux-x64-development", "mmb"),
     "android": (52622084721, "09b06585b868054ace9083d8774e1d992db4ef07", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the

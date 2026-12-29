@@ -14,7 +14,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
 - **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。跨窗口通知、第三方嵌入和存储空间不足时的行为仍待验证。
-- **页面进程权限 · in progress**　Linux 的 Landlock ABI 3 及以上默认限制文件读写，`--require-landlock` 在缺少支持时拒绝加载。已在 ABI 8 验证目录、实际读写和错误回收。文件规则不限制联网。Windows 和 Android 的每页进程依然保留用户或应用权限，三端都还缺完整沙箱。
+- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用受限令牌和每页独立的单进程作业。Windows 仍可使用普通用户的文件及网络权限，Android 仍共用应用 UID。三端均缺完整沙箱。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
 - **Android 启动与恢复 · in progress**　服务连接、内核启动、内置首页分开计时，限时分别为 45、90、30 秒。模拟器已验证重开故障页、保留其他页面状态及全部退出后再启动。仍需在真机检查冷启动、多页内存和常用输入法。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
@@ -32,7 +32,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 当前能力
 - **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子更新。HTTPS WebDAV 支持条件创建和强 ETag 更新。Windows、Linux 与 Android NDK 程序已通过 TLS 文件读写与冲突验证。Android 14 模拟器的测试专用副本已通过 Apache WebDAV 菜单推送、冲突保护、确认拉取和重启恢复。普通开发包连接实际部署的 WebDAV 服务仍需验证。
 - **附件 · implemented**　`core/attachment.hpp` 每次接收一个最多 16 MiB 的主文档附件。Windows 验证了取消和中文路径保存，Android 模拟器通过系统选择器保存，两端各核对 131,072 字节。Linux 验证完整上限、拒绝覆盖、超限和传输中断时不留残缺文件。
-- **多标签 · in progress**　Windows 最多 8 个，Android 最多 4 个。每个视图保留各自的脚本和导航状态。Windows 默认每页单独运行 MiniBlink，退出后可以重开原地址。Android 在四个私有服务进程中各运行一个视图，前台通过匿名共享内存获取画面。两端的子进程仍有宿主权限，移动端多页内存和长期稳定性还需跟踪。
+- **多标签 · in progress**　Windows 最多 8 个，Android 最多 4 个。每个视图保留各自的脚本和导航状态。Windows 每页独立运行 MiniBlink，退出后可以重开原地址。Android 在四个私有服务进程中各运行一个视图，前台通过匿名共享内存获取画面。移动端多页内存和长期稳定性还需跟踪。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
 - **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
 - **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源并验证 JavaScript 运算及中文数字格式。完整和精简数据集均通过，精简数据包为 12,425,296 字节。
@@ -57,11 +57,14 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　分别核对页面进程能读写的文件、能使用的网络和系统权限。继续核对 Cookie、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　继续收紧 Windows 页面文件访问和 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。补充 Cookie、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试环境验证普通包的 WebDAV 同步和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[Windows 构建 52628871572](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572)的两个模拟页面创建子进程均被系统拒绝，宿主对照成功，关闭一个作业不影响另一个。[压缩后程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)的四个实际页面令牌通过核对，包含故障重开。52629726733、52629758417、52629772631 通过网站存储、WS/WSS 和可见性回归。
+- 2026-12-30　Windows 52627125356 创建页面时缺少主令牌分配权限。补齐后 52627382921 的 HTTP 通过，首个受信任 HTTPS 检查失败。52628871572 的目录对照证实，受限页无法读取运行器默认私有临时目录的样例，可以读取明确授予运行用户权限的样例。只调整了临时测试目录并分开存放服务端私钥，证书验证和页面权限规则保持生效。
+- 2026-12-30　Linux `cd4639e` 的[构建 52627987630](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 验证文件、TCP 绑定、抽象 Unix 套接字和信号范围。`--allow-tcp-port` 在 UPX 前后均通过双端口访问、重定向和 Fetch。52628522976 验证只允许 443 时的公开 HTTPS 页面，以及宿主 WebDAV 拉取和页面端口限制同时生效。52628509890 和 52628538779 通过存储、WS/WSS 检查。
 - 2026-12-30　[三端构建复核 52625509573](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625509573)核对了 Windows `ce34c0d`、Linux `928fac7` 和 Android `09b0658` 的文件摘要，以及 76 份编译清单、118 份文本和 41 份首段声明。两端 ELF 均含网站存储的列出和删除函数，Android 还包含对应 JNI 入口。V8、Abseil 和 libuv 的许可仍待人工复核。
 - 2026-12-30　[Windows 旧包复现](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52624097794)中，名称符合网页存储规则的目录导致清理弹出错误。`ce34c0d` 在打开文件前跳过目录和重解析点，仍核对实际句柄。[相同用例](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625153234)通过，目录与无关文件均保留。52625167355、52625179840 和 52625193920 通过窗口与公网、WS/WSS 和页面可见性验证。
 - 2026-12-30　Android `09b0658` 的 52622380493 在两个标签中验证了清理、会话保留、重启和不同端口。52622392263、52622460986、52622417848、52622874734 分别通过浏览等四组检查、公网、休眠和第四页启动。此前的偶发退出仍待定位。

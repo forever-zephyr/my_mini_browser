@@ -16,24 +16,24 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 05:55 至 06:13 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
+三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 05:56 至 06:41 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · ce34c0d](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52624397155) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52624397155/artifacts/18186809459)，运行 `MyMiniBrowser.exe` | `a7b9f33ea011c064ff6a72fbd750ef94eb3ab4083f6e3cd4e24c73dc48ba254d` |
-| [Linux x64 · 928fac7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52621727370) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52621727370/artifacts/18187432868)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `2f692634d11f1d86c56968ad76423180815f0eac9ae8dd13aca27d106d1ad5e1` |
+| [Windows x64 · 1b6ebf4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572/artifacts/18189523705)，运行 `MyMiniBrowser.exe` | `5eb4b97d9f70617f940036fa2e823cc75cd0bbdff2fa6678bdf4665c64a0c5d3` |
+| [Linux x64 · cd4639e](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630/artifacts/18188469542)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `64c7324288ea8df83a02f9842f5171e2e0f08f7ff11b5da35dc4e72b399db0af` |
 | [Android arm64 · 09b0658](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622084721) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622084721/artifacts/18185519380)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `50b14688d64c105349ce220c18821e9f363c734d8a2d15c395ef0acd22bca45a` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,549,632 | `7ea8ab83fdc6777ed54c1c4aef26618026bf73ba7e2b2c31dfd1d3e0b7128f4e` |
-| `mmb` | 34,043,296 | `1247893ab47ac0bb94a0dae2471bc4b864567b3d6d93a757ba70574667f7289a` |
+| `MyMiniBrowser.exe` | 28,549,632 | `9386cca39386545ab2c2719959f52dae0df4abfc76a344c1409bc12f2b71e17c` |
+| `mmb` | 34,044,280 | `b52dfe6d663d245ef17a6b2c24e5645436d2bcbf3581d3f8916e2cc8eae7a5a0` |
 | `MiniBrowser-dev.apk` | 95,810,056 | `0b432cec1784d3a1dfbfd24c0efe9c8b38fa323fcbfe3e3c026252d3e46e945c` |
 
-- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,814,144 字节压缩至 28,549,632 字节。已通过[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625167355)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625179840)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52625193920)检查。
-- Linux 基于 `072b619` 重编网页通信、共享内存、管道和网页存储相关文件。UPX 将静态程序从 90,300,712 字节压缩至 34,043,296 字节。已通过[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622240786)以及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622255156) 检查。
+- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,814,656 字节压缩至 28,549,632 字节。已通过[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629758417)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629772631)检查。
+- Linux 基于 `072b619` 重编网页通信、共享内存、管道和网页存储相关文件。UPX 将静态程序从 90,300,712 字节压缩至 34,044,280 字节。已通过[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628509890)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628538779) 检查。
 - Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。已完成[模拟器验证](#android-14-模拟器验证--09b0658)，真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
@@ -48,7 +48,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## Windows 原型
 
-从 `cb521b6` 起需要 Windows 10 或更新版本。主窗口管理配置、同步和文件选择器，每个标签启动同一可执行文件的一个子进程。`windows/process.inc` 使用[创建进程属性](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)分配 Job Object，只继承本页的匿名映射，不传入 WebDAV 账号、密码或地址。`windows/channel.hpp` 定义命令、状态和附件缓冲，`windows/renderer.inc` 在子进程创建原生网页控件，处理页面输入、网络和脚本。子进程仍拥有当前用户权限。
+从 `cb521b6` 起需要 Windows 10 或更新版本。主窗口管理配置、同步和文件选择器，每个标签启动同一可执行文件的一个子进程。页面只继承本页的匿名映射，启动环境不传入 WebDAV 账号、密码或地址。`windows/channel.hpp` 定义命令、状态和附件缓冲，`windows/renderer.inc` 在子进程创建原生网页控件，处理页面输入、网络和脚本。
+
+[页面启动器](windows/process.inc)用 [CreateRestrictedToken](https://learn.microsoft.com/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken) 复制宿主令牌，将管理员组设为仅用于拒绝访问，禁用除目录遍历检查豁免之外的特权。[CreateProcessAsUserW](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessasuserw) 启动时把每页放进独立的[作业对象](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-jobobject_basic_limit_information)。每个作业只允许一个活动进程，宿主关闭作业时系统会回收该页。设置失败时拒绝启动该页。
+
+页面仍以同一个用户身份运行，可以访问该用户有权读写的文件和网络。自定义 `MMB_CA_FILE` 需要当前用户可读，`LocalStorage` 需要当前用户可写。只给管理员组授权的目录可能不可用。
+
+[启动器对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572/job/162861848380)中，宿主两次启动对照程序成功，两个受限页面尝试启动同一程序时均返回 1816。关闭第一个作业后，第二个页面继续运行。压缩前后均通过 TLS 1.2、TLS 1.3、错误主机名和不受信任证书检查。[压缩包回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)还直接核对了首次启动、第二页、故障重开和重启宿主后的四个页面进程的令牌。
 
 页面进程退出后，该标签显示“页面已退出”。点“重新访问”会启动新的进程，重新请求原地址，内置页则重新打开主页。无法恢复该页脚本、表单和导航栈。其他标签保持打开。[普通界面测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613447977)在压缩包中结束第二页进程，验证第一页继续前进、后退，第二页重新请求成功，并核对关闭页面和宿主退出后的清理。[网页通信](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613464801)通过 WS 和 WSS 回归。
 
@@ -251,9 +257,30 @@ bookmark=https://example.org/docs
 
 [linux/page_files.hpp](linux/page_files.hpp) 在启动引擎线程前设置 `no_new_privs` 并检测 [Landlock ABI](https://docs.kernel.org/userspace-api/landlock.html)。ABI 3 起默认启用文件限制。内核未提供该接口或版本较低时，默认向标准错误输出警告并继续。传入 `--require-landlock` 可在这种情况下拒绝加载。创建或应用规则出错时都停止加载。此开关只控制页面进程，独立的配置和同步操作仍在主进程执行。
 
-页面可读指定的字体、证书、时区、解析器配置和少数系统状态文件。可读写范围限于配置文件同级的 `LocalStorage/` 目录，内核创建的共享文件也在这里打开并随即解除目录关联。请为浏览器使用独立配置目录，不要将用户文档放入网页存储，也不要把包含私有文件的目录指定为 `MMB_FONT_DIR` 或 `SSL_CERT_DIR`。这些文件规则不限制网络连接，也不涵盖进程间通信、所有文件元数据操作和已打开的描述符。
+页面可读指定的字体、证书、时区、解析器配置和少数系统状态文件。可读写范围限于配置文件同级的 `LocalStorage/` 目录，内核创建的共享文件也在这里打开并随即解除目录关联。请为浏览器使用独立配置目录，不要将用户文档放入网页存储，也不要把包含私有文件的目录指定为 `MMB_FONT_DIR` 或 `SSL_CERT_DIR`。文件规则不能覆盖所有元数据操作或已打开的描述符。
 
 [临时目录检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52595582627/job/162747945620)在 ABI 8 上验证实际打开、写入、改名、截断及删除。允许网页存储读写、字体和证书读取，拒绝读取相邻配置及修改输出文件。整包回归还检查了拒绝以符号链接作为可写目录、异常回收后再次访问，以及主进程最终保存附件。
+
+### 限制页面的 TCP 连接
+
+默认允许页面连接任意 TCP 目标端口。使用 `--allow-tcp-port` 可以只允许指定端口，重复该选项可以增加端口。主文档、重定向和脚本发起的 TCP 连接都受限制。未列出的端口可能导致页面加载失败或缺少部分内容。此选项不按主机名或 IP 地址过滤，也不限制 UDP。主进程的 WebDAV 同步使用自己的连接。
+
+```sh
+./mmb --allow-tcp-port 443 --title https://example.org/
+./mmb --allow-tcp-port 80 --allow-tcp-port 443 -d https://example.org/
+```
+
+[Linux 内核接口](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/landlock.h)按运行时 ABI 启用以下规则。
+
+| Landlock ABI | 页面进程的限制 |
+| --- | --- |
+| 3 起 | 限制文件操作。`--require-landlock` 要求至少支持 ABI 3 |
+| 4 起 | 禁止显式绑定本地 TCP 端口。指定 `--allow-tcp-port` 时只允许连接列出的目标端口，低于 ABI 4 时拒绝加载 |
+| 6 起 | 禁止向隔离域外的进程发送信号或连接域外的抽象 Unix 套接字。与宿主预先建立的匿名通信通道仍然可用 |
+
+[构建回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 上核对了绑定、跨进程通信和文件权限。压缩前后均用两个 HTTP 端口验证了直接导航、重定向和 Fetch。只允许第一个端口时，第二个服务没有收到请求。加入第二个端口后，脚本读到预期响应，重定向后的页面返回正确标题。低版本内核未实测。
+
+[公开网页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686091)在只允许 443 时读到了 example.org 和 IANA 的标题。[同步回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686161)在同一次调用中从 Apache 拉取新配置，并让页面只连接另一个端口。下载的配置与服务器文件逐字节一致。
 
 ### 命令示例
 
