@@ -18,12 +18,29 @@ def restrict_defaults(root):
 
 
 def remove_debug_bridge(root):
-    path = root / "content/common/BindJsQuery.cpp"
-    src = path.read_bytes().replace(b"\r\n", b"\n")
-    start = src.index(b"static void mbConsoleLog(")
-    src = src[:start] + src[src.index(b"void BindJsQuery::jsCallback2(", start):]
-    src = src.replace(b"    if (!g_isElectronMode)\n        bindGlobalFunction(context, \"mbConsoleLog\", mbConsoleLog);", b"")
-    src = src.replace(b'    bindGlobalFunction(context, "mbConsoleLog", mbConsoleLog);', b"")
-    if b"mbConsoleLog" in src or b"__writre__" in src:
-        raise RuntimeError("Review debug JS bridge")
-    path.write_bytes(src)
+    # This browser has no native query API. Leave the normal frame lifecycle
+    # callbacks alone and let Blink supply the worker context and web APIs.
+    files = ("content/common/BindJsQuery.cpp", "content/browser/MbWebview.cpp",
+             "content/renderer/RendererBlinkPlatformImpl.cpp", "mbnet/WebURLLoaderManager.cpp",
+             "mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp")
+    for name in files:
+        path = root / name
+        src = path.read_bytes().replace(b"\r\n", b"\n")
+        if name == files[0]:
+            src = src[:src.index(b"static void mbConsoleLog(")] + b"} // namespace content\n"
+            src = src.replace(b'#include "content/resources/InjectScript.h"', b'')
+        elif name == files[1]:
+            start = src.index(b"    BindJsQuery::bindFun(")
+            src = src[:start] + src[src.index(b"\n", start):]
+        elif name == files[2]:
+            start = src.index(b"    v8::HandleScope handleScope(worker->GetIsolate());")
+            src = src[:start] + b"    blink::Platform::WorkerContextCreated(worker);" + src[src.index(b"\n}", start):]
+        else:
+            if name == files[3]:
+                start = src.index(b"static void handleExternalProtocol(")
+                src = src[:start] + src[src.index(b"void WebURLLoaderManager::handleDidFail(", start):]
+                src = src.replace(b"    handleExternalProtocol(url);", b"")
+            src = src.replace(b"CURLOPT_PROTOCOLS, kAllowedProtocols",
+                              b"CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS)")
+        path.write_bytes(src)
+    return files

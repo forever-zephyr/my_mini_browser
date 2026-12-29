@@ -7,10 +7,10 @@ def secure_sources(root, windows):
                         ("websocket/SocketStreamHandleCurl.cpp", 1)):
         source = root / "mbnet" / file
         code = source.read_bytes()
-        trust = (rb"    curl_easy_setopt(\1, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);" if windows else
-                 rb'    if (const char* bundle = std::getenv("MMB_CA_FILE")) curl_easy_setopt(\1, CURLOPT_CAINFO, bundle);')
-        if not windows:
-            code = b"#include <cstdlib>\n" + code.removeprefix(b"\xef\xbb\xbf")
+        trust = rb'    if (const char* bundle = std::getenv("MMB_CA_FILE"); bundle && *bundle) curl_easy_setopt(\1, CURLOPT_CAINFO, bundle);'
+        if windows:
+            trust += rb" else curl_easy_setopt(\1, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);"
+        code = b"#include <cstdlib>\n" + code.removeprefix(b"\xef\xbb\xbf")
         code, peers = re.subn(rb"curl_easy_setopt\(([^,\n]+), CURLOPT_SSL_VERIFYPEER, false\);[^\n]*",
                               rb"curl_easy_setopt(\1, CURLOPT_SSL_VERIFYPEER, 1L);\n" + trust, code)
         if peers != count or code.count(b"CURLOPT_SSL_VERIFYHOST, FALSE") != count:

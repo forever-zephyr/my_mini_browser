@@ -1,9 +1,12 @@
-"""Loopback browser navigation and script execution using a real HTTP response."""
+"""Exercise the real address field / DOM consumer over HTTP and verified TLS."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+import os
+import ssl
 import subprocess
 import sys
+import tempfile
 
 
 class Page(BaseHTTPRequestHandler):
@@ -11,8 +14,10 @@ class Page(BaseHTTPRequestHandler):
         if self.path != "/page":
             return self.send_error(404)
         self.server.requested = True
-        body = (b'<!doctype html><meta charset="utf-8"><body><p id=x>7</p>'
-                b'<script>if(typeof mbConsoleLog!=="undefined")throw Error("debug bridge present");x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
+        body = (b'<!doctype html><meta charset="utf-8"><body><p id=x>7</p><script>'
+                b'for(const n of ["mbConsoleLog","mbQuery","mbSendToNative","__setMbQuery__"])'
+                b'if(n in globalThis)throw Error("native binding present");'
+                b'x.textContent="Result "+6*x.textContent;document.title="Mini-"+x.textContent.slice(7)</script>')
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -20,23 +25,66 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class Server(HTTPServer):
+    def get_request(self):
+        sock, addr = super().get_request()
+        sock.settimeout(8)
+        if self.tls:
+            try:
+                sock = self.tls.wrap_socket(sock, server_side=True)
+            except ssl.SSLError as exc:
+                self.rejections.append(exc.reason)
+                sock.close()
+                raise
+        return sock, addr
+
+
 app = Path(sys.argv[1]).resolve()
-with HTTPServer(("127.0.0.1", 0), Page) as server:
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    url = f"http://127.0.0.1:{server.server_port}/page"
-    try:
-        if app.suffix.lower() == ".exe":
-            cases = [(["--check-http", url], None)]
-        else:
-            cases = [([url], b"Result 42"), (["--title", url], b"Mini-42")]
-        for args, expected in cases:
-            server.requested = False
-            p = subprocess.run([app, *args], timeout=55, check=True, stdout=subprocess.PIPE)
-            assert server.requested, "Navigation never reached the HTTP server"
-            if expected:
-                assert p.stdout.strip() == expected, p.stdout[:256]
-        print("HTTP response, JavaScript and document callback passed")
-    finally:
-        server.shutdown()
-        thread.join()
+windows = app.suffix.lower() == ".exe"
+
+
+def check(tls=None, ca=None):
+    with Server(("127.0.0.1", 0), Page) as server:
+        server.tls = tls
+        server.rejections = []
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/page"
+        env = dict(os.environ)
+        env.pop("MMB_CA_FILE", None)
+        if ca:
+            env["MMB_CA_FILE"] = str(ca.resolve())
+        try:
+            negative = tls and not ca
+            cases = [(["--check-http", url], None)] if windows else [(["--timeout", "10", url], b"Result 42")]
+            if not windows and not negative:
+                cases.append((["--title", url], b"Mini-42"))
+            for args, expected in cases:
+                server.requested = False
+                proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE)
+                if negative:
+                    assert not server.requested, "Untrusted endpoint received HTTP data"
+                    assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
+                               for reason in server.rejections), server.rejections
+                    assert proc.returncode == (5 if windows else 2), proc.returncode
+                    print("Untrusted TLS certificate refused", server.rejections, flush=True)
+                else:
+                    assert proc.returncode == 0 and server.requested, (proc.returncode, url)
+                    if expected:
+                        assert proc.stdout.strip() == expected, proc.stdout[:256]
+                    print("Navigation, isolated JS and DOM passed", url, flush=True)
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+check()
+with tempfile.TemporaryDirectory() as folder:
+    cert, key = Path(folder, "root.pem"), Path(folder, "root.key")
+    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+                    "-out", cert, "-days", "1", "-subj", "/CN=localhost",
+                    "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], check=True, stderr=subprocess.PIPE)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    check(tls, cert)
+    check(tls)

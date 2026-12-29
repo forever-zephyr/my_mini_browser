@@ -9,8 +9,7 @@ def cut(code, start, end, replacement=""):
 
 
 def services(root, target, units, changed, patch):
-    remove_debug_bridge(root)
-    changed.add("content/common/BindJsQuery.cpp")
+    changed.update(remove_debug_bridge(root))
     base = "base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base/"
     for src in ("rand_util_posix.cc", "files/file_util_posix.cc", "posix/safe_strerror.cc", "log_message.cc",
                 "logging.cc", "strings/cstring_builder.cc", "strings/safe_sprintf_allocator.cc",

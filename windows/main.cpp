@@ -25,6 +25,8 @@ const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974"
 constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
+constexpr UINT loadFailed = WM_APP + 4;
+constexpr UINT_PTR checkTimer = 77;
 
 int px(int n) { return MulDiv(n, dpi, 96); }
 std::wstring wide(const char* value) {
@@ -62,6 +64,9 @@ void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL for
         SetWindowTextW(field, std::string_view(url) == "about:blank" ? L"" : wide(url).c_str());
     EnableWindow(buttons[0], back);
     EnableWindow(buttons[1], forward);
+}
+void MB_CALL_TYPE finished(mbWebView,void*,mbWebFrameHandle,const char*,mbLoadingResult result,const char*) {
+    if (result==MB_LOADING_FAILED) PostMessageW(window,loadFailed,0,0);
 }
 void home() {
     if (!settings.home.empty()) {
@@ -170,6 +175,17 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetFocus(page);
         mbLoadURL(view,url.c_str()); return 0;
     }
+    case loadFailed:
+        if (checking) PostMessageW(h,WM_CLOSE,0,0);
+        else title(view,nullptr,"加载失败，请检查网址、网络和证书");
+        return 0;
+    case WM_TIMER:
+        if (checking && w==checkTimer) {
+            KillTimer(h,checkTimer);
+            PostMessageW(h,WM_CLOSE,0,0);
+            return 0;
+        }
+        break;
     case WM_CLOSE: mbExitMessageLoop(); return 0;
     }
     return DefWindowProcW(h,m,w,l);
@@ -178,10 +194,12 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     std::wstring_view parameters(args);
     std::string checkUrl;
-    if (parameters.starts_with(L"--check-http http://127.0.0.1:")) {
+    if (parameters.starts_with(L"--check-http http://127.0.0.1:") ||
+        parameters.starts_with(L"--check-http https://127.0.0.1:")) {
         auto text=parameters.substr(13);
-        auto port=text.substr(17,text.find('/',17)-17);
-        if (!text.ends_with(L"/page") || text.size()!=17+port.size()+5 ||
+        size_t prefix=text.starts_with(L"https:")?18:17;
+        auto port=text.substr(prefix,text.find('/',prefix)-prefix);
+        if (!text.ends_with(L"/page") || text.size()!=prefix+port.size()+5 ||
             !mini::valid_port(utf8Text(std::wstring(port)))) return 15;
         checkUrl=utf8Text(std::wstring(text));
     }
@@ -228,8 +246,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!SetWindowSubclass(page,edit,1,0)) return 10;
     if (checking) std::fputs("Child window ready\n", stderr);
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
+    mbOnLoadingFinish(view,finished,nullptr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
+        if (!SetTimer(window,checkTimer,12000,nullptr)) return 16;
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
         if (checkUrl.empty())

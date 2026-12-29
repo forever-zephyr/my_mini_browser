@@ -43,3 +43,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　Windows 远程运行 52503116664 已通过压缩前后的 HTTP 导航。加强回归要求，检查网页不能访问上游本机调试函数。Linux 和 Android 增加 POSIX 源文件、离屏输入、字体和 OpenSSL 公共接口适配。
 - 2026-12-29　Android 初次全量构建 59 个文件失败，包含 Chrome Java 绑定、ARM 汇编和平台接口问题。改用统一的离屏 POSIX 宿主，保留 Android NDK、Bionic、ARM64 和原生应用界面边界。
 - 2026-12-29　Windows 52506414367 已通过新导航测试。新增 Android 原生 Activity、触控和键盘转发、配置菜单、系统文件选择、HTTPS 根证书与 ARM64 开发包构建，等待 Actions 检查。
+- 2026-12-29　进一步停用页面与 Worker 注入脚本，移除本机消息桥和失败后启动外部程序的逻辑，加入可信与不可信证书的网页导航检查。

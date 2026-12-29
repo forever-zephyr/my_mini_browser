@@ -155,3 +155,5 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 `android/host.cpp` 在独立线程运行 MiniBlink，由 UI 消费最新位图。应用进程持有唯一会话，Activity 重建不保留 Java 界面引用。静态链接浏览器和 C++ 依赖进入 `libmmb.so`，Android 平台通过 JNI 加载它。仅允许 libc、libm、libdl、liblog、libandroid、libjnigraphics 系统库。APK 和 JNI 动态库不使用 UPX。开发包使用隔离包名 `org.minibrowser.mmb.dev` 和单次 CI 临时签名，不可用作正式升级包。
 
 [Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-host.yml) 编译 Java、DEX、清单、JNI 和共享配置代码。完整链接另由内核工作流完成，检查依赖、16 KiB 对齐和签名。源码检查、内核运行、APK 安装和真机操作是不同的验证步骤。当前尚无真机验收结果。
+
+网页 HTTPS 检查使用临时生成的回环证书。传入 `MMB_CA_FILE` 时必须读取页面并验证脚本结果，移除该信任文件后必须收到 TLS 证书告警且服务端不能收到 HTTP 请求。Win32 的自动检查超时后以失败码退出。网页和 Worker 不需要嵌入程序私有的查询、调试或模拟 Web API 脚本，构建时取消这些注入，并限制 curl 页面请求与重定向为 HTTP(S)。
