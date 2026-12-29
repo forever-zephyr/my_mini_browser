@@ -429,8 +429,8 @@ def storage():
     import site_data
     with site_data.site() as store:
         adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
-        def load(stage):
-            url = 'http://127.0.0.1:8767/'+('write' if stage == 'reload' else stage)
+        def load(stage, port=8767):
+            url = f'http://127.0.0.1:{port}/'+('write' if stage == 'reload' else stage)
             if stage == 'reload':
                 tap(find('刷新'))
             else:
@@ -452,20 +452,25 @@ def storage():
             find('0.1.0-dev  ·  Mini Browser', 100)
             assert find('标签页').get('text') == '1'
 
-        first = processes()
-        load('write')
-        load('reload')
-        tap(find('标签页'))
-        tap(find('新建标签页'))
-        find('·  Mini Browser', 120)
-        current = processes()
-        assert current == dict(first, page1=current['page1'])
+        def new_tab():
+            first = processes()
+            assert set(first) == {'host', 'page0'}
+            tap(find('标签页'))
+            tap(find('新建标签页'))
+            find('·  Mini Browser', 120)
+            now = processes()
+            assert now == dict(first, page1=now['page1'])
+            return now
+
         def switch_and_check(number, expected):
             tap(find('标签页'))
             tap(find(f'{number}  ·  Storage-'))
             find('·  Storage-'+expected, 30, stop='Storage-error-')
             assert processes() == current
             print('Android live storage', expected, flush=True)
+        load('write')
+        load('reload')
+        current = new_tab()
         load('second')
         switch_and_check(1, 'changed')
         load('merge')
@@ -474,7 +479,13 @@ def storage():
         switch_and_check(1, 'removed')
         reopen()
         load('resume')
+        current = new_tab()
+        with site_data.site() as foreign:
+            adb('reverse', 'tcp:8766', f'tcp:{foreign.server_port}')
+            load('empty', 8766)
+            assert foreign.visits == ['empty']
         load('clear')
+        switch_and_check(1, 'erased')
         reopen()
         load('empty')
         assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty']

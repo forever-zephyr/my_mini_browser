@@ -22,7 +22,8 @@ try {
     addEventListener("storage", e => {
       if (e.key !== key) return;
       const ok = e.url === location.origin+path && e.storageArea === local &&
-        e.oldValue === oldValue && e.newValue === newValue && local.getItem(key) === newValue;
+        e.oldValue === oldValue && e.newValue === newValue &&
+        (key === null ? local.length === 0 : local.getItem(key) === newValue);
       document.title = ok ? "Storage-"+title : "Storage-error-event-"+key;
     });
   }
@@ -57,6 +58,7 @@ try {
     check(local.getItem("paper") === "grid" && local.getItem("bookmark") === "42", "live-paper");
     local.removeItem("bookmark");
   } else if (stage === "resume") {
+    watch(null, null, null, "/clear", "erased");
     check(local.getItem("theme") === "night", "second-tab");
     check(local.getItem("paper") === "grid", "first-tab");
     check(local.getItem("bookmark") === null, "live-removed");
@@ -126,11 +128,11 @@ def site():
 def linux(exe, delay):
     with TemporaryDirectory() as name, site() as server:
         root = Path(name)
-        def load(stage, profile='one'):
+        def load(stage, profile='one', port=server.server_port):
             result = run([exe, '--title', '--timeout', '15', '--require-landlock',
                           '--wait-ms', str(delay if stage in ('write', 'clear') else 0),
                           '--config', str(root/profile/'settings.mmb'),
-                          f'http://127.0.0.1:{server.server_port}/{stage}'],
+                          f'http://127.0.0.1:{port}/{stage}'],
                          env=dict(os.environ, HOME=name, XDG_CONFIG_HOME=name),
                          cwd=name, timeout=25, text=True, stdout=-1)
             print('Linux Web Storage', delay, profile, stage, result.returncode, result.stdout.strip(),
@@ -140,6 +142,9 @@ def linux(exe, delay):
 
         load('write')
         load('empty', 'two')
+        with site() as foreign:
+            load('empty', port=foreign.server_port)
+            assert foreign.visits == ['empty']
         load('read')
         assert server.visits == ['write', 'empty', 'read']
         if not delay:

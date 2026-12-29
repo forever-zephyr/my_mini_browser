@@ -207,8 +207,8 @@ class Page(BaseHTTPRequestHandler):
 if sys.argv[2:] == ['storage']:
     import site_data
     with TemporaryDirectory() as temp, site_data.site() as store:
-        def storage(stage):
-            url = f'http://127.0.0.1:{store.server_port}/'+('write' if stage == 'reload' else stage)
+        def storage(stage, port=store.server_port):
+            url = f'http://127.0.0.1:{port}/'+('write' if stage == 'reload' else stage)
             if stage == 'reload':
                 post(user.GetDlgItem(main, 102), BM_CLICK)
             else:
@@ -220,6 +220,15 @@ if sys.argv[2:] == ['storage']:
             print('Win32 Web Storage', stage, ascii(title), flush=True)
             assert 'Storage-'+stage in title and text(field) == url
 
+        def switch_and_check(pid, expected):
+            post(main, 0x111, 113)
+            try:
+                wait(expected, lambda: visible_page() == pid and (
+                    'Storage-'+expected in text(main) or 'Storage-error-' in text(main)))
+            finally:
+                print('Win32 live storage', expected, ascii(text(main)), flush=True)
+            assert 'Storage-'+expected in text(main)
+
         for step in ('write', 'resume', 'empty'):
             app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                    env=dict(os.environ, LOCALAPPDATA=temp))
@@ -230,18 +239,12 @@ if sys.argv[2:] == ['storage']:
                 storage(step)
                 if step == 'write':
                     storage('reload')
+                if step in ('write', 'resume'):
                     post(user.GetDlgItem(main, 111), BM_CLICK)
                     wait('new tab', lambda: '新标签页' in text(main))
                     second = wait('second renderer', visible_page)
                     assert second != first
-                    def switch_and_check(pid, expected):
-                        post(main, 0x111, 113)
-                        try:
-                            wait(expected, lambda: visible_page() == pid and (
-                                'Storage-'+expected in text(main) or 'Storage-error-' in text(main)))
-                        finally:
-                            print('Win32 live storage', expected, ascii(text(main)), flush=True)
-                        assert 'Storage-'+expected in text(main)
+                if step == 'write':
                     storage('second')
                     switch_and_check(first, 'changed')
                     storage('merge')
@@ -249,7 +252,11 @@ if sys.argv[2:] == ['storage']:
                     storage('remove')
                     switch_and_check(first, 'removed')
                 elif step == 'resume':
+                    with site_data.site() as foreign:
+                        storage('empty', foreign.server_port)
+                        assert foreign.visits == ['empty']
                     storage('clear')
+                    switch_and_check(first, 'erased')
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
             finally:
