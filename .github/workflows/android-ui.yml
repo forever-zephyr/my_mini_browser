@@ -19,6 +19,35 @@ permissions:
   actions: read
   contents: read
 jobs:
+  native-memory:
+    if: inputs.suite == 'memory' && !inputs.public_sites
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare the same build's static NDK engine on a native ARM64 runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+          MMB_FONT_DIR: /usr/share/fonts
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | jq -er --arg repo "$GITHUB_REPOSITORY" '
+            select(.head_branch=="main" and .head_repository.full_name==$repo and
+                   .event=="workflow_dispatch" and .conclusion=="success") | .path')
+          case "$workflow" in
+            .github/workflows/relink.yml) artifact=host-android ;;
+            .github/workflows/ports.yml) artifact=page-android ;;
+            *) exit 1 ;;
+          esac
+          gh run download "$BUILD" -n "$artifact" -D native
+          unset GH_TOKEN
+          chmod +x native/page-check
+          sha256sum native/page-check native/app/MiniBrowser-dev.apk
+          python3 tests/android_native_memory.py native/page-check
   activity:
     name: ${{ matrix.suite == 'browsing' && 'activity' || matrix.suite }}
     strategy:

@@ -265,11 +265,18 @@ def memory(label):
     assert len(current) == expected and 'host' in current, (label, current)
     samples = {}
     totals = {}
+    swapped = {}
     for name, pid in current.items():
         report = adb('shell', 'dumpsys', 'meminfo', pid)
         match = re.search(r'TOTAL PSS:\s*(\d+)', report)
         assert match, ('Missing process memory snapshot', name, pid)
         samples[name] = int(match[1])
+        # Android 14 Debug.MemoryInfo.getTotalPss() includes SwapPss.
+        # Raw "TOTAL SWAP (KB)" is not proportional and cannot be subtracted.
+        swap = re.search(r'TOTAL SWAP PSS:\s*(\d+)', report)
+        if swap:
+            swapped[name] = int(swap[1])
+            assert 0 <= swapped[name] <= samples[name]
         if os.getenv('MMB_UI_SUITE') == 'memory':
             # API 34 App Summary reports the PSS column before RSS. Keep
             # categories separate from the allocation sizes in the top table.
@@ -287,6 +294,12 @@ def memory(label):
     assert processes() == current, 'A page exited during sampling'
     if totals:
         print('AVD app totals KiB', label, totals, flush=True)
+    if swapped.keys() == samples.keys():
+        resident = {name: size - swapped[name] for name, size in samples.items()}
+        print('AVD resident PSS KiB', label, sum(resident.values()), resident, flush=True)
+        print('AVD swap PSS KiB', label, sum(swapped.values()), swapped, flush=True)
+    else:
+        print('AVD proportional swap unavailable', label, flush=True)
     print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
     return sum(samples.values())
 
