@@ -36,16 +36,18 @@ bool confirm(const wchar_t* message) {
     return MessageBoxW(window,message,L"My Mini Browser",MB_YESNO|MB_DEFBUTTON2|MB_ICONQUESTION)==IDYES;
 }
 
-mini::fs::path choose(bool save) {
+mini::fs::path choose(bool save,bool download=false) {
     std::wstring name(32768, 0);
-    if (save) wcscpy_s(name.data(), name.size(), L"my-mini-browser.mmb");
+    if (save) wcscpy_s(name.data(), name.size(), download ? L"download.bin" : L"my-mini-browser.mmb");
     OPENFILENAMEW file{sizeof(file)};
     file.hwndOwner=window;
-    file.lpstrFilter=L"My Mini Browser (*.mmb)\0*.mmb\0所有文件\0*.*\0";
-    file.lpstrDefExt=L"mmb";
+    file.lpstrFilter=download ? L"所有文件\0*.*\0" : L"My Mini Browser (*.mmb)\0*.mmb\0所有文件\0*.*\0";
+    file.lpstrDefExt=download ? L"bin" : L"mmb";
+    if (download) file.lpstrTitle=L"保存附件，请使用新文件名";
     file.lpstrFile=name.data();
     file.nMaxFile=static_cast<DWORD>(name.size());
-    file.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER|(save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    file.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|OFN_EXPLORER|
+        (download ? 0 : save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
     if (save ? GetSaveFileNameW(&file) : GetOpenFileNameW(&file)) return name.c_str();
     if (CommDlgExtendedError()) throw std::runtime_error("Cannot open file chooser");
     return {};

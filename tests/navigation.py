@@ -16,6 +16,15 @@ class Page(BaseHTTPRequestHandler):
         if self.path != "/page":
             return self.send_error(404)
         self.server.requested = True
+        if self.server.attachment:
+            body=bytes(range(256))*512
+            self.send_response(200)
+            self.send_header("Content-Type","application/octet-stream")
+            self.send_header("Content-Disposition",'attachment; filename="example.bin"')
+            self.send_header("Content-Length",str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         body = (b'<!doctype html><meta charset="utf-8"><style>html{background:#00ff00}</style><body><p id=x>7</p><script>'
                 b'for(const n of ["mbConsoleLog","mbQuery","mbSendToNative","__setMbQuery__"])'
                 b'if(n in globalThis)throw Error("native binding present");'
@@ -57,10 +66,11 @@ windows = app.suffix.lower() == ".exe"
 ndk = app.name == "page-check"
 
 
-def check(tls=None, ca=None, encoding=None):
+def check(tls=None, ca=None, encoding=None, attachment=False):
     with Server(("127.0.0.1", 0), Page) as server:
         server.tls = tls
         server.encoding = encoding
+        server.attachment = attachment
         server.rejections = []
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -97,6 +107,10 @@ def check(tls=None, ca=None, encoding=None):
                     print("Untrusted TLS certificate refused", server.rejections, flush=True)
                 else:
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)
+                    if attachment:
+                        assert "Binary attachment verified" in Path("gui-check.log").read_text(errors="replace")
+                        print("Windows HTTPS attachment bytes verified",flush=True)
+                        continue
                     if expected:
                         assert proc.stdout.strip() == expected, proc.stdout[:256]
                     print("Navigation, isolated JS and DOM passed", url, encoding or "identity", flush=True)
@@ -116,4 +130,6 @@ with tempfile.TemporaryDirectory() as folder:
     check(tls, cert)
     for encoding in ("gzip", "deflate", "br"):
         check(tls, cert, encoding)
+    if windows:
+        check(tls, cert, attachment=True)
     check(tls)

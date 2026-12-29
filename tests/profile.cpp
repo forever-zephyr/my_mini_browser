@@ -26,6 +26,10 @@ int main(int argc, char** argv) try {
     if (!aligned_tls) return 3;
 #endif
     if (argc != 3) return 2;
+    const std::string binary("abc\0\xff",5);
+    save_attachment("files/download.bin",binary);
+    reject([]{ save_attachment("files/download.bin","overwrite"); }, "unused filename");
+    expect(read_file("files/download.bin")==binary,"saved bytes changed");
     Navigation page;
     page.begin("https://example.org/start");
     page.commit("about:blank",false,false);

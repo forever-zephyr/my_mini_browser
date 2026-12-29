@@ -8,6 +8,7 @@ struct Request {
     int timeout = 30;
     int wait_ms = 0;
     bool title = false;
+    fs::path download;
 };
 // Empty URL indicates a completed, non-navigation command.
 Request command(int argc, char** argv);

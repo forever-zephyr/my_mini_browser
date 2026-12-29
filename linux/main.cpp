@@ -7,6 +7,8 @@
 #include <memory>
 #include <unistd.h>
 #include "../core/navigation.hpp"
+#include "../core/attachment.hpp"
+#include <optional>
 
 namespace {
 struct Page;
@@ -19,6 +21,7 @@ struct Page {
     // Stable contexts owned until engine shutdown, including cancelled timers.
     std::deque<Document> documents;
     bool network_failed=false;
+    std::optional<mini::Attachment> file;
 };
 void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue value) {
     const auto& doc=*static_cast<Document*>(data);
@@ -44,7 +47,7 @@ void MB_CALL_TYPE extract(void* context,void*) {
     if (doc->generation!=doc->page->generation.load()) return;
     // A new view can emit a load callback for its initial blank document.
     // Enter V8 in a new task, after Blink finishes processing the load event.
-    const char* script=doc->page->request.title ?
+    const char* script=(doc->page->request.title || !doc->page->request.download.empty()) ?
         "/^https?:$/.test(location.protocol) ? 'MMB:'+document.title : ''" :
         R"JS((() => {
             if (!/^https?:$/.test(location.protocol)) return '';
@@ -98,6 +101,16 @@ int main(int argc,char** argv) try {
     mbInit(nullptr);
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");
+    mini::Attachments attachments;
+    if (!page.request.download.empty()) {
+        attachments.listen(view,[](mini::Attachment file,void* context) {
+            auto& page=*static_cast<Page*>(context);
+            page.file=std::move(file);
+            page.done=true;
+            ++page.generation;
+            mbExitMessageLoop();
+        },&page);
+    }
     mbOnDocumentReadyInBlinkThread(view,ready,&page);
     mbOnLoadUrlFail(view,[](mbWebView, void* context, const char*, void*) {
         auto& page=*static_cast<Page*>(context);
@@ -121,6 +134,14 @@ int main(int argc,char** argv) try {
         return 2;
     }
     if (!page.done) throw std::runtime_error("Page timed out or extraction failed");
+    if (!page.request.download.empty()) {
+        close(output);
+        if (!page.file) throw std::runtime_error("The server returned a document instead of an attachment");
+        if (page.file->error) throw std::runtime_error(page.file->error);
+        mini::save_attachment(page.request.download,page.file->data);
+        mini::log_line("Saved attachment ("+std::to_string(page.file->data.size())+" bytes)");
+        return 0;
+    }
     for (char& ch:page.result) if ((static_cast<unsigned char>(ch)<32 && ch!='\n' && ch!='\t') || ch==127) ch=' ';
     FILE* stream=fdopen(output,"w");
     if (!stream) return 4;

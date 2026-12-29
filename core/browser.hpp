@@ -6,6 +6,7 @@
 
 namespace mini {
 inline constexpr char version[] = "0.1.0-dev";
+inline constexpr std::size_t max_attachment_size = 16 * 1024 * 1024;
 
 inline bool valid_utf8(std::string_view text) {
     for (std::size_t i = 0; i < text.size();) {

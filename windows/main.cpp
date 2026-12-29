@@ -10,6 +10,7 @@
 #include "mb.h"
 #include "../core/webdav.hpp"
 #include "../core/navigation.hpp"
+#include "../core/attachment.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
@@ -99,6 +100,26 @@ void MB_CALL_TYPE failed(mbWebView,void*,const char* url,void*) {
             std::fputs("Certificate error panel and retry address verified\n",stderr);
         PostMessageW(window,WM_CLOSE,0,0);
     }
+}
+void attachment(mini::Attachment file,void*) {
+    if (checking) {
+        verified=!file.error && file.data.size()==131072;
+        for (size_t i=0;verified && i<file.data.size();++i)
+            verified=static_cast<unsigned char>(file.data[i])==i%256;
+        if (verified) std::fputs("Binary attachment verified\n",stderr);
+        PostMessageW(window,WM_CLOSE,0,0);
+        return;
+    }
+    if (nav.requested==file.url) { nav.dismiss(); reflectNavigation(); }
+    if (file.error) { report(file.error); return; }
+    auto origin=file.url.substr(0,file.url.find_first_of("/?#",file.url.find("://")+3));
+    auto message=wide(origin.c_str())+L" 发来一个附件（"+std::to_wstring(file.data.size())+
+        L" 字节）。是否选择保存位置？";
+    if (!confirm(message.c_str())) return;
+    try {
+        auto path=choose(true,true);
+        if (!path.empty()) mini::save_attachment(path,file.data);
+    } catch (const std::exception& e) { report(e.what()); }
 }
 void home() {
     if (!settings.home.empty()) {
@@ -290,6 +311,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (checking) std::fputs("Child window ready\n", stderr);
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
     mbOnLoadUrlFail(view,failed,nullptr);
+    mini::Attachments downloads;
+    downloads.listen(view,attachment);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
         mbPostToUiThreadDelay([](mbWebView,void*) {

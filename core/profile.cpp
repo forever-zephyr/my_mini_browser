@@ -81,8 +81,8 @@ std::string read_file(const fs::path& path) {
     return bytes;
 }
 
-void replace_file(const fs::path& path, std::string_view data) {
-    require(data.size() <= max_profile_size && !path.filename().empty());
+static void write_file(const fs::path& path, std::string_view data, bool replace) {
+    require(!path.filename().empty(), "Missing file name");
     if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
     static std::atomic_uint serial{};
     fs::path tmp = path;
@@ -100,7 +100,8 @@ void replace_file(const fs::path& path, std::string_view data) {
     bool ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr)
         && written == data.size() && FlushFileBuffers(file);
     ok = CloseHandle(file) && ok;
-    if (ok) ok = MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (ok) ok = MoveFileExW(tmp.c_str(), path.c_str(),
+                             MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0));
 #else
     int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     require(fd >= 0, "Cannot create temporary file");
@@ -112,13 +113,30 @@ void replace_file(const fs::path& path, std::string_view data) {
     }
     bool ok = data.empty() && fsync(fd) == 0;
     ok = close(fd) == 0 && ok;
-    if (ok) ok = rename(tmp.c_str(), path.c_str()) == 0;
+    if (ok && replace) ok = rename(tmp.c_str(), path.c_str()) == 0;
+    else if (ok) {
+        // Create the destination only if absent, even if another writer
+        // raced the file chooser. Make completed bytes visible atomically.
+        ok = link(tmp.c_str(),path.c_str()) == 0;
+        if (ok) unlink(tmp.c_str());
+    }
 #endif
     if (!ok) {
         std::error_code ignored;
         fs::remove(tmp, ignored);
-        throw std::runtime_error("Cannot replace configuration file");
+        throw std::runtime_error(replace ? "Cannot replace configuration file" :
+                                 "Cannot save attachment. Choose an unused filename");
     }
+}
+
+void replace_file(const fs::path& path, std::string_view data) {
+    require(data.size() <= max_profile_size, "Configuration too large");
+    write_file(path,data,true);
+}
+
+void save_attachment(const fs::path& path, std::string_view data) {
+    require(data.size() <= max_attachment_size, "Attachment too large");
+    write_file(path,data,false);
 }
 
 Settings load_profile(const fs::path& path) {

@@ -13,7 +13,6 @@ struct Attachment {
 // One bounded, in-memory transfer per host. Never trust a remote filename as
 // a path. Only the host can select a destination after the response finishes.
 class Attachments {
-    static constexpr size_t limit = 16 * 1024 * 1024;
     std::mutex lock_;
     Attachment file_;
     mbNetJob active_ = nullptr;
@@ -43,7 +42,7 @@ class Attachments {
         auto& self=*static_cast<Attachments*>(owner);
         std::lock_guard guard(self.lock_);
         if (!job || self.active_!=job || self.file_.error || !length) return;
-        if (!data || length<0 || size_t(length)>limit-self.file_.data.size()) {
+        if (!data || length<0 || size_t(length)>max_attachment_size-self.file_.data.size()) {
             self.file_.error="附件过大或数据异常，文件上限为 16 MiB";
             return;
         }
@@ -62,7 +61,7 @@ class Attachments {
         std::lock_guard guard(self.lock_);
         if (!bind || !job || self.active_ || self.pending_) return kMbDownloadOptCancel;
         self.file_.url=address(url ? url : "");
-        if (self.file_.url.empty() || (expected!=size_t(-1) && expected>limit)) {
+        if (self.file_.url.empty() || (expected!=size_t(-1) && expected>max_attachment_size)) {
             self.complete("无法下载此附件，仅支持不超过 16 MiB 的 HTTP(S) 文件");
             return kMbDownloadOptCancel;
         }

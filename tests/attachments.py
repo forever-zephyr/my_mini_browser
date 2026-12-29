@@ -17,6 +17,12 @@ class Files(BaseHTTPRequestHandler):
             self.send_header("Location", "/file")
             self.end_headers()
             return
+        if self.path == "/document":
+            self.send_response(200)
+            self.send_header("Content-Type","text/html")
+            self.end_headers()
+            self.wfile.write(b"<!doctype html><title>Document</title>")
+            return
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Disposition", 'attachment; filename="from-server.bin"')
@@ -32,10 +38,23 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Files) as server, TemporaryDirectory(
     Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
     try:
-        result = run([app, base+"/redirect"], cwd=temp, stdout=-1, timeout=30)
-        print(result.stdout, flush=True)
-        assert result.returncode == 0 and b"131072 bytes, verified=1" in result.stdout, result
-        assert server.received == ["/redirect", "/file"], server.received
+        if app.name == "mmb":
+            dest = Path(temp)/"user-chosen.bin"
+            def fetch(path, output=dest):
+                return run([app, "--timeout", "12", "--download", output, base+path],
+                           cwd=temp, stdout=-1, timeout=25)
+            result = fetch("/redirect")
+            assert result.returncode == 0 and not result.stdout and dest.read_bytes()==payload, result
+            assert server.received == ["/redirect", "/file"], server.received
+            dest.write_bytes(b"preserve")
+            assert fetch("/file").returncode != 0 and dest.read_bytes()==b"preserve"
+            assert fetch("/document", "other.bin").returncode != 0
+            assert not (Path(temp)/"other.bin").exists()
+        else:
+            result = run([app, base+"/redirect"], cwd=temp, stdout=-1, timeout=30)
+            print(result.stdout, flush=True)
+            assert result.returncode == 0 and b"131072 bytes, verified=1" in result.stdout, result
+            assert server.received == ["/redirect", "/file"], server.received
         assert not (Path(temp)/"from-server.bin").exists()
         print("Redirect and binary attachment bytes verified", flush=True)
     finally:

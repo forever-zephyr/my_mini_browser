@@ -36,6 +36,8 @@ std::string url(std::string_view s) {
 constexpr auto usage=R"(用法  mmb [选项] [网址]
   网址                        省略协议时使用 HTTPS，默认输出页面正文
   --title                     只打印页面标题
+  --download 文件             保存服务器附件，默认关闭，最多 16 MiB，不覆盖已有文件
+                              仅与网址或 --open-home 一起使用，不能同时提取标题或正文
   --timeout 秒                加载时限 1 到 300 秒，默认 30
   --wait-ms 毫秒              主文档就绪后等待脚本更新，默认 0，范围 0 到 60000
                               等待时间计入加载时限
@@ -60,6 +62,7 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
 完整示例  mmb -d -color --config ./settings.mmb --import ./backup.mmb --home example.org \
             --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --wait-ms 800 --title --open-home
 同步示例  mmb --pull --list
+附件示例  mmb --timeout 60 --download ./report.bin https://example.org/report.bin
 )";
 }
 
@@ -94,6 +97,10 @@ Request command(int argc,char** argv) {
         if (opt=="-d" || opt=="-debug" || opt=="--debug" || opt=="-v") debug=true;
         else if (opt=="-color") color=isatty(STDERR_FILENO) && !env("TERM").empty() && env("TERM")!="dumb" && !std::getenv("NO_COLOR");
         else if (opt=="--title") req.title=true;
+        else if (opt=="--download") {
+            req.download=value();
+            if (req.download.filename().empty()) throw std::runtime_error("Specify an attachment file");
+        }
         else if (opt=="--config") path=value();
         else if (opt=="--timeout") req.timeout=number(value(),1,300);
         else if (opt=="--wait-ms") req.wait_ms=number(value(),0,60000);
@@ -110,6 +117,9 @@ Request command(int argc,char** argv) {
         else req.url=url(opt);
     }
     bool edit=zoom || home || !bookmarks.empty() || !input.empty();
+    if (!req.download.empty() && ((req.url.empty() && !open) || req.title || req.wait_ms ||
+            edit || list || pull || push || !output.empty()))
+        throw std::runtime_error("--download requires only a URL or --open-home and no document options");
     if (req.wait_ms>=req.timeout*1000)
         throw std::runtime_error("--wait-ms must be shorter than --timeout");
     if ((pull && (push || !input.empty())) || (open && !req.url.empty()))
