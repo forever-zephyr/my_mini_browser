@@ -13,7 +13,8 @@ int main(void) {
         strcmp(v->version, LIBCURL_VERSION) || LIBCURL_VERSION_NUM != 0x081800 ||
         !v->ssl_version || strcmp(v->ssl_version, "OpenSSL/3.5.10") ||
         !v->libz_version || strcmp(v->libz_version, "1.4") ||
-        !v->brotli_version || strcmp(v->brotli_version, "1.2.1")) return 2;
+        !v->brotli_version || strcmp(v->brotli_version, "brotli/1.2.1") ||
+        v->brotli_ver_num != ((1U << 24) | (2U << 12) | 1U)) return 2;
     int seen = 0;
     for (const char* const* p = v->protocols; *p; ++p) {
         printf("Linked protocol: %s\n", *p);
