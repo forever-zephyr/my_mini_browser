@@ -26,7 +26,8 @@ inline const char* navigation_error(int reason) {
 // address of an unsuccessful request must never become a bookmark or a visit.
 struct Navigation {
     std::string current, requested, error;
-    std::vector<std::string> recent;
+    std::vector<std::string>& recent;
+    explicit Navigation(std::vector<std::string>& visits) : recent(visits) {}
     bool loading = false;
     bool back = false, forward = false;
 

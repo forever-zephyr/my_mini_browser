@@ -75,7 +75,7 @@ class Page(BaseHTTPRequestHandler):
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
                     b'<script>document.title="Android-"+(6*7);'
-                    b'document.onclick=()=>{document.title="Touch-"+(7*7)};'
+                    b'let count=48;document.onclick=()=>{document.title="Touch-"+(++count)};'
                     b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
         elif self.path == '/form':
             body = b'''<!doctype html><meta charset=utf-8><title>Form-ready</title>
@@ -207,6 +207,27 @@ try:
         else:
             raise RuntimeError(('File picker did not write expected bytes', len(saved.stdout)))
         print('Android system picker saved and verified all 131072 bytes', flush=True)
+        visit('http://127.0.0.1:8765/page')
+        find('Android-42')
+        adb('shell','input','tap',x,y)
+        find('Touch-49',25)
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser',40)
+        visit('http://127.0.0.1:8765/form')
+        find('Form-ready',25)
+        tap(find('标签页'))
+        tap(find('1  ·  Touch-49'))
+        find('0.1.0-dev  ·  Touch-49',20)
+        adb('shell','input','tap',x,y)
+        find('Touch-50',20)
+        tap(find('标签页'))
+        tap(find('关闭当前页'))
+        find('0.1.0-dev  ·  Form-ready',25)
+        sleep(3)
+        adb('shell','input','tap',x,y)
+        find('Field-focused',20)
+        print('Live tab state, switching, close and retained input verified',flush=True)
         server.shutdown()
 except Exception:
     for pid in pids:

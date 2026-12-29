@@ -30,7 +30,8 @@ int main(int argc, char** argv) try {
     save_attachment("files/download.bin",binary);
     reject([]{ save_attachment("files/download.bin","overwrite"); }, "unused filename");
     expect(read_file("files/download.bin")==binary,"saved bytes changed");
-    Navigation page;
+    std::vector<std::string> visits;
+    Navigation page(visits);
     page.begin("https://example.org/start");
     page.commit("about:blank",false,false);
     expect(page.loading && page.recent.empty(), "initial document cancelled navigation");
@@ -47,7 +48,10 @@ int main(int argc, char** argv) try {
     page.commit("https://example.org/10",true,false);
     expect(page.recent.size()==32 && page.recent.front()==page.current &&
            page.recent.back()=="https://example.org/2", "recent documents order");
-    page.recent.clear();
+    Navigation other(visits);
+    other.commit("https://example.org/second",false,false);
+    expect(page.recent.front()==other.current && page.current!=other.current, "tab metadata isolation");
+    other.recent.clear();
     expect(page.back && page.current=="https://example.org/10", "clearing list changed active document");
     const fs::path a = "first/config", b = "second/config";
     expect(address("[::1]:443/a") == "https://[::1]:443/a" &&

@@ -5,7 +5,7 @@
 
 #if defined(__ANDROID__)
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
-extern "C" void mmbKeyboardMode(int mode) { std::printf("Keyboard mode %d\n",mode); }
+extern "C" void mmbKeyboardMode(mbWebView,int mode) { std::printf("Keyboard mode %d\n",mode); }
 #endif
 namespace {
 bool title_ok, pixels_ok;

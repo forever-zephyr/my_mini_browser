@@ -163,7 +163,7 @@ bool MbWebView::setCursorInfoTypeByCache() { return false; } // Caller owns the 
         if "FirstRectForCharacterRange(0, state->selection.end(), rect)" not in s[start:end]:
             raise RuntimeError("Review upstream keyboard handling")
         return s[:start] + """#if defined(__BIONIC__)
-extern "C" void mmbKeyboardMode(int mode) __attribute__((weak));
+extern "C" void mmbKeyboardMode(mbWebView id,int mode) __attribute__((weak));
 #endif
 """ + s[start:s.index("{", start)] + """{
 #if defined(__BIONIC__)
@@ -181,7 +181,7 @@ extern "C" void mmbKeyboardMode(int mode) __attribute__((weak));
         default: mode = 1;
         }
     }
-    mmbKeyboardMode(mode);
+    if (m_mbWebView) mmbKeyboardMode(m_mbWebView->getWebviewHandle(),mode);
 #endif""" + s[end:]
     patch("content/browser/RenderWidgetHostImpl.cpp", widget)
     def events(s):

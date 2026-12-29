@@ -28,7 +28,8 @@ constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
 constexpr UINT retryVisit = 110;
-mini::Navigation nav;
+std::vector<std::string> visits;
+mini::Navigation nav(visits);
 std::string lastTitle;
 void visit(std::string url);
 

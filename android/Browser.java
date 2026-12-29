@@ -23,8 +23,8 @@ public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
     private static native void start(byte[] dir,byte[] cache);
-    private static native boolean command(int kind,int x,int y,int arg,byte[] url);
-    private static native boolean copy(Bitmap bitmap,boolean refresh);
+    private static native boolean dispatch(int kind,int x,int y,int arg,byte[] url,long target);
+    private static native boolean copy(Bitmap bitmap,boolean refresh,long target);
     private static native byte[][] status(boolean refresh);
     private static native byte[][] recent(boolean clear);
     private static native boolean attachment(long token,int fd);
@@ -43,7 +43,10 @@ public final class Browser extends Activity {
     private FrameLayout content;
     private LinearLayout failure;
     private ProgressBar progress;
-    private Button back,next,retry;
+    private Button back,next,retry,tabButton;
+    private long activeTab;
+    private int selectedTab;
+    private String[] tabTitles={};
     private Page page;
     private byte[] dir;
     private String home="",current="";
@@ -52,6 +55,9 @@ public final class Browser extends Activity {
     private int zoom=100;
 
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
+    private boolean command(int kind,int x,int y,int arg,byte[] text) {
+        return dispatch(kind,x,y,arg,text,kind==0 || kind==9 ? 0 : activeTab);
+    }
     private static byte[] utf(String s) { return s.getBytes(UTF_8); }
     private void notice(String s) { Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
     private Button action(String label,String desc,Runnable task) {
@@ -123,9 +129,11 @@ public final class Browser extends Activity {
         failure.setVisibility(View.GONE); content.addView(failure,-1,-1);
         LinearLayout bar=row();
         back=action("‹","后退",()->send(2)); next=action("›","前进",()->send(3));
+        tabButton=action("1","标签页",this::showTabs);
+        tabButton.setTextSize(16);
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                action("↻","刷新",()->{ if (failed) navigate(current); else send(4); }),action("⋯","菜单",this::menu)})
+                action("↻","刷新",()->{ if (failed) navigate(current); else send(4); }),tabButton,action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
         setContentView(root); page.requestFocus();
@@ -172,6 +180,21 @@ public final class Browser extends Activity {
                 if (attached) {
                     byte[][] m=status(first);
                     if (m!=null) {
+                        long id=Long.parseLong(new String(m[8],UTF_8));
+                        if (id!=activeTab) {
+                            activeTab=id;
+                            first=true;
+                            page.setKeyboardMode(0);
+                            page.bitmap.eraseColor(Color.WHITE);
+                            page.invalidate();
+                        }
+                        selectedTab=Integer.parseInt(new String(m[9],UTF_8));
+                        tabTitles=new String[m.length-10];
+                        for(int i=0;i<tabTitles.length;i++) {
+                            String name=new String(m[i+10],UTF_8).replace('\n',' ').replace('\r',' ');
+                            tabTitles[i]=(i+1)+"  ·  "+(name.isEmpty()?"新标签页":name);
+                        }
+                        tabButton.setText(Integer.toString(tabTitles.length));
                         current=new String(m[1],UTF_8);
                         if (!address.hasFocus()) address.setText(current);
                         int flags=m[2][0]-'0';
@@ -192,13 +215,33 @@ public final class Browser extends Activity {
                         if (m[5].length!=0) offerDownload(new String(m[5],UTF_8),
                             Long.parseLong(new String(m[6],UTF_8)),new String(m[7],UTF_8));
                     }
-                    if (copy(page.bitmap,first)) page.invalidate();
+                    if (copy(page.bitmap,first,activeTab)) page.invalidate();
                 }
             }
             ui.postDelayed(this,attached?32:100);
         }
     };
     private void send(int op) { if (!command(op,0,0,0,null)) notice("内核正在启动"); }
+    private void showTabs() {
+        if (tabTitles.length==0) { notice("内核正在启动"); return; }
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("标签页")
+            .setSingleChoiceItems(tabTitles,selectedTab,(d,k)->{
+                d.dismiss();
+                if (k!=selectedTab) switchTab(15,k);
+            })
+            .setPositiveButton("新建标签页",(d,k)->{
+                if (tabTitles.length>=4) notice("最多同时打开 4 个标签页");
+                else switchTab(14,0);
+            });
+        if (tabTitles.length>1)
+            dialog.setNegativeButton("关闭当前页",(d,k)->switchTab(16,0));
+        dialog.show();
+    }
+    private void switchTab(int op,int index) {
+        content.requestFocus();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(content.getWindowToken(),0);
+        if (!command(op,0,0,index,null)) notice("无法切换标签页");
+    }
     private void openHome() { if (home.isEmpty()) send(10); else navigate(home); }
     private void navigate(String url) {
         try {
@@ -211,6 +254,7 @@ public final class Browser extends Activity {
     @Override public void onBackPressed() {
         if (address.hasFocus()) { address.setText(current); page.requestFocus(); }
         else if (back.isEnabled()) send(2);
+        else if (tabTitles.length>1) switchTab(16,0);
         else super.onBackPressed();
     }
 

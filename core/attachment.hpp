@@ -6,6 +6,7 @@
 
 namespace mini {
 struct Attachment {
+    mbWebView source{};
     std::string url, data;
     const char* error = nullptr;
 };
@@ -55,11 +56,12 @@ class Attachments {
         if (job && self.active_==job)
             self.complete(result==MB_LOADING_SUCCEEDED ? nullptr : "附件传输中断，未保存文件");
     }
-    static mbDownloadOpt MB_CALL_TYPE start(mbWebView,void* owner,size_t expected,const char* url,
+    static mbDownloadOpt MB_CALL_TYPE start(mbWebView source,void* owner,size_t expected,const char* url,
             const char*,const char*,mbNetJob job,mbNetJobDataBind* bind) {
         auto& self=*static_cast<Attachments*>(owner);
         std::lock_guard guard(self.lock_);
         if (!bind || !job || self.active_ || self.pending_) return kMbDownloadOptCancel;
+        self.file_.source=source;
         self.file_.url=address(url ? url : "");
         if (self.file_.url.empty() || (expected!=size_t(-1) && expected>max_attachment_size)) {
             self.complete("无法下载此附件，仅支持不超过 16 MiB 的 HTTP(S) 文件");
