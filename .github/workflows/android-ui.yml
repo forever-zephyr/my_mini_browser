@@ -13,7 +13,7 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, stability]
+        options: [all, browsing, profile, lifecycle, ime, history, stability, dav]
         default: all
 permissions:
   actions: read
@@ -37,6 +37,7 @@ jobs:
       - name: Verify provenance and fetch the tested development APK
         env:
           GH_TOKEN: ${{ github.token }}
+          MMB_UI_SUITE: ${{ matrix.suite }}
         run: |
           set -euo pipefail
           [[ "$BUILD" =~ ^[0-9]+$ ]]
@@ -47,6 +48,17 @@ jobs:
           gh run download "$BUILD" -n android-arm64-development
           sha256sum MiniBrowser-dev.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify MiniBrowser-dev.apk
+          if [[ "$MMB_UI_SUITE" == dav ]]; then
+            revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .head_sha)
+            for file in android/Browser.java android/AndroidManifest.xml; do
+              gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$revision" \
+                -H 'Accept: application/vnd.github.raw+json' | cmp - "$file"
+            done
+            if ! test -f /usr/lib/apache2/modules/mod_dav_fs.so; then
+              sudo apt-get update -qq
+              sudo apt-get install -y --no-install-recommends apache2-bin
+            fi
+          fi
       - name: Boot a clean API 34 emulator with ARM64 translation
         run: |
           set -euo pipefail
@@ -74,7 +86,7 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: matrix.suite == 'ime'
+        if: matrix.suite == 'ime' || matrix.suite == 'dav'
         with:
           distribution: temurin
           java-version: '17'

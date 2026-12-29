@@ -1,5 +1,7 @@
 """UI smoke check on the fresh Actions AVD only. No device discovery."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 from urllib.parse import parse_qs
@@ -22,7 +24,7 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
-def find(label, timeout=60, *, picker=False, button=False, ime=False):
+def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None):
     deadline = monotonic() + timeout
     texts = []
     while monotonic() < deadline:
@@ -37,6 +39,12 @@ def find(label, timeout=60, *, picker=False, button=False, ime=False):
             if ime:
                 allowed = {keyboard}
             nodes = [n for n in root.iter('node') if n.get('package') in allowed]
+            if field is not None:
+                edits = [n for n in nodes if n.get('class') == 'android.widget.EditText']
+                if len(edits) == 3 and edits[2].get('password') == 'true':
+                    return edits[field]
+                sleep(.5)
+                continue
             texts = [n.get('text') for n in nodes]
             for node in nodes:
                 if button:
@@ -322,6 +330,74 @@ def close_extra_tabs():
         assert find('标签页').get('text') == str(n)
 
 
+def dav_round_trip(root, endpoint, remote, port):
+    # This temporary app trusts this runner's loopback certificate in addition
+    # to system roots. The original APK and the AVD trust store are untouched.
+    subprocess.run(['bash', 'ci/android-dav.sh', str(root)], check=True)
+    assert 'Success' in adb('install', '-t', '--no-streaming', str(root / 'test.apk'))
+    adb('reverse', 'tcp:8768', f'tcp:{port}')
+    start()
+    find('·  Mini Browser', 100)
+    log = root / 'requests.log'
+    url = 'https://127.0.0.1:8768/settings.mmb'
+    print('::add-mask::'+endpoint['MMB_DAV_PASSWORD'], flush=True)
+
+    def zoom(old, new=None):
+        tap(find('菜单'))
+        level = find(f'缩放 · {old}%')
+        if new:
+            tap(level)
+            tap(find(str(new)))
+
+    def sync(status, pull=False):
+        before = len(log.read_text().splitlines())
+        tap(find('菜单'))
+        tap(find('从 WebDAV 拉取' if pull else '推送到 WebDAV'))
+        if pull:
+            tap(find('继续', button=True))
+        find('拉取 WebDAV 配置' if pull else '推送 WebDAV 配置')
+        for i, value in enumerate((url, endpoint['MMB_DAV_USER'], endpoint['MMB_DAV_PASSWORD'])):
+            tap(find('WebDAV form', 15, field=i))
+            adb('shell', 'input', 'text', value)
+            if i < 2:
+                assert find('WebDAV form', 15, field=i).get('text') == value
+        tap(find('同步', button=True))
+        method = 'GET' if pull else 'PUT'
+        expected = f'{method} /settings.mmb {status}'
+        deadline = monotonic()+35
+        while monotonic() < deadline:
+            requests = log.read_text().splitlines()[before:]
+            if expected in requests:
+                print('Android WebDAV', expected, flush=True)
+                # Apache can issue a weak ETag for a file younger than 1 s.
+                sleep(2)
+                return
+            sleep(.3)
+        raise RuntimeError((expected, requests))
+
+    zoom(100, 125)
+    sync(201)
+    assert remote.read_bytes() == b'MMB/1\nhome=\nzoom=125\n'
+    zoom(125, 150)
+    sync(204)
+    assert remote.read_bytes() == b'MMB/1\nhome=\nzoom=150\n'
+    updated = b'MMB/1\nhome=\nzoom=90\nbookmark=https://example.org/docs\n'
+    remote.write_bytes(updated)
+    sync(412)
+    assert remote.read_bytes() == updated
+    zoom(150)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    sync(200, pull=True)
+    zoom(90)
+    adb('shell', 'am', 'force-stop', package)
+    start()
+    find('·  Mini Browser', 100)
+    zoom(90)
+    tap(find('打开或删除书签'))
+    find('https://example.org/docs')
+    print('Apache WebDAV create, update, conflict and pull survived Android restart', flush=True)
+
+
 def stability(server):
     # Opt-in only. Keep the first document and process alive while cycling
     # through 12 independent dynamic applications in three other tabs.
@@ -404,8 +480,13 @@ def lifecycle(server):
 
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
-assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
 try:
+    if os.getenv('MMB_UI_SUITE') == 'dav':
+        from apache_dav import apache
+        with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
+            dav_round_trip(Path(temp), *endpoint)
+        sys.exit(0)
+    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
     if os.getenv('MMB_PUBLIC_SITES')=='true':
         start()
         find('0.1.0-dev  ·  Mini Browser',100)
@@ -553,7 +634,7 @@ except Exception:
     raise
 finally:
     mappings = adb('reverse', '--list', check=False)
-    for port in ('tcp:8767', 'tcp:8766', 'tcp:8765'):
+    for port in ('tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):
         if any(line.split()[-2:-1] == [port] for line in mappings.splitlines()):
             adb('reverse', '--remove', port, check=False)
     adb('uninstall', package, check=False)

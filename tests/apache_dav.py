@@ -1,4 +1,5 @@
-"""Exercise the actual static CLI against mod_dav_fs on a disposable TLS endpoint."""
+"""Run a disposable TLS mod_dav_fs endpoint for the CLI and Android UI."""
+from contextlib import contextmanager
 from pathlib import Path
 from subprocess import Popen, run
 from tempfile import TemporaryDirectory
@@ -8,9 +9,8 @@ import socket
 import sys
 import time
 
-app = Path(sys.argv[1]).resolve()
-with TemporaryDirectory() as temp:
-    root = Path(temp)
+@contextmanager
+def apache(root):
     share = root / "share"
     share.mkdir()
     with socket.socket() as sock:
@@ -19,7 +19,7 @@ with TemporaryDirectory() as temp:
     run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "key.pem",
          "-out", "root.pem", "-days", "1", "-subj", "/CN=localhost",
          "-addext", "subjectAltName=IP:127.0.0.1"], cwd=root, check=True, capture_output=True)
-    password = secrets.token_urlsafe(20)
+    password = secrets.token_hex(20)
     digest = run(["openssl", "passwd", "-apr1", "-stdin"], input=password + "\n",
                  text=True, capture_output=True, check=True).stdout.strip()
     (root / "users").write_text("browser:" + digest + "\n")
@@ -31,6 +31,7 @@ ServerName 127.0.0.1
 Listen 127.0.0.1:{port}
 PidFile httpd.pid
 ErrorLog errors.log
+CustomLog requests.log "%m %U %>s"
 {loads}
 DavLockDB "{root}/dav"
 DocumentRoot "{share}"
@@ -49,15 +50,6 @@ SSLCertificateKeyFile "{root}/key.pem"
     env = dict(os.environ, MMB_DAV_URL=f"https://127.0.0.1:{port}/settings.mmb",
                MMB_DAV_USER="browser", MMB_DAV_PASSWORD=password, MMB_CA_FILE=str(root / "root.pem"))
 
-    def cli(profile, *args, conflict=False):
-        result = run([app, "--config", profile, *args], env=env, cwd=root,
-                     text=True, capture_output=True, timeout=40)
-        if conflict:
-            assert result.returncode == 2 and "conflict" in result.stderr.lower(), result
-        else:
-            assert result.returncode == 0, result
-        return result.stdout
-
     server = Popen(["/usr/sbin/apache2", "-f", str(config), "-DFOREGROUND"], cwd=root, start_new_session=True)
     try:
         for i in range(100):
@@ -70,7 +62,32 @@ SSLCertificateKeyFile "{root}/key.pem"
                 time.sleep(.1)
         else:
             raise TimeoutError("Apache did not listen")
-        a, b, remote = root / "a", root / "b", share / "settings.mmb"
+        yield env, share / "settings.mmb", port
+    except Exception:
+        if (root / "errors.log").exists():
+            print((root / "errors.log").read_text()[-1500:])
+        raise
+    finally:
+        if server.poll() is None:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    app = Path(sys.argv[1]).resolve()
+    with TemporaryDirectory() as temp, apache(Path(temp)) as (env, remote, _):
+        root = Path(temp)
+
+        def cli(profile, *args, conflict=False):
+            result = run([app, "--config", profile, *args], env=env, cwd=root,
+                         text=True, capture_output=True, timeout=40)
+            if conflict:
+                assert result.returncode == 2 and "conflict" in result.stderr.lower(), result
+            else:
+                assert result.returncode == 0, result
+            return result.stdout
+
+        a, b = root / "a", root / "b"
         cli(a, "--bookmark", "example.org/中文", "--push")
         assert a.read_bytes() == remote.read_bytes()
         assert cli(b, "--pull", "--list") == "https://example.org/中文\n"
@@ -82,11 +99,3 @@ SSLCertificateKeyFile "{root}/key.pem"
         cli(b, "--pull")
         assert a.read_bytes() == b.read_bytes() == remote.read_bytes()
         print("Apache mod_dav_fs HTTPS create, read, update, stale conflict and refresh passed")
-    except Exception:
-        if (root / "errors.log").exists():
-            print((root / "errors.log").read_text()[-1500:])
-        raise
-    finally:
-        if server.poll() is None:
-            server.terminate()
-            server.wait(timeout=10)
