@@ -1,0 +1,28 @@
+name: Review source inputs and third-party notices
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  notices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the source lists from the three tested builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/notices.py inputs
+      - name: Gather notice texts from the corresponding upstream revisions
+        run: python3 ci/notices.py notices
+      - name: Check every digest and the component coverage
+        run: python3 tests/notices.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-and-notice-review
+          path: review/
+          retention-days: 30
+          if-no-files-found: error
