@@ -28,5 +28,6 @@ jobs:
             net/lib/*.a
             net/licenses/
             net/sources.txt
+            net/codec-symbols.txt
             net/SHA256SUMS
           retention-days: 7

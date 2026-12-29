@@ -2,6 +2,8 @@
 set -euo pipefail
 tls=938b2b47eb2a7c2d12fd0f23aa14b560249883ca
 http=e84766b621302deca6061aa5687a24e73bfaabbe
+zlib=99623ef7097352da7993ba614161fd6a311e046e
+brotli=db24a98aed38a16de78cc05ca15cdd8dc2a0d92d
 prefix="$PWD/net"
 mkdir -p "$prefix/licenses"
 fetch_source() {
@@ -12,8 +14,12 @@ fetch_source() {
 }
 fetch_source openssl/openssl "$tls" openssl-src
 fetch_source curl/curl "$http" curl-src
+fetch_source madler/zlib "$zlib" zlib-src
+fetch_source google/brotli "$brotli" brotli-src
 cp openssl-src/LICENSE.txt net/licenses/OpenSSL.txt
 cp curl-src/COPYING net/licenses/curl.txt
+cp zlib-src/LICENSE net/licenses/zlib.txt
+cp brotli-src/LICENSE net/licenses/brotli.txt
 cmake_options=()
 case "$TARGET" in
   linux)
@@ -31,6 +37,18 @@ case "$TARGET" in
     ;;
   *) exit 2 ;;
 esac
+codec_flags=(-G Ninja "${cmake_options[@]}" -DCMAKE_INSTALL_PREFIX="$prefix"
+             -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=MinSizeRel
+             -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF)
+cmake -S zlib-src -B zlib-build "${codec_flags[@]}" -DZLIB_BUILD_SHARED=OFF \
+    -DZLIB_BUILD_STATIC=ON -DZLIB_BUILD_TESTING=OFF
+cmake --build zlib-build --target zlibstatic --parallel 4
+cmake --install zlib-build
+cmake -S brotli-src -B brotli-build "${codec_flags[@]}"
+cmake --build brotli-build --target brotlidec brotlicommon --parallel 4
+cp -r brotli-src/c/include/brotli net/include/
+cp brotli-build/libbrotli{dec,common}.a net/lib/
+test -s net/lib/libz.a
 (
   cd openssl-src
   ./Configure "${ssl_options[@]}" --prefix="$prefix" --libdir=lib --openssldir=/etc/ssl \
@@ -47,10 +65,44 @@ cmake -S curl-src -B curl-build -G Ninja "${cmake_options[@]}" \
   -DCURL_USE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=TRUE \
   -DOPENSSL_INCLUDE_DIR="$prefix/include" -DOPENSSL_SSL_LIBRARY="$prefix/lib/libssl.a" \
   -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a" -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
-  -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DCURL_ZLIB=OFF -DCURL_BROTLI=OFF -DCURL_ZSTD=OFF \
+  -DCURL_USE_LIBSSH2=OFF -DUSE_NGHTTP2=OFF -DCURL_ZLIB=ON -DCURL_BROTLI=ON -DCURL_ZSTD=OFF \
+  -DZLIB_INCLUDE_DIR="$prefix/include" -DZLIB_LIBRARY="$prefix/lib/libz.a" \
+  -DBROTLI_INCLUDE_DIR="$prefix/include" -DBROTLIDEC_LIBRARY="$prefix/lib/libbrotlidec.a" \
+  -DBROTLICOMMON_LIBRARY="$prefix/lib/libbrotlicommon.a" -DBROTLI_USE_STATIC_LIBS=ON \
   -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_USE_GSSAPI=OFF -DCURL_DISABLE_NTLM=ON
 cmake --build curl-build --parallel 4
 cmake --install curl-build
 cd net
+# V8 and Blink have their own codec revisions. Keep libcurl's copies private
+# and rewrite references in libcurl and the two decoder libraries together.
+nm=nm
+objcopy=objcopy
+ar=ar
+if [[ "$TARGET" == android ]]; then
+  nm=llvm-nm
+  objcopy=llvm-objcopy
+  ar=llvm-ar
+fi
+codecs=(lib/lib{z,brotlidec,brotlicommon}.a)
+"$nm" -g --defined-only -P "${codecs[@]}" |
+  awk '$2 ~ /^[A-Za-z]$/ && $1 ~ /^[A-Za-z_][A-Za-z_0-9]*$/ {print $1, "mmb_net_"$1}' |
+  sort -u > codec-symbols.txt
+grep -q '^inflate ' codec-symbols.txt
+grep -q '^BrotliDecoderDecompressStream ' codec-symbols.txt
+for archive in lib/libcurl.a "${codecs[@]}"; do
+  "$objcopy" --redefine-syms=codec-symbols.txt "$archive"
+done
+"$nm" -u lib/libcurl.a > references.txt
+grep -q 'mmb_net_inflate' references.txt
+grep -q 'mmb_net_BrotliDecoderDecompressStream' references.txt
+{
+  echo 'create lib/complete.a'
+  for archive in lib/libcurl.a "${codecs[@]}"; do echo "addlib $archive"; done
+  echo save
+  echo end
+} | "$ar" -M
+mv lib/complete.a lib/libcurl.a
+mkdir -p ../codec-intermediates
+mv "${codecs[@]}" ../codec-intermediates/
 sha256sum lib/lib{ssl,crypto,curl}.a > SHA256SUMS
 cat sources.txt SHA256SUMS
