@@ -58,8 +58,11 @@ void MB_CALL_TYPE load(void* handle, void*) {
         mbLoadURL(view, network_url);
         return;
     }
-    mbLoadHtmlWithBaseUrl(view, "<!doctype html><style>html{background:#00ff00}</style><p id=x>7</p>"
-        "<script>document.title='Blink-'+(Number(document.getElementById('x').textContent)*6)</script>", "about:blank");
+    mbLoadHtmlWithBaseUrl(view, "<!doctype html><style>html{background:#00ff00}span{font:22px sans-serif}</style>"
+        "<span id=x>MiniBlink 7</span><script>const label=document.getElementById('x');"
+        "const box=label.getBoundingClientRect();"
+        "if(box.width>40 && box.height>10) document.title='Blink-'+(Number(label.textContent.slice(-1))*6);"
+        "else document.title='Missing font metrics'</script>", "about:blank");
 }
 }
 int main(int argc, char** argv) {
@@ -83,8 +86,7 @@ int main(int argc, char** argv) {
     }, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbCallUiThreadAsync(load, &view, nullptr);
-    if (network_url || editing)
-        mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
+    mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
     std::puts("Running view loop");
     mbRunMessageLoop();
     mbDestroyWebView(view);

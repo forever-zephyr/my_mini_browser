@@ -20,7 +20,9 @@ script = """window.addEventListener('load', () => setTimeout(() => {
 }, 120));"""
 resources = {
     "/doc": ("text/html; charset=utf-8", html.encode()),
-    "/screen.css": ("text/css", b".secret { display:none }"),
+    "/screen.css": ("text/css", b".secret { display:none }"
+                    b"@font-face{font-family:TestRemote;src:url('/missing.woff2');font-display:swap}"
+                    b"body{font-family:TestRemote,missing-family,sans-serif}"),
     "/page.js": ("application/javascript; charset=utf-8", script.encode()),
     "/pixel.png": ("image/png", base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")),
@@ -57,7 +59,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Site) as server, tempfile.TemporaryDi
                                  env=dict(os.environ, XDG_CONFIG_HOME=folder), timeout=25,
                                  stdout=subprocess.PIPE, text=True)
             assert run.returncode == 0 and run.stdout.strip() == expected, (run, server.paths)
-            assert set(resources) | {"/start"} <= server.paths, server.paths
+            assert set(resources) | {"/start", "/missing.woff2"} <= server.paths, server.paths
         print("Redirect, UTF-8, CSS, PNG decode, external JS and delayed DOM extraction passed", flush=True)
     finally:
         server.shutdown()

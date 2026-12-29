@@ -23,6 +23,35 @@ def revise(root, target, units, *, android):
     # The embedding host installs a directory-backed SkFontMgr before Blink
     # starts. Let the same manager find glyphs for CSS fallback families.
     def skia(code):
+        # The directory backend has no fontconfig aliases. Without Sans, an
+        # ordinary paragraph or a pending @font-face can have no font at all.
+        # Preserve failures for arbitrary family names and CSS local() probes.
+        code = '#include <strings.h>\n' + code.replace(
+            '"Arial", "Verdana", "Times New Roman", "Droid Sans", "DejaVu Serif", nullptr',
+            '"Roboto", "Noto Sans", "DejaVu Sans", "Liberation Sans", "Arial", "Droid Sans", "DejaVu Serif"')
+        first = code.index("{", code.index("SkFontMgr_Custom::onMatchFamily(const char"))
+        last = code.index("\n}", first)
+        code = code[:first] + """{
+    if (!familyName || !*familyName) return fDefaultFamily;
+    auto find = [this](const char* requested) -> sk_sp<SkFontStyleSet> {
+        for (int i = 0; i < fFamilies.size(); ++i)
+            if (!strcasecmp(fFamilies[i]->getFamilyName().c_str(), requested))
+                return fFamilies[i];
+        return nullptr;
+    };
+    if (auto exact = find(familyName)) return exact;
+    if (!strcasecmp(familyName, "sans") || !strcasecmp(familyName, "sans-serif") ||
+        !strcasecmp(familyName, "system-ui")) return fDefaultFamily;
+    if (!strcasecmp(familyName, "serif") || !strcasecmp(familyName, "monospace")) {
+        const bool mono = !strcasecmp(familyName, "monospace");
+        for (const char* family : {mono ? "Roboto Mono" : "Noto Serif",
+                                   mono ? "Droid Sans Mono" : "Droid Serif",
+                                   mono ? "DejaVu Sans Mono" : "DejaVu Serif",
+                                   mono ? "Liberation Mono" : "Liberation Serif"})
+            if (auto face = find(family)) return face;
+        return fDefaultFamily;
+    }
+    return nullptr;""" + code[last:]
         start = code.index("    const char familyName[]", code.index("SkFontMgr_Custom::onMatchFamilyStyleCharacter("))
         end = code.index("\n}", start)
         return code[:start] + """    const char familyName[], const SkFontStyle& style, const char*[], int, SkUnichar ch) const
