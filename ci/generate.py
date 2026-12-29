@@ -16,7 +16,7 @@ def run(*args):
         sys.exit(f"{args[0]} exited with {proc.returncode:#x}")
 
 def link(output, *objects):
-    run("lld-link", "/nologo", "/out:" + output, "/subsystem:console", "/opt:ref", "/opt:icf",
+    run("lld-link", "/nologo", "/errorlimit:0", "/out:" + output, "/subsystem:console", "/opt:ref", "/opt:icf",
         "/stack:16777216", "/include:main", "/map:" + output + ".map", *objects, *libraries,
         *(name + ".lib" for name in system))
 

@@ -59,6 +59,10 @@ def inputs():
                 yield name, path
             if "zlib" in path.parts and (path.parent.name == "zlib" or path.name == "compression_utils_portable.cc"):
                 yield name, path
+    # The standalone tool's factory references every output backend, whereas
+    # the browser's vcxproj only lists the host and generic writers.
+    for platform in ("aix", "mac", "zos"):
+        yield "v8/v8_2", Path(f"v8/src/snapshot/embedded/platform-embedded-file-writer-{platform}.cc")
 
 def compile_file(item):
     name, path = item
