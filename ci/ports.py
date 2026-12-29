@@ -38,6 +38,12 @@ bindings.template_expander.PrecompileTemplates(bindings.LoadGenerators("c++"), s
 
 
 def patch_host():
+    pump = root / "base/message_loop/message_pump_epoll.cc"
+    code = pump.read_text(encoding="utf-8-sig")
+    # The fork omits the dynamic span range constructor. This view expires
+    # before poll_events, which stays unchanged during both dispatch passes.
+    pump.write_text(code.replace("span(poll_events).first(poll_events.size())",
+                                 "span<epoll_event>(poll_events.data(), poll_events.size())"))
     # Leave the native RunLoop, navigation, view creation and rendering in place.
     # A headless view has no GTK handle or debug windows.
     source = root / "mbvip/core/mb.cpp"
@@ -276,7 +282,8 @@ results = {}
 patch_host()
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
     out = prepare_target(target)
-    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out]
+    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out,
+            "-I../ft-" + target + "/include", "-I../freetype/include"]
     opts += ["-I" + item for item in includes]
     opts += [f for f in flags if not f.startswith(("-DV8_", "-DCPPGC_", "-DBUILDING_V8_SHARED", "-DOS_LINUX",
                                                   "-DUSE_GLIB", "-DUSE_AURA", "-DUSE_OZONE"))]
@@ -312,6 +319,8 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
                  f"third_party/blink/renderer/platform/fonts/{target}/font_cache_{target}.cc",
                  "third_party/skia/src/ports/SkFontMgr_custom.cpp",
                  "third_party/skia/src/ports/SkFontMgr_custom_directory.cpp",
+                 "third_party/skia/src/ports/SkFontHost_FreeType.cpp",
+                 "third_party/skia/src/ports/SkFontHost_FreeType_common.cpp",
                  "base/message_loop/message_pump_epoll.cc")
     def compile_unit(unit):
         name = target + "-" + Path(unit).stem

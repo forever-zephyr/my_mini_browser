@@ -7,7 +7,7 @@ on:
         description: Also install the old Linux GTK host headers for comparison
         default: false
   push:
-    paths: ['ci/port-check.cpp', 'ci/ports.py', 'ci/elf_manifest.py', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
+    paths: ['ci/port-check.cpp', 'ci/ports.py', 'ci/elf_manifest.py', 'ci/elf-fonts.sh', 'tests/font.c', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
 permissions:
   contents: read
 jobs:
@@ -67,6 +67,13 @@ jobs:
             curl --create-dirs -fsSL --max-time 45 --retry 3 -o "$1" "https://raw.githubusercontent.com/chromium/chromium/$chromium/mojo/public/tools/$1"
             [[ "$(git hash-object "$1")" == "$2" ]]
           ' _ < sources.tsv
+      - name: Compile static FreeType and render a Linux glyph
+        run: bash ci/elf-fonts.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elf-fonts
+          path: fonts/
+          retention-days: 3
       - name: Regenerate target bindings and compile the engine entry points
         env:
           WITH_GTK: ${{ inputs.gtk || false }}
@@ -82,3 +89,17 @@ jobs:
             port-builds.json
             manifest-*.json
           retention-days: 5
+  arm-fonts:
+    needs: sources
+    if: "!cancelled()"
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: elf-fonts
+      - name: Render a glyph using the Android NDK static executable
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          chmod +x android/font-check
+          android/font-check /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
