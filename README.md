@@ -4,15 +4,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 01:53 至 02:15 到期。开发包仍在同一进程中运行多个网页，尚未完成渲染进程隔离、依赖升级和许可复核。Android 旧版曾在关闭标签时退出，新版仍需长期验证，动态页面有一次加载停顿。
+下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 01:53 至 02:34 到期。Windows 已按标签分进程，Android 开发包仍共用进程。各端仍缺少经过验证的权限沙箱和完整的依赖及许可复核。Android 旧版曾在关闭标签时退出，新版仍需长期验证，动态页面有一次加载停顿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 1205fea](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52582792201) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52582792201/artifacts/18170459523)，运行 `MyMiniBrowser.exe` | `70a506ae203b746c172ec41345ce839b3e80ce94d3770efd09f7232905f921e6` |
+| [Windows x64 · cb521b6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52586073629) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52586073629/artifacts/18173385234)，运行 `MyMiniBrowser.exe` | `4a618c46edefaef5afbe0fdb6b4566534d143785a162d23b710e413c8ea4b1e5` |
 | [Linux x64 · 7d3ea20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578866546) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578866546/artifacts/18167419372)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `add763c2b40b009a4898a16018291f69eef6a0591bf8e02325868035cc3d3b25` |
 | [Android arm64 · 7d3ea20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578880978) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578880978/artifacts/18167978546)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `8d126e64cf8c4edd90b89abde0f55b4a35018417ba340aa43429182d6fb00f6c` |
 
-Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,757,312 字节压缩至 28,523,520 字节。Linux 以 `072b619` 为基准，重编 WebSocket 通道与线程相关文件后重新链接，UPX 后为 34,024,772 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，包含相同的 WebSocket 修正，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `53cffe6e81f8571b9a462a2a86120dc7a04e78ca3fa27284a1b186468b54b222`，`mmb` 的 SHA-256 为 `8ebfb5b28011b04b061352f80de1a22a9278f5fdcd3615c8b10fdad18543522e`，APK 的 SHA-256 为 `3ceff2d65877dd2e0893b3cb0c666b218172da51bdfd0c2f19f22eca7376472e`。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,771,648 字节压缩至 28,530,176 字节。Linux 以 `072b619` 为基准，重编 WebSocket 通道与线程相关文件后重新链接，UPX 后为 34,024,772 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，包含相同的 WebSocket 修正，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `4dae3fc98c860be9f15896d30a2660c0b8c0d7e2f1a3e72dc98f11dbbef980bb`，`mmb` 的 SHA-256 为 `8ebfb5b28011b04b061352f80de1a22a9278f5fdcd3615c8b10fdad18543522e`，APK 的 SHA-256 为 `3ceff2d65877dd2e0893b3cb0c666b218172da51bdfd0c2f19f22eca7376472e`。Android 开发包按次签名，升级前请导出要保留的配置。
 
 ### 早期开发包，仅用于追溯
 
@@ -26,9 +26,13 @@ Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_br
 
 ## Windows 原型
 
+从 `cb521b6` 起需要 Windows 10 或更新版本。主窗口管理配置、同步和文件选择器，每个标签启动同一可执行文件的一个子进程。`windows/process.inc` 使用[创建进程属性](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)分配 Job Object，只继承本页的匿名映射，不传入 WebDAV 账号、密码或地址。`windows/channel.hpp` 定义命令、状态和附件缓冲，`windows/renderer.inc` 在子进程创建原生网页控件，处理页面输入、网络和脚本。子进程仍拥有当前用户权限。
+
+页面进程退出后，该标签显示“页面已退出”。点“重新访问”会启动新的进程，重新请求原地址，内置页则重新打开主页。无法恢复该页脚本、表单和导航栈。其他标签保持打开。[普通界面测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52587015252)在压缩包中结束第二页进程，验证第一页继续前进、后退，第二页重新请求成功，并核对关闭页面和宿主退出后的清理。[网页通信](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52587000118)通过 WS 和 WSS 回归。
+
 `windows/main.cpp` 使用 Win32 控件和 MiniBlink 子窗口。标题显示版本，工具栏依次提供后退、前进、刷新、主页和前往。按 `Ctrl+L` 聚焦地址栏，输入完整 HTTP 或 HTTPS 网址并回车。省略协议时默认使用 HTTPS。`core/browser.hpp` 负责版本和输入处理。地址栏的协议限制仅对用户输入生效，不能替代网页隔离。
 
-仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需扩大网站兼容性测试、评估进程隔离、更新依赖和完成许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
+仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需扩大网站兼容性测试、验证页面权限边界、更新依赖和完成许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
 
 ## 多标签和附件
 
