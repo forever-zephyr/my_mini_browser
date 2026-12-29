@@ -10,12 +10,45 @@ extern "C" void mmbKeyboardMode(int mode) { std::printf("Keyboard mode %d\n",mod
 namespace {
 bool title_ok, pixels_ok;
 bool editing;
+bool tabs;
 mbWebView active;
+mbWebView second;
+int phase;
 const char* network_url;
 void finish() {
     if (title_ok && pixels_ok) mbExitMessageLoop();
 }
-void MB_CALL_TYPE title(mbWebView, void*, const utf8* value) {
+void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
+    if (tabs && value) {
+        std::printf("Tab %lld: %s\n",static_cast<long long>(source),value);
+        if (phase==0 && source==active && !std::strcmp(value,"First")) {
+            phase=1;
+            second=mbCreateWebView();
+            if (!second || second==active) { mbExitMessageLoop(); return; }
+            mbOnTitleChanged(second,title,nullptr);
+            mbCallUiThreadAsync([](void*,void*) {
+                mbResize(second,640,480);
+                mbLoadHtmlWithBaseUrl(second,"<!doctype html><script>window.count=100;document.title='Second'</script>","about:blank");
+            },nullptr,nullptr);
+        } else if (phase==1 && source==second && !std::strcmp(value,"Second")) {
+            phase=2;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mbDestroyWebView(second);
+                second=0;
+                // Exercise the first document again after deferred destruction.
+                mbPostToUiThreadDelay([](mbWebView,void*) {
+                    mbSetFocus(active);
+                    mbFireMouseEvent(active,MB_MSG_MOUSEMOVE,320,240,0);
+                    mbFireMouseEvent(active,MB_MSG_LBUTTONDOWN,320,240,MB_LBUTTON);
+                    mbFireMouseEvent(active,MB_MSG_LBUTTONUP,320,240,0);
+                },nullptr,2600);
+            },nullptr,350);
+        } else if (phase==2 && source==active && !std::strcmp(value,"Retained-42")) {
+            title_ok=true;
+            mbExitMessageLoop();
+        }
+        return;
+    }
 #if defined(__ANDROID__)
     if (editing && value) {
         static int step = 0;
@@ -63,6 +96,11 @@ void MB_CALL_TYPE paint(mbWebView, void*, const void* data, const mbRect*, int w
 void MB_CALL_TYPE load(void* handle, void*) {
     auto view = *static_cast<mbWebView*>(handle);
     mbResize(view, 640, 480);
+    if (tabs) {
+        mbLoadHtmlWithBaseUrl(view,"<!doctype html><script>window.count=41;"
+            "document.onclick=()=>document.title='Retained-'+(++count);document.title='First'</script>","about:blank");
+        return;
+    }
     if (editing) {
         mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><meta charset="utf-8"><title>Ready</title>
             <input style="position:fixed;inset:10%;height:75%;width:75%"
@@ -83,6 +121,7 @@ void MB_CALL_TYPE load(void* handle, void*) {
 int main(int argc, char** argv) {
     if (argc == 2) network_url = argv[1];
     else if (argc != 1) return 4;
+    if (network_url && !std::strcmp(network_url,"--tabs")) { network_url=nullptr; tabs=true; }
 #if defined(__ANDROID__)
     if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
@@ -113,9 +152,10 @@ int main(int argc, char** argv) {
     mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
     std::puts("Running view loop");
     mbRunMessageLoop();
+    if (second) mbDestroyWebView(second);
     mbDestroyWebView(view);
     mbUninit();
-    if (editing) return title_ok ? 0 : 2;
+    if (editing || tabs) return title_ok ? 0 : 2;
     std::printf("DOM title %d, green center %d\n", title_ok, pixels_ok);
     return title_ok && pixels_ok ? 0 : 2;
 }

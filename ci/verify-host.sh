@@ -7,6 +7,7 @@ timeout 90 ./page-check || {
   exit 1
 }
 python3 tests/attachments.py ./page-check
+timeout 30 ./page-check --tabs
 if [[ "$TARGET" == linux ]]; then
   bash ci/cli-check.sh
 else
