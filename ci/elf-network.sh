@@ -57,11 +57,15 @@ test -s net/lib/libz.a
   make -j4 build_libs > ../openssl.log 2>&1 || { tail -60 ../openssl.log; exit 1; }
   make install_dev > ../install.log 2>&1 || { tail -60 ../install.log; exit 1; }
 )
+while read -r protocol; do
+  [[ "$protocol" =~ ^[A-Z0-9]+$ ]]
+  cmake_options+=("-DCURL_DISABLE_${protocol}=ON")
+done < ci/curl-disabled-protocols.txt
 cmake -S curl-src -B curl-build -G Ninja "${cmake_options[@]}" \
   -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=MinSizeRel \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON \
   -DBUILD_CURL_EXE=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_LIBCURL_DOCS=OFF \
-  -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF -DCURL_USE_PKGCONFIG=OFF -DHTTP_ONLY=ON \
+  -DBUILD_MISC_DOCS=OFF -DENABLE_CURL_MANUAL=OFF -DCURL_USE_PKGCONFIG=OFF \
   -DCURL_USE_OPENSSL=ON -DOPENSSL_ROOT_DIR="$prefix" -DOPENSSL_USE_STATIC_LIBS=TRUE \
   -DOPENSSL_INCLUDE_DIR="$prefix/include" -DOPENSSL_SSL_LIBRARY="$prefix/lib/libssl.a" \
   -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a" -DCURL_USE_LIBPSL=OFF -DUSE_LIBIDN2=OFF \
@@ -69,7 +73,7 @@ cmake -S curl-src -B curl-build -G Ninja "${cmake_options[@]}" \
   -DZLIB_INCLUDE_DIR="$prefix/include" -DZLIB_LIBRARY="$prefix/lib/libz.a" \
   -DBROTLI_INCLUDE_DIR="$prefix/include" -DBROTLIDEC_LIBRARY="$prefix/lib/libbrotlidec.a" \
   -DBROTLICOMMON_LIBRARY="$prefix/lib/libbrotlicommon.a" -DBROTLI_USE_STATIC_LIBS=ON \
-  -DCURL_DISABLE_LDAP=ON -DCURL_DISABLE_LDAPS=ON -DCURL_USE_GSSAPI=OFF -DCURL_DISABLE_NTLM=ON
+  -DCURL_USE_GSSAPI=OFF -DCURL_DISABLE_NTLM=ON
 cmake --build curl-build --parallel 4
 cmake --install curl-build
 cd net
@@ -106,3 +110,8 @@ mkdir -p ../codec-intermediates
 mv "${codecs[@]}" ../codec-intermediates/
 sha256sum lib/lib{ssl,crypto,curl}.a > SHA256SUMS
 cat sources.txt SHA256SUMS
+cc=clang
+if [[ "$TARGET" == android ]]; then cc=aarch64-linux-android26-clang; fi
+"$cc" -std=c11 -Os -static -fuse-ld=lld -Wl,--gc-sections -Iinclude ../tests/network.c \
+    lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o ../network-check
+if readelf -d ../network-check | grep NEEDED; then exit 1; fi

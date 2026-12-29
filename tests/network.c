@@ -19,8 +19,10 @@ int main(void) {
         printf("Linked protocol: %s\n", *p);
         if (!strcmp(*p, "https")) seen |= 1;
         else if (!strcmp(*p, "http")) seen |= 2;
-        else if (strcmp(*p, "ws") && strcmp(*p, "wss")) return 4;
+        else if (!strcmp(*p, "ws")) seen |= 4;
+        else if (!strcmp(*p, "wss")) seen |= 8;
+        else return 4;
     }
     curl_global_cleanup();
-    return seen == 3 ? 0 : 3;
+    return seen == 15 ? 0 : 3;
 }

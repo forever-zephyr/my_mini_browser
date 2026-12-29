@@ -2,7 +2,7 @@ name: Static network from source
 on:
   workflow_dispatch:
   push:
-    paths: ['ci/elf-network.sh', '.github/workflows/network.yml']
+    paths: ['ci/elf-network.sh', 'ci/curl-disabled-protocols.txt', 'tests/network.c', '.github/workflows/network.yml']
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,12 @@ jobs:
       - run: bash ci/elf-network.sh
       - uses: actions/upload-artifact@v4
         with:
+          name: net-check-${{ matrix.target }}
+          path: network-check
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
           name: net-${{ matrix.target }}
           path: |
             net/include/
@@ -31,3 +37,17 @@ jobs:
             net/codec-symbols.txt
             net/SHA256SUMS
           retention-days: 7
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, android]
+    runs-on: ${{ matrix.target == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: net-check-${{ matrix.target }}
+      - run: |
+          chmod +x network-check
+          timeout 30 ./network-check

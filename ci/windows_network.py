@@ -103,8 +103,7 @@ lib = (net / "lib").as_posix()
 curl = build("curl", ["libcurl_static"], "-DBUILD_STATIC_LIBS=ON", "-DCURL_STATIC_CRT=ON",
              "-DBUILD_CURL_EXE=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_LIBCURL_DOCS=OFF",
              "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF", "-DCURL_USE_PKGCONFIG=OFF",
-             *("-DCURL_DISABLE_" + name + "=ON" for name in
-               "DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP".split()),
+             *("-DCURL_DISABLE_" + name + "=ON" for name in Path("ci/curl-disabled-protocols.txt").read_text().split()),
              "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_SCHANNEL=OFF", "-DOPENSSL_USE_STATIC_LIBS=TRUE",
              f"-DOPENSSL_ROOT_DIR={net.as_posix()}", f"-DOPENSSL_INCLUDE_DIR={inc}",
              f"-DOPENSSL_SSL_LIBRARY={lib}/libssl.lib", f"-DOPENSSL_CRYPTO_LIBRARY={lib}/libcrypto.lib",
@@ -118,7 +117,7 @@ copyfile(curl_lib, net / "lib/libcurl.lib")
 copytree("curl/include/curl", net / "include/curl")
 refs = output("llvm-nm", "--undefined-only", curl_lib)
 assert "mmb_net_inflate" in refs and "mmb_net_BrotliDecoderDecompressStream" in refs
-run("clang-cl", "/nologo", "/MT", "/O1", "/Inet/include", "tests/windows_network.c", "/Fenetwork-check.exe",
+run("clang-cl", "/nologo", "/MT", "/O1", "/Inet/include", "tests/network.c", "/Fenetwork-check.exe",
     *sorted((net / "lib").glob("*.lib")), "ws2_32.lib", "crypt32.lib", "gdi32.lib", "user32.lib",
     "advapi32.lib", "bcrypt.lib", "normaliz.lib", "iphlpapi.lib")
 run("dumpbin", "/dependents", "network-check.exe")
