@@ -19,6 +19,7 @@ extras = [
     Path("v8/src/init/setup-isolate-deserialize.cc"),
     Path("v8/src/snapshot/snapshot-external.cc"),
     Path("ci/v8-check.cpp").resolve(),
+    Path("windows/v8-memory.cpp").resolve(),
 ]
 if index < len(extras):
     import shutil

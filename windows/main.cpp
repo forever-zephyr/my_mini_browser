@@ -9,6 +9,7 @@
 #include "../core/browser.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
+extern "C" bool checkFlagPages(bool initialized, bool verbose);
 namespace {
 HWND window, field, page, buttons[5];
 HFONT font, icons;
@@ -167,7 +168,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
     if (!InitCommonControlsEx(&controls)) return 6;
     if (checking) std::fputs("Starting engine\n", stderr);
+    if (!checkFlagPages(false, checking)) return 11;
     mbInit(nullptr);
+    if (!checkFlagPages(true, checking)) return 12;
     if (checking) std::fputs("Engine ready\n", stderr);
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
