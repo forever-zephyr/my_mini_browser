@@ -3,7 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       kernel_run:
-        description: Optional source run with all 20 kernel archives
+        description: Optional source run to reuse for linking or repairing one shard
+        required: false
+        type: string
+      repair:
+        description: Optional archive index to rebuild (0-19) when reusing a run
         required: false
         type: string
       snapshot_run:
@@ -23,23 +27,26 @@ permissions:
   actions: read
 jobs:
   compile:
-    if: inputs.kernel_run == ''
+    if: inputs.kernel_run == '' || inputs.repair != ''
     runs-on: windows-2022
     timeout-minutes: 135
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        part: ${{ fromJSON(inputs.repair != '' && format('[{0}]', inputs.repair) || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - shell: bash
+        env:
+          PART: ${{ matrix.part }}
         run: |
           set -euo pipefail
+          [[ "$PART" =~ ^[0-9]$|^1[0-9]$ ]]
           mkdir upstream
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
-          curl -fsSL --retry 4 --connect-timeout 20 --speed-limit 4096 --speed-time 45 -o src.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
+          curl -fsSL --retry 3 --retry-all-errors --max-time 120 --connect-timeout 20 --speed-limit 4096 --speed-time 45 -o src.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
           tar -xzf src.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.o' --exclude='*.dat' --exclude='*.bin' --exclude='*/content/resources/embedded_win*' --exclude='*/content/resources/*SnapshotBlob*' --exclude='*/content/resources/icudtl.cpp' --exclude='*/gen/v8x64win/embedded.*'
       - uses: actions/cache/restore@v4
         with:
@@ -78,6 +85,7 @@ jobs:
           V8: ${{ inputs.snapshot_run }}
           ICU: ${{ inputs.icu_run }}
           DEPS: ${{ inputs.deps_run }}
+          REPAIR: ${{ inputs.repair }}
         run: |
           set -euo pipefail
           mkdir combined
@@ -88,6 +96,12 @@ jobs:
             gh run download "$1" -p "$3" -D fetched
           }
           fetch "$KERNEL" kernel 'kernel-part-*'
+          if [[ -n "$REPAIR" ]]; then
+            [[ "$REPAIR" =~ ^[0-9]$|^1[0-9]$ ]]
+            gh run download "$GITHUB_RUN_ID" -n "kernel-part-$REPAIR" -D replacement
+            mkdir -p "fetched/kernel-part-$REPAIR"
+            cp "replacement/kernel$REPAIR.lib" "fetched/kernel-part-$REPAIR/"
+          fi
           fetch "$V8" snapshot 'v8-*'
           fetch "$ICU" icu icu71-data
           fetch "$DEPS" source mb132-thunks-x64
