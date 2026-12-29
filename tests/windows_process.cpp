@@ -53,6 +53,14 @@ int checkPage(const wchar_t* number) {
     }
     const DWORD denied=startControl();
     if (denied!=ERROR_ACCESS_DENIED && denied!=ERROR_NOT_ENOUGH_QUOTA) return 16;
+    const auto* sample=_wgetenv(L"MMB_CA_FILE");
+    if (!sample) return 30;
+    HANDLE file=CreateFileW(sample,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return GetLastError()==ERROR_ACCESS_DENIED ? 31 : 32;
+    char content[6]{};
+    DWORD got=0;
+    if (!ReadFile(file,content,6,&got,nullptr) || std::string_view(content,got)!="sample") return 33;
+    CloseHandle(file);
     if (!shared->events.push(ipc::Op::ready,{},LONG(denied))) return 17;
     while (!ipc::read(shared->stopping)) Sleep(10);
     UnmapViewOfFile(shared);
@@ -79,6 +87,7 @@ int wmain(int argc,wchar_t** argv) {
         while (!page->link->events.pop(result)) {
             DWORD code=0;
             if (!GetExitCodeProcess(page->process,&code) || code!=STILL_ACTIVE || GetTickCount64()>=end) {
+                if (code==31) return 31;
                 std::fprintf(stderr,"Page policy probe failed, exit %lu\n",code);
                 return 1;
             }

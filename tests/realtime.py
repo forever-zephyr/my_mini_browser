@@ -12,6 +12,7 @@ import re
 import ssl
 import subprocess
 import sys
+from page_directory import page_directory
 
 
 page = """<!doctype html><meta charset="utf-8"><title>Connecting</title>
@@ -151,8 +152,8 @@ def diagnose_linux(command, temp, env):
 if __name__ == '__main__':
     app = Path(sys.argv[1]).resolve()
     windows = app.suffix.lower() == '.exe'
-    with TemporaryDirectory() as temp:
-        cert, key = Path(temp) / 'test.crt', Path(temp) / 'test.key'
+    with page_directory() as temp, TemporaryDirectory() as private:
+        cert, key = Path(temp) / 'test.crt', Path(private) / 'test.key'
         subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key,
                         '-out', cert, '-days', '1', '-subj', '/CN=localhost',
                         '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, stderr=subprocess.PIPE)

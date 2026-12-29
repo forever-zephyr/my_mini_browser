@@ -9,6 +9,7 @@ import sys
 import tempfile
 import gzip
 import zlib
+from page_directory import page_directory
 
 
 class Page(BaseHTTPRequestHandler):
@@ -145,8 +146,8 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
 
 
 check()
-with tempfile.TemporaryDirectory() as folder:
-    cert, key = Path(folder, "root.pem"), Path(folder, "root.key")
+with page_directory() as folder, tempfile.TemporaryDirectory() as private:
+    cert, key = Path(folder, "root.pem"), Path(private, "root.key")
     subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
                     "-out", cert, "-days", "1", "-subj", "/CN=localhost",
                     "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"], check=True, stderr=subprocess.PIPE)

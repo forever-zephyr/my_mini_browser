@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from page_directory import page_directory
 from threading import Thread
 from time import monotonic, sleep
 import webapp
@@ -207,7 +207,7 @@ class Page(BaseHTTPRequestHandler):
 if sys.argv[2:] == ['visibility']:
     import visibility
     user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]
-    with TemporaryDirectory() as temp, visibility.site() as server:
+    with page_directory() as temp, visibility.site() as server:
         app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                env=dict(os.environ, LOCALAPPDATA=temp))
         try:
@@ -238,7 +238,7 @@ if sys.argv[2:] == ['visibility']:
 
 if sys.argv[2:] == ['storage']:
     import site_data
-    with TemporaryDirectory() as temp, site_data.site() as store, site_data.site() as kept:
+    with page_directory() as temp, site_data.site() as store, site_data.site() as kept:
         def storage(stage, port=store.server_port):
             url = f'http://127.0.0.1:{port}/'+('write' if stage == 'reload' else stage)
             if stage == 'reload':
@@ -354,7 +354,7 @@ if sys.argv[2:] == ['storage']:
     sys.exit(0)
 
 
-with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ExitStack() as handles:
+with page_directory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ExitStack() as handles:
     server.requests = []
     Thread(target=server.serve_forever, daemon=True).start()
     target = Path(temp) / '用户指定的文件.bin'
