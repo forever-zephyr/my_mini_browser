@@ -2,7 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
 from urllib.parse import parse_qs
 import os
@@ -113,6 +113,22 @@ class Page(BaseHTTPRequestHandler):
             self.server.tab_visits.append(self.path)
             title = f'Tab-{self.path[-1]}-visit-{self.server.tab_visits.count(self.path)}'
             body = f'<!doctype html><title>{title}</title><p>{title}</p>'.encode()
+            if title == 'Tab-2-visit-2':
+                body += b'''<script>
+                    fetch('/wait-for-confirmation').then(response => {
+                        if (!response.ok) return;
+                        history.pushState({}, "", "/kept");
+                        document.title = "Moved-while-confirming";
+                        fetch("/moved");
+                    });
+                </script>'''
+        elif self.path == '/wait-for-confirmation':
+            if not self.server.confirming.wait(90):
+                return self.send_error(504)
+            body = b'ok'
+        elif self.path == '/moved':
+            self.server.moved.set()
+            body = b'ok'
         elif self.path == '/page':
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
@@ -677,6 +693,7 @@ def dav_round_trip(root, endpoint, remote, port):
 def sleep_tabs(server):
     server.rotations = 0
     server.tab_visits = []
+    server.confirming, server.moved = Event(), Event()
     root = 'http://127.0.0.1:8765'
     visit(root+'/rotate')
     find('·  Session-0')
@@ -738,6 +755,18 @@ def sleep_tabs(server):
     adb('shell', 'input', 'tap', *screen(False))
     find('·  Session-3')
     assert processes() == restored and server.rotations == 1
+    # A confirmation for an old address must not unload a different page.
+    tap(find('标签页'))
+    tap(find('释放内存', button=True))
+    find('休眠 1 个后台标签')
+    server.confirming.set()
+    assert server.moved.wait(15), 'Background page did not update its route'
+    tap(find('休眠', button=True))
+    switch('3  ·  Moved-while-confirming')
+    find('·  Moved-while-confirming')
+    assert find('android.widget.EditText').get('text') == root+'/kept'
+    assert processes() == restored and server.tab_visits == paths+['/tab/2']
+    print('Android stale sleep confirmation skipped the new address', flush=True)
     print('Android manual tab sleep verified, PSS KiB before and after:', before, after,
           'requests', server.tab_visits, flush=True)
 
