@@ -55,7 +55,8 @@ class Server(HTTPServer):
             try:
                 sock = self.tls.wrap_socket(sock, server_side=True)
                 self.versions.append(sock.version())
-            except (ssl.SSLError, ConnectionResetError) as exc:
+            except OSError as exc:
+                print("TLS listener error", repr(exc), flush=True)
                 self.rejections.append(getattr(exc, 'reason', None) or type(exc).__name__)
                 sock.close()
                 raise
@@ -111,8 +112,10 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
                     if wrong_host:
                         print("Host check TLS evidence", server.hellos, server.versions, server.rejections, flush=True)
                         assert server.hellos, "No ClientHello reached the mismatched host"
-                    reset = windows and wrong_host and "ConnectionResetError" in server.rejections
-                    if not wrong_host or (not server.versions and not reset):
+                    disconnected = windows and wrong_host and any(reason in (
+                        "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError"
+                    ) for reason in server.rejections)
+                    if not wrong_host or (not server.versions and not disconnected):
                         assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
                                    for reason in server.rejections), server.rejections
                     assert proc.returncode == (5 if windows else 2), proc.returncode
@@ -167,5 +170,8 @@ with tempfile.TemporaryDirectory() as folder:
                     "-out", mismatch, "-days", "1", "-subj", "/CN=localhost",
                     "-addext", "subjectAltName=DNS:localhost"], check=True, stderr=subprocess.PIPE)
     other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    # Do not write TLS 1.3 session tickets to a client that has already
+    # closed the connection after checking this certificate's DNS name.
+    other.num_tickets = 0
     other.load_cert_chain(mismatch, key)
     check(other, mismatch, wrong_host=True)
