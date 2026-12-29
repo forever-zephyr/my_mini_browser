@@ -2,10 +2,19 @@
 #include <memory>
 #include "include/libplatform/libplatform.h"
 #include "include/v8.h"
+#include "unicode/udata.h"
 
-int main(int argc, char** argv) {
-    if (!v8::V8::InitializeICUDefaultLocation(argv[0])) return 1;
-    v8::V8::InitializeExternalStartupDataFromFile("snapshot_blob.bin");
+extern "C" const unsigned char icudtlData[];
+extern "C" const unsigned char SnapshotBlobBinX64[];
+extern "C" const int SnapshotBlobBinX64Size;
+
+int main() {
+    UErrorCode status = U_ZERO_ERROR;
+    udata_setCommonData(icudtlData, &status);
+    udata_setFileAccess(UDATA_ONLY_PACKAGES, &status);
+    if (U_FAILURE(status)) return 1;
+    v8::StartupData blob{reinterpret_cast<const char*>(SnapshotBlobBinX64), SnapshotBlobBinX64Size};
+    v8::V8::SetSnapshotDataBlob(&blob);
     auto platform = v8::platform::NewDefaultPlatform();
     v8::V8::InitializePlatform(platform.get());
     v8::V8::Initialize();

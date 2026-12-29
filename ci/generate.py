@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 import sys
+from embed132 import embed
 
 libraries = [f"part{i}.lib" for i in range(12)]
 system = ("kernel32 user32 advapi32 winmm dbghelp ws2_32 shlwapi shell32 ole32 psapi version ntdll bcrypt").split()
@@ -34,5 +35,9 @@ if __name__ == "__main__":
             sys.exit("Incomplete " + path)
         run("certutil", "-hashfile", path, "SHA256")
     run("clang", "-c", "embedded.S", "-o", "embedded.obj")
-    link("v8-check.exe", "v8-check.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj", "embedded.obj")
-    run(str(Path("v8-check.exe").resolve()))
+    embed(Path("."))
+    Path("standalone").mkdir(exist_ok=True)
+    exe = "standalone/v8-check.exe"
+    link(exe, "v8-check.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj", "embedded.obj", "resources.obj")
+    run("dumpbin", "/dependents", exe)
+    subprocess.run([str(Path(exe).resolve())], cwd="standalone", check=True, timeout=90)

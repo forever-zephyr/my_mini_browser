@@ -3,8 +3,10 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 import concurrent.futures
 import subprocess
+from embed132 import prepare_renderer
 
 root = Path('upstream').resolve()
+prepare_renderer(root)
 out = Path('out').resolve()
 ns = '{http://schemas.microsoft.com/developer/msbuild/2003}'
 sources = {

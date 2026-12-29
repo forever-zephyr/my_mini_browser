@@ -1,7 +1,7 @@
 name: MiniBlink 132 source probes
 on:
   push:
-    paths: ['ci/engine.py', '.github/workflows/engine.yml']
+    paths: ['ci/engine.py', 'ci/embed132.py', '.github/workflows/engine.yml']
   workflow_dispatch:
 permissions:
   contents: read

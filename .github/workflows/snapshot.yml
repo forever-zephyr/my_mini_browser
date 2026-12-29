@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           mkdir upstream
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
-          curl -fsSL --retry 3 "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev" |
+          curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 4096 --speed-time 45 "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev" |
             tar -xz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.dat' --exclude='*.bin' --exclude='*/content/resources/*' --exclude='*/gen/v8x64win/embedded.*'
       - uses: actions/cache/restore@v4
         with:
