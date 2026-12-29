@@ -113,8 +113,19 @@ class Page(BaseHTTPRequestHandler):
             self.server.tab_visits.append(self.path)
             title = f'Tab-{self.path[-1]}-visit-{self.server.tab_visits.count(self.path)}'
             body = f'<!doctype html><title>{title}</title><p>{title}</p>'.encode()
-            if title == 'Tab-2-visit-2':
-                body += b'''<script>
+            if title == 'Tab-2-visit-1':
+                body = b'''<!doctype html><title>Checking draft</title><script>
+                    localStorage.setItem("draft", "saved");
+                    sessionStorage.setItem("temporary", "open");
+                    document.title = localStorage.getItem("draft") === "saved" &&
+                        sessionStorage.getItem("temporary") === "open"
+                        ? "Tab-2-visit-1" : "Storage-error-initial";
+                </script>'''
+            elif title == 'Tab-2-visit-2':
+                body = b'''<!doctype html><title>Checking draft</title><script>
+                    document.title = localStorage.getItem("draft") === "saved" &&
+                        sessionStorage.getItem("temporary") === null
+                        ? "Tab-2-visit-2" : "Storage-error-revisit";
                     fetch('/wait-for-confirmation').then(response => {
                         if (!response.ok) return;
                         history.pushState({}, "", "/kept");
@@ -706,7 +717,7 @@ def sleep_tabs(server):
     def open_page():
         path = next(pending)
         visit(root+path)
-        find('·  Tab-'+path[-1]+'-visit-1')
+        find('·  Tab-'+path[-1]+'-visit-1', stop='Storage-error-')
 
     def switch(label):
         tap(find('标签页'))
@@ -744,10 +755,17 @@ def sleep_tabs(server):
         find(f'{n+1}  ·  已休眠 · Tab-{n}-visit-1')
     tap(find('3  ·  已休眠 · Tab-2-visit-1'))
     find('此标签已释放内存')
-    assert find('android.widget.EditText').get('text') == root+'/tab/2'
-    assert processes() == first and server.tab_visits == paths
+    for landscape in (True, False):
+        adb('shell', 'wm', 'user-rotation', 'lock', '1' if landscape else '0')
+        screen(landscape, painted=False)
+        find('此标签已释放内存')
+        assert find('标签页').get('text') == '4'
+        assert find('android.widget.EditText').get('text') == root+'/tab/2'
+        assert processes() == first and server.tab_visits == paths
+    print('Android sleeping tab retained across rotation without a request', flush=True)
     tap(find('重新访问', button=True))
-    find('·  Tab-2-visit-2', 120)
+    find('·  Tab-2-visit-2', 120, stop='Storage-error-')
+    print('Android explicit revisit retained localStorage and cleared sessionStorage', flush=True)
     restored = processes()
     assert restored == dict(first, page2=restored['page2']) and restored['page2'] != full['page2']
     assert server.tab_visits == paths+['/tab/2']
