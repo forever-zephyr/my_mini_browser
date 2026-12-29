@@ -44,7 +44,7 @@ jobs:
               .head_branch=="main" and .head_repository.full_name==$repo and
               .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -n linux-x64-development
-          if [[ "${{ matrix.suite }}" == public ]]; then
+          if [[ "${{ matrix.suite }}" == public || "${{ matrix.suite }}" == websocket ]]; then
             gh run download "$BUILD" -n cli-symbols
           fi
           chmod +x mmb

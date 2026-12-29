@@ -1,5 +1,6 @@
 """A single real WebSocket conversation between a browser page and a loopback server."""
 from base64 import b64decode, b64encode
+from bisect import bisect_right
 from contextlib import contextmanager
 from hashlib import sha1
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,6 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 import os
+import re
 import ssl
 import subprocess
 import sys
@@ -69,10 +71,12 @@ class Conversation(BaseHTTPRequestHandler):
         self.send_header('Sec-WebSocket-Accept', accept.decode('ascii'))
         self.end_headers()
         self.client_frame(1, '合计 42 元'.encode())
+        print('Received the browser text frame', flush=True)
         reply = '已收到 42'.encode()
         self.wfile.write(bytes([0x81, len(reply)]) + reply)
         close = (1000).to_bytes(2, 'big') + b'done'
         self.client_frame(8, close)
+        print('Received the browser close frame', flush=True)
         self.wfile.write(bytes([0x88, len(close)]) + close)
         self.server.completed.set()
 
@@ -102,6 +106,24 @@ def site(tls=None, device_port=None):
             server.shutdown()
 
 
+def diagnose_linux(command, temp, env):
+    # Keep the original failure, even if the diagnostic rerun succeeds.
+    trace = subprocess.run(['gdb', '-nx', '-batch', '-ex', 'run', '-ex', 'bt 24',
+                            '--args', *command], cwd=temp, env=env, timeout=40,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
+    print(trace.stdout[-3000:], flush=True)
+    symbols = [(int(address, 16), name) for address, _, name in
+               (line.split(maxsplit=2) for line in Path('linux-symbols.txt').read_text(errors='replace').splitlines())]
+    starts = [address for address, name in symbols]
+    for line in re.findall(r'^#\d+\s+0x([a-fA-F0-9]+)', trace.stdout, re.M):
+        address = int(line, 16)
+        index = bisect_right(starts, address) - 1
+        if index >= 0 and address - starts[index] < 65536:
+            start, name = symbols[index]
+            label = subprocess.check_output(['c++filt', name], text=True).strip()
+            print(hex(address), label[:240], '+', hex(address - start), flush=True)
+
+
 if __name__ == '__main__':
     app = Path(sys.argv[1]).resolve()
     windows = app.suffix.lower() == '.exe'
@@ -120,4 +142,6 @@ if __name__ == '__main__':
                                         stdout=subprocess.PIPE, text=True)
                 if windows:
                     print((Path(temp) / 'gui-check.log').read_text(errors='replace')[-1500:])
+                elif result.returncode < 0:
+                    diagnose_linux([app, *args, url], temp, env)
                 assert result.returncode == 0 and (windows or result.stdout.strip() == 'Mini-42'), result
