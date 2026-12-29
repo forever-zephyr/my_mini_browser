@@ -1,6 +1,7 @@
 """Exercise the packaged Win32 browser and its native Save As dialog in Actions."""
 import ctypes as ct
 from ctypes import wintypes as wt
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -15,6 +16,13 @@ if sys.platform != 'win32' or os.getenv('GITHUB_ACTIONS') != 'true':
     raise SystemExit('Requires a disposable Windows Actions runner')
 
 user = ct.WinDLL('user32', use_last_error=True)
+kernel = ct.WinDLL('kernel32', use_last_error=True)
+kernel.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel.OpenProcess.restype = wt.HANDLE
+kernel.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+kernel.TerminateProcess.argtypes = [wt.HANDLE, wt.UINT]
+kernel.CloseHandle.argtypes = [wt.HANDLE]
+kernel.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ct.POINTER(wt.DWORD)]
 enum_proc = ct.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
 user.EnumWindows.argtypes = [enum_proc, wt.LPARAM]
 user.EnumChildWindows.argtypes = [wt.HWND, enum_proc, wt.LPARAM]
@@ -89,6 +97,74 @@ def find(parent, kind, label):
     return wait(label, lambda: next((h for h in windows(parent, kind) if label in text(h)), None))
 
 
+def visible_page():
+    owners = set()
+
+    @enum_proc
+    def collect(hwnd, _):
+        pid = wt.DWORD()
+        if user.IsWindowVisible(hwnd) and user.GetWindowThreadProcessId(hwnd, ct.byref(pid)):
+            if pid.value != app.pid:
+                owners.add(pid.value)
+        return True
+
+    user.EnumChildWindows(main, collect, 0)
+    return next(iter(owners)) if len(owners) == 1 else None
+
+
+def page_handle(handles, pid, terminate=False):
+    # Keep handles open across process death to rule out PID reuse. Only the
+    # visible web control in our own ephemeral browser may be stopped.
+    assert pid and pid != app.pid and visible_page() == pid
+    handle = kernel.OpenProcess(0x100000 | 0x1000 | int(terminate), False, pid)
+    if not handle:
+        raise ct.WinError(ct.get_last_error())
+    handles.callback(kernel.CloseHandle, handle)
+    image = ct.create_unicode_buffer(32768)
+    size = wt.DWORD(len(image))
+    assert kernel.QueryFullProcessImageNameW(handle, 0, image, ct.byref(size))
+    assert Path(image.value).samefile(sys.argv[1])
+    return handle
+
+
+def recover_page(handles, first, basket, original):
+    post(user.GetDlgItem(main, 111), BM_CLICK)
+    wait('new tab', lambda: '新标签页' in text(main))
+    second = wait('second renderer', visible_page)
+    assert first != second
+    worker = page_handle(handles, second, terminate=True)
+    address = f'http://127.0.0.1:{server.server_port}/recover'
+    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(address))
+    post(field, WM_KEYDOWN, 13)
+    wait('second document', lambda: 'Visit-1' in text(main) and text(field) == address)
+    assert kernel.TerminateProcess(worker, 71)
+    assert kernel.WaitForSingleObject(worker, 5000) == 0
+    retry = wait('crash panel', lambda: '页面已退出' in text(main) and
+                 text(field) == address and find(main, 'Button', '重新访问'))
+    assert visible_page() is None
+    post(main, 0x111, 113)  # Same cycle command as Ctrl+Tab.
+    wait('first page retained', lambda: visible_page() == first and text(field) == basket and
+         webapp.title in text(main))
+    back = user.GetDlgItem(main, 100)
+    assert back and user.IsWindowEnabled(back)
+    post(back, BM_CLICK)
+    wait('surviving popstate handler', lambda: 'Items-back' in text(main) and text(field) == original)
+    print('Win32 same-document history verified Items-back', original, flush=True)
+    post(main, 0x111, 113)
+    wait('failed tab retained', lambda: user.IsWindowVisible(retry) and text(field) == address)
+    post(retry, BM_CLICK)
+    wait('recovered document', lambda: 'Visit-2' in text(main) and text(field) == address)
+    replacement = wait('replacement renderer', visible_page)
+    assert replacement not in (first, second)
+    recovered = page_handle(handles, replacement)
+    post(user.GetDlgItem(main, 112), BM_CLICK)
+    wait('replacement closed', lambda: visible_page() == first and 'Items-back' in text(main))
+    assert kernel.WaitForSingleObject(recovered, 6000) == 0
+    assert server.requests.count('/recover') == 2
+    print('Win32 isolation verified, host, retained, stopped, restarted:', app.pid, first, second,
+          replacement, flush=True)
+
+
 def filename_control(dialog):
     # The Explorer dialog can hide known extensions. Its classic file-name
     # combo has id cmb13 (0x47c), or the edit control itself has id edt1.
@@ -106,6 +182,17 @@ def filename_control(dialog):
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/recover':
+            self.server.requests.append(self.path)
+            number = self.server.requests.count(self.path)
+            body = f"<!doctype html><script>document.title='Visit-'+{number}</script>".encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path not in ('/cancel', '/save'):
             return self.send_error(404)
         self.server.requests.append(self.path)
@@ -117,7 +204,7 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ExitStack() as handles:
     server.requests = []
     Thread(target=server.serve_forever, daemon=True).start()
     target = Path(temp) / '用户指定的文件.bin'
@@ -126,6 +213,8 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
     try:
         main = find(None, 'MiniBrowserHost', '新标签页')
         field = find(main, 'Edit', '')
+        first = wait('first renderer', visible_page)
+        survivor = page_handle(handles, first)
         for path in ('/cancel', '/save'):
             url = f'http://127.0.0.1:{server.server_port}{path}'
             assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
@@ -169,12 +258,12 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
             wait('application title', lambda: webapp.title in text(main))
             basket = f'http://127.0.0.1:{port}/basket/42'
             wait('pushState address', lambda: text(field) == basket)
-            for control, title, address in [(100, 'Items-back', url), (101, 'Basket-forward', basket)]:
-                button = user.GetDlgItem(main, control)
-                assert button and user.IsWindowEnabled(button), (control, text(field))
-                post(button, BM_CLICK)
-                wait(title, lambda: title in text(main) and text(field) == address)
-                print('Win32 same-document history verified', title, address, flush=True)
+            recover_page(handles, first, basket, url)
+            forward = user.GetDlgItem(main, 101)
+            assert forward and user.IsWindowEnabled(forward)
+            post(forward, BM_CLICK)
+            wait('forward', lambda: 'Basket-forward' in text(main) and text(field) == basket)
+            print('Win32 same-document history verified Basket-forward', basket, flush=True)
         for fragment, expected in webapp.routes:
             with webapp.site() as port:
                 url = f'http://127.0.0.1:{port}/app{fragment}'
@@ -186,7 +275,16 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
                 print('Win32 scripted history verified', expected, target_path, flush=True)
         post(main, WM_CLOSE)
         assert app.wait(timeout=15) == 0
+        assert kernel.WaitForSingleObject(survivor, 3000) == 0
         print('Win32 address bar, cancel, Save As, Unicode path, 131072 bytes and clean exit verified')
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                               env=dict(os.environ, LOCALAPPDATA=temp))
+        main = find(None, 'MiniBrowserHost', '新标签页')
+        orphan = page_handle(handles, wait('page before host termination', visible_page))
+        app.kill()
+        app.wait(timeout=10)
+        assert kernel.WaitForSingleObject(orphan, 5000) == 0
+        print('Win32 job cleaned up the live web control after host termination', flush=True)
     finally:
         if app.poll() is None:
             app.kill()

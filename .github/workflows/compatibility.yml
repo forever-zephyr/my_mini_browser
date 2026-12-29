@@ -108,7 +108,7 @@ jobs:
       - name: Exchange UTF-8 messages and close WS and WSS connections
         if: inputs.suite == 'websocket'
         run: python tests/realtime.py MyMiniBrowser.exe
-      - name: Cancel and save a real attachment in the Windows file picker
+      - name: Verify file dialogs, retained tabs, renderer recovery and job cleanup
         if: inputs.suite != 'websocket'
         run: python tests/windows_ui.py MyMiniBrowser.exe
       - name: Read example.org and IANA using the GUI and Windows trust store
