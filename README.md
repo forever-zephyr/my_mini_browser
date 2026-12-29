@@ -16,15 +16,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 04:32 至 05:03 到期。Windows 和 Android 已按标签分进程，Linux 的每次页面加载也有独立进程。Linux 可用 Landlock 限制页面进程的文件操作。三端均未完成全面的权限隔离和再分发许可复核。Android 仍需关注多页内存、冷启动和动态页面稳定性。
+下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 04:32 至 05:16 到期。Windows 和 Android 已按标签分进程，Linux 的每次页面加载也有独立进程。Linux 可用 Landlock 限制页面进程的文件操作。三端均未完成全面的权限隔离和再分发许可复核。Android 仍需关注多页内存、冷启动和动态页面稳定性。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · f905bd3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612351387) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612351387/artifacts/18184580232)，运行 `MyMiniBrowser.exe` | `a32cba820041f992a2836b35f8335562d1b00e6cefc7bcc47433731c7b8e4d33` |
 | [Linux x64 · ae9f364](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52607456025) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52607456025/artifacts/18181671061)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `7386189bc258061b4e0d4751a1d0861acd3850f446531ce20ebed206ea9854c7` |
-| [Android arm64 · f905bd3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612339117) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612339117/artifacts/18183787300)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `735628aba2b09468c869fe31b5b8bdef5a6af30a19341b1c339335e6eebb13cd` |
+| [Android arm64 · 12586a6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615163293) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615163293/artifacts/18184322150)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `b61b3a0b919e93e786570fe651aee6c15279f0e74a905d88c45f09444612fd5b` |
 
-Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,793,664 字节压缩至 28,540,928 字节。Linux 以 `072b619` 为基准，重编网页通信、共享内存、管道和网页存储相关文件后重新链接，UPX 后为 34,038,940 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，新增前后台切换和页面可见性通知，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `95cb4252c1f43f229071b6dd1444ff6a63e595e991908ae3503c0a4e328b6f21`，`mmb` 的 SHA-256 为 `728e6acbaf9b42d5d26cc600cf9a8ca8c446c2df0229e8457841df9226bb4885`，APK 的 SHA-256 为 `78a63d1efa1f6ae09b33e2c264985be2cfa6fc7735ce632129d64e2de371e66a`。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,793,664 字节压缩至 28,540,928 字节。Linux 以 `072b619` 为基准，重编网页通信、共享内存、管道和网页存储相关文件后重新链接，UPX 后为 34,038,940 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，支持页面可见性通知和手动休眠后台标签，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `95cb4252c1f43f229071b6dd1444ff6a63e595e991908ae3503c0a4e328b6f21`，`mmb` 的 SHA-256 为 `728e6acbaf9b42d5d26cc600cf9a8ca8c446c2df0229e8457841df9226bb4885`，APK 的 SHA-256 为 `bc9356c67b3d850cf6d90e786561a1f8315c1c2899dee3376cd62169ea0878cb`。Android 开发包按次签名，升级前请导出要保留的配置。
 
 ### 早期开发包，仅用于追溯
 
@@ -48,7 +48,7 @@ Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_br
 
 ## 多标签和附件
 
-Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标签，最多打开 8 个。Android 点击底栏的标签数量可新建、选择或关闭标签，最多打开 4 个。两端都会保留最后一个标签。每个标签有独立的页面、脚本状态和导航记录，所有标签共用主页、书签、缩放和本次进程内的最近访问列表。关闭应用后不恢复标签。
+Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标签，最多打开 8 个。Android 点击底栏的标签数量可新建、选择或关闭标签，最多打开 4 个。两端都会保留最后一个标签。运行中的标签各自保留页面、脚本状态和导航记录，所有标签共用主页、书签、缩放和本次进程内的最近访问列表。关闭应用后不恢复标签。
 
 `core/attachment.hpp` 接收浏览内核识别为附件的 HTTP(S) 主文档响应，只接受状态码 200。每个页面进程一次接收一个附件，最多在内存中收取 16 MiB 的文件数据。服务器未提供长度时，超过上限会丢弃数据，网络请求可能继续到响应结束。客户端忽略服务器给出的文件名，不自动打开文件。Windows 询问是否保存，Android 通过系统文件选择器指定位置，Linux 需要显式传入 `--download`。Windows 和 Linux 均不覆盖已存在的文件。
 
@@ -56,7 +56,11 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 
 ### 后台标签与动画
 
-从 `f905bd3` 开始，切换标签、最小化 Windows 主窗口或将 Android 应用移到后台时，页面能收到 `visibilitychange` 事件。隐藏页的 `document.hidden` 为真，合成器暂停出帧。返回前台会继续执行画面更新。页面和脚本仍留在原进程，网络请求、存储事件及其他后台工作可能继续。需要释放页面进程时可关闭标签。
+从 `f905bd3` 开始，切换标签、最小化 Windows 主窗口或将 Android 应用移到后台时，页面能收到 `visibilitychange` 事件。隐藏页的 `document.hidden` 为真，合成器暂停出帧。返回前台会继续执行画面更新。页面和脚本仍留在原进程，网络请求、存储事件及其他后台工作可能继续。关闭标签会释放页面进程。
+
+Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页的内存。点底栏标签数量，选择“释放内存”，确认后点“休眠”。这会丢失后台页未保存的表单、脚本状态和前进后退记录。当前页不受影响。休眠标签仍占用一个标签名额，选回时只显示保留的标题和地址。点“重新访问”才会发起新请求。
+
+只有已加载成功、没有待处理附件或文件写入的后台 HTTP(S) 页面可以休眠。没有符合条件的标签时不显示“释放内存”。确认时会再次核对当前页、后台标签和地址，跳过已换页的标签。仅切换标签或将应用放到后台不会自动休眠。
 
 [页面可见性实现](ci/page-visibility.inc)在 Blink 线程更新合成器和文档调度器。Windows 通过 [标签管理](windows/tabs.inc)和主窗口尺寸消息通知页面。Android 的 [Pages](android/Pages.java) 区分 Activity 是否可见、选中的标签和画面是否已连接，避免仅因调整尺寸或失去焦点就隐藏网页。
 
@@ -303,9 +307,24 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 页面进程退出后，点“重新访问”会用新进程重开原地址，未保存的表单和脚本状态无法恢复。返回键可能退回前一页或将应用移入后台。菜单中的“退出浏览器”需要确认，确认后关闭所有页面并移除当前任务，再次打开会从主页开始。配置、缩放和书签仍保留。
 
+### Android 14 模拟器验证 · 12586a6
+
+[普通开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615582355)通过浏览、附件、配置、中文输入、旋转和后台恢复检查。同一包还通过了[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615656267)、[故障恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615612881)、[跨标签存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615597006)和[后台动画](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615627847)测试。
+
+[手动休眠测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615567827)打开四页，先取消并确认所有进程仍在，再休眠三个后台标签。三个页面服务退出，四个标签仍在，前台页的点击计数继续增加。选回第三个标签时服务器没有收到请求，点“重新访问”才收到第二次请求，且只重建了这个标签的页面服务。另一次确认期间，后台页通过 `history.pushState` 更改了地址。确认后它仍保留新地址和原进程。
+
+| 同一次休眠测试 | 常驻 PSS（KiB） | 换出 PSS（KiB） | 合计（KiB） |
+| --- | ---: | ---: | ---: |
+| 四页运行 | 448,204 | 500,596 | 948,800 |
+| 休眠三个后台标签 | 123,516 | 170,182 | 293,698 |
+
+这里用三个简单页面验证释放效果。[多页内存测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615640765)用三个动态清单页，四页合计 1,057,875 KiB，关闭三页后为 290,927 KiB。同批静态 NDK 程序在 ARM64 Linux 运行器上的四进程常驻 PSS 为 94,662 KiB。这些数据都不能代表 Android 真机的占用。
+
 ### Android 14 模拟器验证 · f905bd3
 
-[普通开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612791866)通过浏览、配置、附件、中文输入、旋转及后台恢复检查。另已通过[故障恢复和退出重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612809225)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613602618)、[分段脚本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613678759)和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613635237)。[WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613651361) 使用带回环证书的测试副本。
+[普通开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612791866)通过浏览、配置、附件、中文输入、旋转及后台恢复检查。另已通过[故障恢复和退出重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612809225)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613602618)、[分段脚本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613678759)和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613635237)。[WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613651361) 和 [Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613664905) 使用带回环证书的测试副本。[慢启动测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613701780)给第二页加入 55 秒延迟，页面服务在 60,411 毫秒后就绪。
+
+[四轮稳定性测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52613619778)保持第一页运行，累计打开并关闭 12 个动态标签。每轮关回一页后的合计 PSS 依次为 288,397、288,289、284,590、286,518 KiB。四页峰值为 1,109,752 KiB。
 
 #### 如何看多页内存
 

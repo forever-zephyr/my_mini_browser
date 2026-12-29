@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52612351387, "f905bd3d9123dac5600cb42990d3599f25547a05", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52607456025, "ae9f3645d92826dfe1ab6f11ef09966edb45d52a", "linux-x64-development", "mmb"),
-    "android": (52612339117, "f905bd3d9123dac5600cb42990d3599f25547a05", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52615163293, "12586a6017ab23ecaf0fb6ff86357a56a19a51f7", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
