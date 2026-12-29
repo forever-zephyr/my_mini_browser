@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52607483693, "ae9f364", "windows-x64-development"),
-    "linux": (52607456025, "ae9f364", "linux-x64-development"),
-    "android": (52607469119, "ae9f364", "android-arm64-development"),
+    "windows": (52612351387, "f905bd3d9123dac5600cb42990d3599f25547a05", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52607456025, "ae9f3645d92826dfe1ab6f11ef09966edb45d52a", "linux-x64-development", "mmb"),
+    "android": (52612339117, "f905bd3d9123dac5600cb42990d3599f25547a05", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -72,16 +72,22 @@ def artifacts(run):
     return result
 
 
-def read_inventory(task):
-    target, source, item, member = task
+def read_member(item, member, *, standalone=False):
     if item["expired"]:
         raise ValueError(f"Expired artifact {item}")
     data = api("actions/artifacts/"+str(item["artifact"])+"/zip")
     if "sha256:"+sha256(data).hexdigest() != item["digest"]:
         raise ValueError(f"ZIP digest mismatch {item}")
     with ZipFile(BytesIO(data)) as archive:
+        if standalone and archive.namelist() != [member]:
+            raise ValueError(f"Unexpected files in {item['name']}")
         path, = [p for p in archive.namelist() if PurePosixPath(p).name == member]
-        text = archive.read(path)
+        return archive.read(path)
+
+
+def read_inventory(task):
+    target, source, item, member = task
+    text = read_member(item, member)
     relative = f"inputs/{target}/{source}/{member}"
     dest = out/relative
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -90,15 +96,33 @@ def read_inventory(task):
     return dict(item, target=target, group=source, path=relative, sha256=sha256(text).hexdigest())
 
 
+def symbol_evidence(platform, run):
+    # Only the ELF builds archived their pre-strip listings. Retain a digest
+    # and occurrence counts, not the symbol tables or any executable bytes.
+    name, member = (("cli-symbols", "linux-symbols.txt") if platform == "linux"
+                    else ("diagnostics", "native-symbols.txt"))
+    item = artifacts(run)[name]
+    listing = read_member(item, member)
+    markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
+    counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
+    print("Linked ELF symbol matches", platform, counts, flush=True)
+    return dict(item, member=member, sha256=sha256(listing).hexdigest(), matches=counts)
+
+
 def inputs():
     out.mkdir()
     packages = {}
     tasks = []
-    for platform, (run, rev, name) in builds.items():
+    for platform, (run, rev, name, member) in builds.items():
         package = artifacts(run)[name]
-        if package["conclusion"] != "success" or not package["commit"].startswith(rev):
+        if package["conclusion"] != "success" or package["commit"] != rev:
             raise ValueError(f"Wrong development package {package}")
-        packages[platform] = package
+        binary = read_member(package, member, standalone=True)
+        packages[platform] = dict(package, member=member, size=len(binary), sha256=sha256(binary).hexdigest())
+        print("Verified package", platform, member, len(binary), packages[platform]["sha256"], flush=True)
+        del binary
+        if platform != "windows":
+            packages[platform]["symbols"] = symbol_evidence(platform, run)
     for i in range(20):
         # Only the replacement shard was used for part 15 in the tested PE.
         run = 52578536184 if i == 15 else 52573923329

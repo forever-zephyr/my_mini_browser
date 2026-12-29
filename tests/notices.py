@@ -8,6 +8,21 @@ import json
 root = Path("review")
 evidence = json.loads((root/"provenance.json").read_text())
 assert set(evidence["packages"]) == {"windows", "linux", "android"}
+readme = Path("README.md").read_text(encoding="utf-8")
+current = readme.split("## 0.1.0-dev 开发包", 1)[1].split("### 早期开发包", 1)[0]
+for target, package in evidence["packages"].items():
+    link = f"/actions/runs/{package['run']}/artifacts/{package['artifact']}"
+    row, = [line for line in current.splitlines() if link in line]
+    assert package["digest"].removeprefix("sha256:") in row and package["commit"][:7] in row
+    assert package["size"] > 0 and package["member"] in row and package["sha256"] in current
+    if target != "windows":
+        symbols = package["symbols"]
+        assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]
+        assert symbols["matches"]["mbCreateWebView"] > 0
+        assert (symbols["matches"]["mmbPageVisible"] > 0) == (target == "android")
+        assert not symbols["matches"]["DefaultPlatformWrap"]
+        assert not symbols["matches"]["nodeCreateDefaultPlatform"]
+print("Verified package links, commit IDs, ZIP and executable hashes against README")
 counts = Counter()
 for row in evidence["inventories"]:
     path = root/row["path"]
@@ -17,7 +32,7 @@ for row in evidence["inventories"]:
         assert row["run"] == 52578536184
     if row["group"] == "recompiled":
         assert row["run"] == evidence["packages"][row["target"]]["run"]
-        assert {"content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
+        assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "mojo/public/cpp/system/wait.cc"} <= set(path.read_text().splitlines())
 for target in evidence["packages"]:
     assert counts[target, "kernel"] == 20
