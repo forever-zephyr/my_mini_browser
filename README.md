@@ -167,7 +167,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 ## 网页存储
 
-网站可以用 `localStorage` 保存草稿、主题等数据。刷新或重开同一网站时可以读回。`sessionStorage` 只在当前标签内保留，刷新后仍在，新标签和重启后从空状态开始。两者都不属于书签配置，导出或 WebDAV 同步不会复制它们。网页数据保存在本机，未加密。开发包仍只适合访问可信的测试页面。
+网站可以用 `localStorage` 保存草稿、主题等数据。刷新或重开同一网站时可以读回。`sessionStorage` 只在当前标签的页面会话内保留，刷新后仍在。新建标签、重启应用或在 Android 手动休眠后重新访问，都会开始新的会话。两者都不属于书签配置，导出或 WebDAV 同步不会复制它们。网页数据保存在本机，未加密。开发包仍只适合访问可信的测试页面。
 
 | 平台 | 网页数据位置 | 使用注意 |
 | --- | --- | --- |
@@ -311,16 +311,25 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 **第四页启动曾失败。** [扩展休眠回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52617596882/job/162823582104)中，第四个页面服务已连接，尚未报告内核就绪，`Mb132UiThread` 收到 `SIGSEGV`。主界面显示“页面已退出”。当时还没有执行休眠、旋转或请求第四页网址。模拟器的系统栈包含 `libndk_translation.so`，没有足够证据定位到某个内核函数或判断真机是否受影响。
 
+[相同 APK 和测试的复跑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52618665067)完成了全部操作。选中休眠标签并切换横竖屏后，四项标签、地址和原有进程仍在，服务器没有收到重复请求。手动重新访问后，脚本能读回 `localStorage` 中的草稿，原 `sessionStorage` 标记已消失。这次复跑没有改动应用，不能据此判定启动问题已修复。
+
+在 Android 模拟器工作流选择 `suite=tabstart` 可单独检查第四页启动。[模拟器专项测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52619189794/job/162829028140)保留前三页，连续四次新建、访问并关闭第四页。四个不同进程从创建标签到报告内核就绪分别用了 3,071、3,263、2,545 和 2,490 毫秒，均早于目标网页加载。前三页进程没有更换，第一页的像素和点击计数通过检查。测试没有执行休眠和旋转。
+
+[同批静态 NDK 程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52619189794/job/162829028369)在 ARM64 Linux 运行器上独立执行四轮，每轮新建四个进程，核对三个动态页的 POST 回执、四页绘制和退出状态。它没有运行 APK 或 Android 服务，不能据此排除真机问题。
+
 [普通开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615582355)通过浏览、附件、配置、中文输入、旋转和后台恢复检查。同一包还通过了[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615656267)、[故障恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615612881)、[跨标签存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615597006)和[后台动画](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615627847)测试。
 
 普通包通过了 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52616715102) 中文和二进制消息交换，并在[分段脚本测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52616755740)中连续完成 40 次动态页面加载和提交。带临时证书的测试副本通过了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52616728945) 和 [Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52616743641)。服务器依次收到创建、更新、冲突和读取，返回 201、204、412 和 200，拉取的配置在重启后仍生效。[慢启动测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52616768450)人为延迟第二页 55 秒，62,003 毫秒后该页内核就绪，两个标签均能操作。
 
 [手动休眠测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615567827)打开四页，先取消并确认所有进程仍在，再休眠三个后台标签。三个页面服务退出，四个标签仍在，前台页的点击计数继续增加。选回第三个标签时服务器没有收到请求，点“重新访问”才收到第二次请求，且只重建了这个标签的页面服务。另一次确认期间，后台页通过 `history.pushState` 更改了地址。确认后它仍保留新地址和原进程。
 
-| 同一次休眠测试 | 常驻 PSS（KiB） | 换出 PSS（KiB） | 合计（KiB） |
+以下数值按“四页运行 → 休眠三个后台标签”列出，均使用同一 APK。后两次还验证了横竖屏切换和两种网页存储的行为。
+
+| 完成休眠的测试 | 常驻 PSS（KiB） | 换出 PSS（KiB） | 合计（KiB） |
 | --- | ---: | ---: | ---: |
-| 四页运行 | 448,204 | 500,596 | 948,800 |
-| 休眠三个后台标签 | 123,516 | 170,182 | 293,698 |
+| [首次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615567827) | 448,204 → 123,516 | 500,596 → 170,182 | 948,800 → 293,698 |
+| [扩展复跑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52618665067) | 371,681 → 122,844 | 555,547 → 168,578 | 927,228 → 291,422 |
+| [共用前三页启动步骤后](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52619201616) | 576,402 → 126,235 | 385,369 → 167,938 | 961,771 → 294,173 |
 
 这里用三个简单页面验证释放效果。[多页内存测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52615640765)用三个动态清单页，四页合计 1,057,875 KiB，关闭三页后为 290,927 KiB。同批静态 NDK 程序在 ARM64 Linux 运行器上的四进程常驻 PSS 为 94,662 KiB。这些数据都不能代表 Android 真机的占用。
 
