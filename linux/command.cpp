@@ -37,6 +37,8 @@ constexpr auto usage=R"(用法  mmb [选项] [网址]
   网址                        省略协议时使用 HTTPS，默认输出页面正文
   --title                     只打印页面标题
   --timeout 秒                加载时限 1 到 300 秒，默认 30
+  --wait-ms 毫秒              主文档就绪后等待脚本更新，默认 0，范围 0 到 60000
+                              等待时间计入加载时限
   --config 文件               默认 $XDG_CONFIG_HOME/my-mini-browser/settings.mmb
                               XDG_CONFIG_HOME 未指定时使用 $HOME/.config
   --home 网址                 保存主页，使用 - 恢复为空
@@ -56,7 +58,7 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
 用于可选认证。MMB_CA_FILE 可指定自定义 PEM 信任库。下载与导入互斥，下载与上传互斥。
 默认示例  mmb example.org
 完整示例  mmb -d -color --config ./settings.mmb --import ./backup.mmb --home example.org \
-            --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --title --open-home
+            --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --wait-ms 800 --title --open-home
 同步示例  mmb --pull --list
 )";
 }
@@ -94,6 +96,7 @@ Request command(int argc,char** argv) {
         else if (opt=="--title") req.title=true;
         else if (opt=="--config") path=value();
         else if (opt=="--timeout") req.timeout=number(value(),1,300);
+        else if (opt=="--wait-ms") req.wait_ms=number(value(),0,60000);
         else if (opt=="--zoom") zoom=number(value(),50,300);
         else if (opt=="--home") { auto s=value(); home=s=="-" ? "" : url(s); }
         else if (opt=="--open-home") open=true;
@@ -107,6 +110,8 @@ Request command(int argc,char** argv) {
         else req.url=url(opt);
     }
     bool edit=zoom || home || !bookmarks.empty() || !input.empty();
+    if (req.wait_ms>=req.timeout*1000)
+        throw std::runtime_error("--wait-ms must be shorter than --timeout");
     if ((pull && (push || !input.empty())) || (open && !req.url.empty()))
         throw std::runtime_error("Conflicting operations");
     if (req.url.empty() && !open && !pull && !push && !edit && output.empty() && !list)

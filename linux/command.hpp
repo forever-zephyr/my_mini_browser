@@ -6,6 +6,7 @@ struct Request {
     std::string url;
     int zoom = 100;
     int timeout = 30;
+    int wait_ms = 0;
     bool title = false;
 };
 // Empty URL indicates a completed, non-navigation command.

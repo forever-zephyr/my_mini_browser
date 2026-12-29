@@ -1,18 +1,27 @@
 #include "command.hpp"
 #include "mbvip/core/mb.h"
+#include <atomic>
 #include <cstdio>
+#include <deque>
 #include <iostream>
 #include <memory>
 #include <unistd.h>
 
 namespace {
+struct Page;
+struct Document { mbWebView view; mbWebFrameHandle frame; Page* page; unsigned generation; };
 struct Page {
     mini::Request request;
     bool done=false;
     std::string result;
+    std::atomic<unsigned> generation{};
+    // Stable contexts owned until engine shutdown, including cancelled timers.
+    std::deque<Document> documents;
 };
 void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue value) {
-    auto& page=*static_cast<Page*>(data);
+    const auto& doc=*static_cast<Document*>(data);
+    auto& page=*doc.page;
+    if (doc.generation!=page.generation.load()) return;
     const auto type=mbGetJsValueType(state,value);
     if (type!=kMbJsTypeString) {
         mini::log_line("Document script returned type "+std::to_string(type));
@@ -28,9 +37,9 @@ void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue v
     page.done=true;
     mbExitMessageLoop();
 }
-struct Document { mbWebView view; mbWebFrameHandle frame; Page* page; };
 void MB_CALL_TYPE extract(void* context,void*) {
-    std::unique_ptr<Document> doc(static_cast<Document*>(context));
+    auto* doc=static_cast<Document*>(context);
+    if (doc->generation!=doc->page->generation.load()) return;
     // A new view can emit a load callback for its initial blank document.
     // Enter V8 in a new task, after Blink finishes processing the load event.
     const char* script=doc->page->request.title ?
@@ -55,11 +64,16 @@ void MB_CALL_TYPE extract(void* context,void*) {
             }
             return 'MMB:' + parts.join(' ');
         })())JS";
-    mbRunJs(doc->view,doc->frame,script,FALSE,extracted,doc->page,nullptr);
+    mbRunJs(doc->view,doc->frame,script,FALSE,extracted,doc,nullptr);
 }
 void MB_CALL_TYPE ready(mbWebView view,void* data,mbWebFrameHandle frame) {
     if (!mbIsMainFrame(view,frame)) return;
-    mbCallUiThreadAsync(extract,new Document{view,frame,static_cast<Page*>(data)},nullptr);
+    auto* page=static_cast<Page*>(data);
+    auto& doc=page->documents.emplace_back(Document{view,frame,page,++page->generation});
+    if (page->request.wait_ms) {
+        mbPostToUiThreadDelay([](mbWebView, void* context) { extract(context,nullptr); },
+                              &doc,page->request.wait_ms);
+    } else mbCallUiThreadAsync(extract,&doc,nullptr);
 }
 void MB_CALL_TYPE load(void* context,void* handle) {
     auto& page=*static_cast<Page*>(context);
@@ -74,6 +88,7 @@ int main(int argc,char** argv) try {
     if (page.request.url.empty()) return 0;
     mini::log_line("Starting MiniBlink");
     mini::log_line("Offscreen viewport 1280 x 800",true);
+    if(page.request.wait_ms) mini::log_line("Waiting after document ready (ms) "+std::to_string(page.request.wait_ms),true);
     std::cout.flush();
     // Keep vendor diagnostics out of the machine-readable document stream.
     int output=dup(STDOUT_FILENO);
