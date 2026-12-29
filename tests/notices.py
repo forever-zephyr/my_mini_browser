@@ -15,6 +15,10 @@ for row in evidence["inventories"]:
     counts[row["target"], row["group"]] += 1
     if path.name == "kernel15.txt":
         assert row["run"] == 52578536184
+    if row["group"] == "recompiled":
+        assert row["run"] == evidence["packages"][row["target"]]["run"]
+        assert {"content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
+                "mojo/public/cpp/system/wait.cc"} <= set(path.read_text().splitlines())
 for target in evidence["packages"]:
     assert counts[target, "kernel"] == 20
     assert counts[target, "v8"] == (12 if target == "windows" else 1)

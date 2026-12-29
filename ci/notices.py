@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52597959702, "68e6c1c", "windows-x64-development"),
-    "linux": (52597506283, "8de7d69", "linux-x64-development"),
-    "android": (52599485937, "2740f32", "android-arm64-development"),
+    "windows": (52607483693, "ae9f364", "windows-x64-development"),
+    "linux": (52607456025, "ae9f364", "linux-x64-development"),
+    "android": (52607469119, "ae9f364", "android-arm64-development"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
