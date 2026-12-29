@@ -1,0 +1,32 @@
+name: Static network from source
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ci/elf-network.sh', '.github/workflows/network.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, android]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/elf-network.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: net-${{ matrix.target }}
+          path: |
+            net/include/
+            net/lib/*.a
+            net/licenses/
+            net/sources.txt
+            net/SHA256SUMS
+          retention-days: 7
