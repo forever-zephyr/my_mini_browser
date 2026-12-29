@@ -28,7 +28,7 @@ user.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 user.SendMessageTimeoutW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM,
                                      wt.UINT, wt.UINT, ct.POINTER(ct.c_size_t)]
 user.SendMessageTimeoutW.restype = wt.LPARAM
-WM_SETTEXT, WM_GETTEXT, WM_CLOSE, WM_KEYDOWN, BM_CLICK = 12, 13, 16, 256, 245
+WM_SETTEXT, WM_GETTEXT, WM_CLOSE, WM_KEYDOWN, WM_CHAR, BM_CLICK = 12, 13, 16, 256, 258, 245
 IDOK, IDCANCEL, IDYES = 1, 2, 6
 payload = bytes(range(256)) * 512
 
@@ -140,14 +140,24 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
                 for kind in ('Edit', 'ComboBox', 'ComboBoxEx32', 'Button', 'DirectUIHWND'):
                     print(kind, [(user.GetDlgCtrlID(h), ascii(text(h))) for h in windows(dialog, kind)])
                 raise
-            assert send(name, WM_SETTEXT, 0, ct.create_unicode_buffer(str(target)))
-            assert text(name) == str(target)
+            print('File name control', user.GetDlgCtrlID(name), ascii(text(name)), flush=True)
+            # Let the shell combo receive edit notifications for the chosen
+            # path. Setting just the nested edit's text can leave the combo
+            # pointing at its original selection.
+            assert send(name, WM_SETTEXT, 0, ct.create_unicode_buffer(''))
+            for char in str(target):
+                post(name, WM_CHAR, ord(char))
+            wait('typed Unicode path', lambda: text(name) == str(target))
             post(user.GetDlgItem(dialog, IDCANCEL if path == '/cancel' else IDOK), BM_CLICK)
             wait('return to browser', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
             if path == '/cancel':
                 assert not target.exists()
             else:
-                wait('attachment on disk', target.is_file)
+                try:
+                    wait('attachment on disk', target.is_file)
+                except TimeoutError:
+                    print('Files in test directory', [ascii(p.name) for p in Path(temp).iterdir()])
+                    raise
                 assert target.read_bytes() == payload
         assert server.requests == ['/cancel', '/save'], server.requests
         assert not (Path(temp) / 'from-server.bin').exists()
