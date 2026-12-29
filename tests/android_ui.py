@@ -277,6 +277,14 @@ def history():
             find('·  '+title, 25)
             assert find(field).get('text') == origin+path
             print('Android same-document history verified', title, path, flush=True)
+    for fragment, expected in webapp.routes:
+        with webapp.site() as port:
+            adb('reverse', 'tcp:8767', f'tcp:{port}')
+            visit(origin+'/app'+fragment)
+            find('·  '+expected, 35)
+            path = '/branch' if fragment == '#limit' else '/basket/42'
+            assert find(field).get('text') == origin+path
+            print('Android scripted history verified', expected, path, flush=True)
 
 
 def lifecycle(server):

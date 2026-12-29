@@ -12,6 +12,7 @@ import sys
 
 title = 'Basket-42'
 summary = '合计 42 元'
+routes = [('#traverse', 'Basket-forward'), ('#limit', 'History-branch-2')]
 assets = {
     '/app': ('text/html', '''<!doctype html><meta charset="utf-8">
       <title>Loading basket</title><main>Loading</main>
@@ -35,6 +36,7 @@ assets = {
         if (ctx.getImageData(2, 2, 1, 1).data.join() !== '197,74,23,255') throw Error('pixels');
         document.title = 'History';
         const traverse = location.hash === '#traverse';
+        const limit = location.hash === '#limit';
         history.pushState({amount}, '', '/basket/' + amount);
         if (history.state.amount !== amount || location.pathname !== '/basket/42') throw Error('route');
         document.title = 'Saving';
@@ -44,6 +46,23 @@ assets = {
         const receipt = await saved.json();
         result.textContent = receipt.text;
         document.title = 'Basket-' + receipt.amount;
+        if (limit) {
+          for (let n = 1; n <= 55; n++) history.pushState({n}, '', '/step/' + n);
+          if (history.length !== 50) throw Error('history length ' + history.length);
+          addEventListener('popstate', event => {
+            if (location.pathname !== '/step/6' || event.state?.n !== 6) {
+              document.title = 'Wrong-oldest-entry';
+              return;
+            }
+            setTimeout(() => {
+              history.pushState({branch:true}, '', '/branch');
+              if (history.state.branch && location.pathname === '/branch')
+                document.title = 'History-branch-' + history.length;
+            }, 30);
+          }, {once:true});
+          setTimeout(() => history.go(-49), 30);
+          return;
+        }
         let route = 0;
         addEventListener('popstate', event => {
           ++route;
@@ -108,8 +127,9 @@ def site():
 if __name__ == '__main__':
     app = Path(sys.argv[1]).resolve()
     with TemporaryDirectory() as root:
-        for args, fragment, expected in [(['--title'], '', title), ([], '', summary),
-                                         (['--title'], '#traverse', 'Basket-forward')]:
+        cases = [(['--title'], '', title), ([], '', summary)]
+        cases.extend((['--title'], fragment, expected) for fragment, expected in routes)
+        for args, fragment, expected in cases:
             with site() as port:
                 result = run([app, '-d', '--wait-ms', '1800', '--timeout', '15', *args,
                               f'http://127.0.0.1:{port}/app{fragment}'], cwd=root,

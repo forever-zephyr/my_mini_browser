@@ -175,6 +175,15 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
                 post(button, BM_CLICK)
                 wait(title, lambda: title in text(main) and text(field) == address)
                 print('Win32 same-document history verified', title, address, flush=True)
+        for fragment, expected in webapp.routes:
+            with webapp.site() as port:
+                url = f'http://127.0.0.1:{port}/app{fragment}'
+                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                post(field, WM_KEYDOWN, 13)
+                target_path = '/branch' if fragment == '#limit' else '/basket/42'
+                target_url = f'http://127.0.0.1:{port}{target_path}'
+                wait(expected, lambda: expected in text(main) and text(field) == target_url)
+                print('Win32 scripted history verified', expected, target_path, flush=True)
         post(main, WM_CLOSE)
         assert app.wait(timeout=15) == 0
         print('Win32 address bar, cancel, Save As, Unicode path, 131072 bytes and clean exit verified')

@@ -25,7 +25,36 @@ def prepare_browser_sources(root):
     early = b"    if (isSameDocument) {\n" + same.removesuffix(b"    }") + b"        return;\n    }\n"
     body = setup.replace(marker, marker + early) + cross.removeprefix(b"    ").rstrip()
     path.write_bytes(src[:start] + body + src[end:])
-    return (*files, name)
+    return (*files, name, prepare_history_controller(root))
+
+
+def prepare_history_controller(root):
+    # Blink checks its own forward/back counts before letting a script ask the
+    # host to travel. The fork only increased Blink's offset on new entries.
+    name = "content/browser/PageNavController.cpp"
+    path = root / name
+    src = path.read_bytes().replace(b"\r\n", b"\n")
+    header = b'#include "content/browser/PageNavController.h"'
+    append = b"        m_frameHistoryStates.push_back(frameEntrys);"
+    start = src.index(b"void PageNavController::insertOrReplaceEntry(")
+    end = src.index(b"\n}", start)
+    if src.count(header) != 1 or src.count(append) != 1 or src[start:end].count(b"m_currentOffset = entryIndex;") != 1:
+        raise ValueError("Review session history controller")
+    src = src[:end] + b"""
+    if (m_currentOffset >= 0 && m_currentOffset < static_cast<int>(m_frameHistoryStates.size())) {
+        if (auto* view = frame->View())
+            view->SetHistoryListFromNavigation(m_currentOffset, static_cast<int>(m_frameHistoryStates.size()));
+    }""" + src[end:]
+    src = src.replace(header, header +
+                      b'\n#include "third_party/blink/public/common/history/session_history_constants.h"'
+                      b'\n#include "third_party/blink/public/web/web_view.h"')
+    src = src.replace(append, append + b"""
+        if (m_frameHistoryStates.size() > blink::kMaxSessionHistoryEntries) {
+            m_frameHistoryStates.EraseAt(0);
+            --m_currentOffset;
+        }""")
+    path.write_bytes(src)
+    return name
 
 
 def restrict_defaults(root):
