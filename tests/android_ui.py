@@ -103,6 +103,9 @@ class Page(BaseHTTPRequestHandler):
               html,body{margin:0;height:100%;background:#df4422}</style>
               <script>let n=0; document.title='Session-0';
               document.onclick=()=>document.title='Session-'+(++n);</script>'''
+        elif self.path == '/recover':
+            self.server.recoveries += 1
+            body = f"<!doctype html><script>document.title='Visit-'+{self.server.recoveries}</script>".encode()
         elif self.path == '/page':
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
@@ -241,12 +244,82 @@ def screen(landscape, *, painted=True):
     raise RuntimeError(('Screen did not match orientation and page color', width, height, rgb))
 
 
+def processes():
+    result = {}
+    for name in ['host', 'page0', 'page1', 'page2', 'page3']:
+        process = package if name == 'host' else package + ':' + name
+        pid = adb('shell', 'pidof', process, check=False)
+        if pid:
+            assert pid.isdigit() and int(pid) > 1 and pid not in result.values(), (name, pid)
+            result[name] = pid
+            pids.add(pid)
+    return result
+
+
 def memory(label):
-    report = adb('shell', 'dumpsys', 'meminfo', package)
-    match = re.search(r'TOTAL PSS:\s*(\d+)', report)
-    assert match, 'Missing process memory snapshot'
-    print('AVD process PSS KiB', label, match[1], flush=True)
-    return int(match[1])
+    current = processes()
+    expected = 5 if label.startswith('four') else 2
+    assert len(current) == expected and 'host' in current, (label, current)
+    samples = {}
+    for name, pid in current.items():
+        report = adb('shell', 'dumpsys', 'meminfo', pid)
+        match = re.search(r'TOTAL PSS:\s*(\d+)', report)
+        assert match, ('Missing process memory snapshot', name, pid)
+        samples[name] = int(match[1])
+    assert processes() == current, 'A page exited during sampling'
+    print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
+    return sum(samples.values())
+
+
+def recovery(server):
+    server.rotations = server.recoveries = 0
+    visit('http://127.0.0.1:8765/rotate')
+    find('Session-0')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('Session-1')
+    initial = processes()
+    assert set(initial) == {'host', 'page0'}, initial
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    find('·  Mini Browser')
+    url = 'http://127.0.0.1:8765/recover'
+    visit(url)
+    find('Visit-1')
+    current = processes()
+    assert current == dict(initial, page1=current['page1'])
+    victim = current['page1']
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    assert adb('shell', 'pidof', package+':page1') == victim
+    adb('shell', 'kill', '-9', victim)
+    find('页面已退出', 25)
+    assert find('android.widget.EditText').get('text') == url
+    tap(find('标签页'))
+    tap(find('1  ·  Session-1'))
+    find('·  Session-1')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('Session-2')
+    assert server.rotations == 1 and server.recoveries == 1
+    tap(find('标签页'))
+    tap(find('2  ·  页面已退出'))
+    tap(find('重新访问', button=True))
+    find('Visit-2')
+    recovered = processes()
+    assert recovered['page1'] != victim and server.recoveries == 2
+    assert recovered == dict(initial, page1=recovered['page1'])
+    tap(find('标签页'))
+    tap(find('关闭当前页'))
+    find('·  Session-2')
+    sleep(3)
+    assert processes() == initial
+    print('Android page exit, retained script and restart verified', current, recovered, flush=True)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    deadline = monotonic()+12
+    while monotonic()<deadline:
+        if not any(name.startswith('page') for name in processes()):
+            print('Activity finish released all Android page processes', flush=True)
+            return
+        sleep(.5)
+    raise RuntimeError(('Page left after finish', processes()))
 
 
 def chinese_input(server):
@@ -479,6 +552,13 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
+    if os.getenv('MMB_UI_SUITE') == 'recovery':
+        # Only this fresh Google APIs AVD needs to stop its own test renderer.
+        # Keep the ordinary package unchanged and non-debuggable.
+        assert adb('shell', 'getprop', 'ro.debuggable') == '1'
+        adb('root')
+        adb('wait-for-device')
+        assert adb('shell', 'id', '-u') == '0'
     if os.getenv('MMB_UI_SUITE') == 'dav':
         from apache_dav import apache
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
@@ -503,6 +583,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'recovery':
+            recovery(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'websocket':
             import realtime
             with realtime.site(device_port=8767) as (port, url):
@@ -634,6 +718,7 @@ try:
         history()
         server.shutdown()
 except Exception:
+    print('App processes at failure', processes(), flush=True)
     for pid in pids:
         print(adb('logcat', '--pid', pid, '-d', '-t', '180', check=False))
     print(adb('logcat', '-d', 'MiniBrowser:E', '*:S', check=False))
