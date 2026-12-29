@@ -43,6 +43,15 @@ assets = {
         const receipt = await saved.json();
         result.textContent = receipt.text;
         document.title = 'Basket-' + receipt.amount;
+        let route = 0;
+        addEventListener('popstate', event => {
+          ++route;
+          if (route === 1 && event.state === null && location.pathname === '/app')
+            document.title = 'Items-back';
+          else if (route === 2 && event.state?.amount === amount && location.pathname === '/basket/42')
+            document.title = 'Basket-forward';
+          else document.title = 'Unexpected-route-' + route;
+        });
       }
       load().catch(error => { result.textContent = document.title += '-' + error.message; });
     '''),
@@ -63,7 +72,7 @@ class Basket(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path not in assets:
             return self.send_error(404)
-        self.server.loaded.add(self.path)
+        self.server.loaded.append(self.path)
         self.reply(*assets[self.path])
 
     def do_POST(self):
@@ -80,11 +89,11 @@ class Basket(BaseHTTPRequestHandler):
 @contextmanager
 def site():
     with ThreadingHTTPServer(('127.0.0.1', 0), Basket) as server:
-        server.loaded, server.receipts = set(), []
+        server.loaded, server.receipts = [], []
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server.server_port
-            assert server.loaded == set(assets) and len(server.receipts) == 1, (server.loaded, server.receipts)
+            assert sorted(server.loaded) == sorted(assets) and len(server.receipts) == 1, (server.loaded, server.receipts)
             print('Module import, Fetch, canvas, history and UTF-8 JSON POST verified', flush=True)
         finally:
             server.shutdown()

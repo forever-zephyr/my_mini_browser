@@ -255,6 +255,23 @@ def chinese_input(server):
         adb('uninstall', keyboard, check=False)
 
 
+def history():
+    with webapp.site() as port:
+        adb('reverse', 'tcp:8767', f'tcp:{port}')
+        origin = 'http://127.0.0.1:8767'
+        visit(origin+'/app')
+        find('·  '+webapp.title, 30)
+        field = 'android.widget.EditText'
+        assert find(field).get('text') == origin+'/basket/42'
+        for label, title, path in [('后退', 'Items-back', '/app'), ('前进', 'Basket-forward', '/basket/42')]:
+            button = find(label)
+            assert button.get('enabled') == 'true', label
+            tap(button)
+            find('·  '+title, 25)
+            assert find(field).get('text') == origin+path
+            print('Android same-document history verified', title, path, flush=True)
+
+
 def lifecycle(server):
     pid = adb('shell', 'pidof', package)
     server.rotations = 0
@@ -332,6 +349,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'history':
+            history()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'ime':
             chinese_input(server)
             server.shutdown()
@@ -443,10 +464,7 @@ try:
         adb('shell','input','tap',x,y)
         find('Field-focused',20)
         print('Live tab state, switching, close and retained input verified',flush=True)
-        with webapp.site() as port:
-            adb('reverse', 'tcp:8767', f'tcp:{port}')
-            visit('http://127.0.0.1:8767/app')
-            find('·  '+webapp.title, 30)
+        history()
         server.shutdown()
 except Exception:
     for pid in pids:
@@ -455,7 +473,8 @@ except Exception:
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
-    adb('reverse', '--remove', 'tcp:8767', check=False)
-    adb('reverse', '--remove', 'tcp:8766', check=False)
-    adb('reverse', '--remove', 'tcp:8765', check=False)
+    mappings = adb('reverse', '--list', check=False)
+    for port in ('tcp:8767', 'tcp:8766', 'tcp:8765'):
+        if any(line.split()[-2:-1] == [port] for line in mappings.splitlines()):
+            adb('reverse', '--remove', port, check=False)
     adb('uninstall', package, check=False)

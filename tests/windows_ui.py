@@ -167,6 +167,14 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
             assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
             post(field, WM_KEYDOWN, 13)
             wait('application title', lambda: webapp.title in text(main))
+            basket = f'http://127.0.0.1:{port}/basket/42'
+            wait('pushState address', lambda: text(field) == basket)
+            for control, title, address in [(100, 'Items-back', url), (101, 'Basket-forward', basket)]:
+                button = user.GetDlgItem(main, control)
+                assert button and user.IsWindowEnabled(button), (control, text(field))
+                post(button, BM_CLICK)
+                wait(title, lambda: title in text(main) and text(field) == address)
+                print('Win32 same-document history verified', title, address, flush=True)
         post(main, WM_CLOSE)
         assert app.wait(timeout=15) == 0
         print('Win32 address bar, cancel, Save As, Unicode path, 131072 bytes and clean exit verified')
