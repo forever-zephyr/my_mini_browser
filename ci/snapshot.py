@@ -56,6 +56,8 @@ def inputs():
     for name in ("chromium/chromium", "miniblink108/gen_1", "v8/v8_gin", "util/util"):
         for path in project(name)[1]:
             if "abseil-cpp" in path.parts or "crdtp" in path.parts:
+                if path.name == "raw_logging_empty.cc":
+                    path = path.with_name("raw_logging.cc")
                 yield name, path
             if "zlib" in path.parts and (path.parent.name == "zlib" or path.name == "compression_utils_portable.cc"):
                 yield name, path
@@ -63,6 +65,7 @@ def inputs():
     # the browser's vcxproj only lists the host and generic writers.
     for platform in ("aix", "mac", "zos"):
         yield "v8/v8_2", Path(f"v8/src/snapshot/embedded/platform-embedded-file-writer-{platform}.cc")
+    yield "chromium/chromium", Path("third_party/abseil-cpp/absl/base/internal/throw_delegate.cc")
 
 def compile_file(item):
     name, path = item
