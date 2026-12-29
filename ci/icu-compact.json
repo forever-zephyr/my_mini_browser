@@ -1,7 +1,7 @@
 {
   "localeFilter": {
     "filterType": "language",
-    "includelist": ["root", "en", "zh"]
+    "includelist": ["root", "en", "zh", "yue"]
   },
   "featureFilters": {
     "translit": "exclude",
