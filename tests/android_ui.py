@@ -150,10 +150,10 @@ class Page(BaseHTTPRequestHandler):
                 #box div{width:8000px;height:50000px;background:repeating-linear-gradient(45deg,#abc,#abc 20px,#def 20px,#def 40px)}
               </style><div id="mark"></div><div id="box"><div></div></div>
               <script>
-                const pane=document.querySelector('#box');
+                const pane=document.querySelector('#box'), view=window.visualViewport;
                 let timer, start=0, span=0, hits=0, count=0;
                 function report(){
-                  document.title=['Still',innerWidth,innerHeight,scrollY,pane.scrollLeft,
+                  document.title=['Still',view.width,view.height,view.pageTop,pane.scrollLeft,
                     pane.scrollTop,hits,count,span].map(v=>typeof v==="number"?Math.round(v):v).join('-');
                 }
                 function moved(){
@@ -162,9 +162,9 @@ class Page(BaseHTTPRequestHandler):
                   span=now-start; ++count;
                   clearTimeout(timer);timer=setTimeout(()=>{start=0;report()},300);
                 }
-                window.onscroll=pane.onscroll=moved;
+                window.onscroll=pane.onscroll=view.onscroll=moved;
                 document.onclick=()=>{++hits;report()};
-                window.onresize=report;
+                window.onresize=view.onresize=report;
                 report();
               </script>'''
         elif self.path == '/page':
@@ -427,8 +427,24 @@ def scroll_page(server):
     adb('shell', fast+f'; input tap {tx} {ty}')
     tap(find('1  ·  Still-'))
     assert read('Original tab')[:7] == clicked[:7]
+
+    # A reversed drag must reduce the offset. At a different zoom, compare
+    # in visual-viewport coordinates so the physical movement stays the same.
+    adb('shell', swipe(right, y1, y0, 1100))
+    reverse = read('Reverse drag')
+    assert .78*drag <= clicked[2]-reverse[2] <= 1.28*drag and reverse[3:6] == clicked[3:6]
+    tap(find('菜单'))
+    tap(find('缩放 · 100%'))
+    tap(find('125'))
+    zoomed = read('Zoomed viewport')
+    assert 0 < zoomed[0] < width and zoomed[5] == 1, zoomed
+    adb('shell', swipe(right, y0, y1, 1100))
+    shifted = read('Zoomed drag')
+    target = (y0-y1)*zoomed[0]/(2*cx)
+    assert .78*target <= shifted[2]-zoomed[2] <= 1.28*target, (shifted, target)
+    assert shifted[3:6] == zoomed[3:6]
     assert server.scroll_visits == 2
-    print('Direct two-axis scrolling, fling, interruption and retained page verified', flush=True)
+    print('Two-axis scrolling, fling, interruption, tab switch, reverse and zoom verified', flush=True)
 
 
 def slow_start(server):
