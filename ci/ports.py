@@ -28,7 +28,10 @@ Path("inventory.json").write_text(json.dumps(report, indent=2))
 generator = "mojo/public/tools/bindings/mojom_bindings_generator.py"
 interface = "ui/gfx/mojom/native_handle_types"
 (root / "templates").mkdir(exist_ok=True)
-subprocess.run([sys.executable, generator, "-o", "templates", "precompile"], cwd=root, check=True)
+# The aggregate precompile task also imports legacy Java/Jinja filters.
+sys.path.insert(0, str((root / generator).resolve().parent))
+import mojom_bindings_generator as bindings
+bindings.template_expander.PrecompileTemplates(bindings.LoadGenerators("c++"), str(root / "templates"))
 
 
 def prepare_target(target):
@@ -52,7 +55,7 @@ def prepare_target(target):
                             ("_blink", ["--variant", "blink", "--for_blink"])]:
         subprocess.run([sys.executable, generator, "-o", out, "generate", "-g", "c++",
                         "--bytecode_path", "templates", "--typemap", "gen/" + interface + suffix + "__type_mappings",
-                        *options, interface + ".mojom"], cwd=root, check=True)
+                        *options, "./" + interface + ".mojom"], cwd=root, check=True)
     header = (root / out / (interface + ".mojom-shared.h")).read_text()
     expected = "NativePixmapPlaneDataView" if target == "linux" else "AHardwareBufferHandleDataView"
     if expected not in header or "DXGIHandleDataView" in header:
