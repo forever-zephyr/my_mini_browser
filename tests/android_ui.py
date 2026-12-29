@@ -232,6 +232,13 @@ def chinese_input(server):
     service = keyboard+'/.TestKeyboard'
     assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
     try:
+        # Package installation can finish before the input method service
+        # processes the package-added notification on a cold emulator.
+        deadline = monotonic() + 30
+        while service not in adb('shell', 'ime', 'list', '-a', '-s').splitlines():
+            if monotonic() >= deadline:
+                raise RuntimeError('Test keyboard did not register with the Android input manager')
+            sleep(.4)
         adb('shell', 'ime', 'enable', service)
         adb('shell', 'ime', 'set', service)
         assert adb('shell', 'settings', 'get', 'secure', 'default_input_method') == service

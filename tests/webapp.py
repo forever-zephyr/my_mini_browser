@@ -70,9 +70,10 @@ class Basket(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path != '/favicon.ico':
+            self.server.loaded.append(self.path)
         if self.path not in assets:
             return self.send_error(404)
-        self.server.loaded.append(self.path)
         self.reply(*assets[self.path])
 
     def do_POST(self):

@@ -1,4 +1,31 @@
-"""Apply the same least-privilege view defaults on every target."""
+"""Apply shared view and navigation changes to the pinned runner copy."""
+
+
+def prepare_browser_sources(root):
+    files = remove_debug_bridge(root)
+    # Keep same-document history entirely in Blink. The fork starts a new
+    # HTTP request and builds a response pipe before deciding which kind of
+    # commit it needs, including for a fragment or history.pushState().
+    name = "content/renderer/WebLocalFrameClientImpl.cpp"
+    path = root / name
+    src = path.read_bytes().replace(b"\r\n", b"\n")
+    start = src.index(b"void WebLocalFrameClientImpl::loadHistoryItem(")
+    end = src.index(b"\n}", start)
+    body = src[start:end]
+    marker = b"    blink::HistoryItem* historyItem = item;\n"
+    split = b"    if (!isSameDocument) {\n"
+    if body.count(marker) != 1 or body.count(split) != 1 or body.count(b"beginNavigation(") != 1:
+        raise ValueError("Review the upstream history loader")
+    setup, blocks = body.split(split)
+    cross, same = blocks.split(b"    } else {\n")
+    if (not cross.startswith(b"        impl->CommitNavigation(") or
+            not same.startswith(b"        impl->CommitSameDocumentNavigation(") or
+            not same.endswith(b"\n    }") or b"params->" in same):
+        raise ValueError("Review the history commit arguments")
+    early = b"    if (isSameDocument) {\n" + same.removesuffix(b"    }") + b"        return;\n    }\n"
+    body = setup.replace(marker, marker + early) + cross.removeprefix(b"    ").rstrip()
+    path.write_bytes(src[:start] + body + src[end:])
+    return (*files, name)
 
 
 def restrict_defaults(root):

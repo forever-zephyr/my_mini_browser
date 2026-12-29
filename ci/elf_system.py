@@ -1,6 +1,6 @@
 """Select native POSIX services and a CPU-only offscreen window."""
 import re
-from view_defaults import remove_debug_bridge
+from view_defaults import prepare_browser_sources
 
 
 def cut(code, start, end, replacement=""):
@@ -9,7 +9,7 @@ def cut(code, start, end, replacement=""):
 
 
 def services(root, target, units, changed, patch):
-    changed.update(remove_debug_bridge(root))
+    changed.update(prepare_browser_sources(root))
     base = "base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base/"
     for src in ("rand_util_posix.cc", "files/file_util_posix.cc", "posix/safe_strerror.cc", "log_message.cc",
                 "logging.cc", "strings/cstring_builder.cc", "strings/safe_sprintf_allocator.cc",

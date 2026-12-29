@@ -4,7 +4,7 @@ import re
 import sys
 from build132 import archive, inputs, project, root
 from embed132 import prepare_renderer
-from view_defaults import restrict_defaults
+from view_defaults import prepare_browser_sources, restrict_defaults
 
 index = int(sys.argv[1])
 parts = 20
@@ -12,8 +12,7 @@ if not 0 <= index < parts:
     raise ValueError("Invalid kernel shard")
 prepare_renderer(root)
 restrict_defaults(root)
-from view_defaults import remove_debug_bridge
-remove_debug_bridge(root)
+prepare_browser_sources(root)
 from tls_defaults import secure_sources
 secure_sources(root, windows=True)
 
