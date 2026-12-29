@@ -193,8 +193,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     SendMessageW(field,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入网址");
     if (!field || !SetWindowSubclass(field,edit,1,0)) return 7;
     view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,window,0,px(56),900,650);
-    page=mbGetHostHWND(view);
     if (!view) return 8;
+    page=mbGetHostHWND(view);
     if (!page) return 9;
     if (!SetWindowSubclass(page,edit,1,0)) return 10;
     if (checking) std::fputs("Child window ready\n", stderr);

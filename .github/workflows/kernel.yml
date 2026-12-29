@@ -114,6 +114,11 @@ jobs:
           find fetched -type f \( -name '*.lib' -o -name '*.obj' -o -name 'embedded.S' -o -name 'icudtl.dat' -o -name 'snapshot_blob.bin' \) -exec cp {} combined/ \;
           if [[ -n "$REPAIR" ]]; then cp "replacement/kernel$REPAIR.lib" combined/; fi
           find fetched -type f -name 'kernel*.txt' -exec cp {} combined/ \;
+          find fetched -type f -name 'kernel*.defaults' -exec cp {} combined/ \;
+          if [[ -n "$REPAIR" ]]; then
+            rm -f "combined/kernel$REPAIR.defaults"
+            if [[ -f "replacement/kernel$REPAIR.defaults" ]]; then cp "replacement/kernel$REPAIR.defaults" combined/; fi
+          fi
           if [[ -n "$REPAIR" ]]; then cp "replacement/kernel$REPAIR.txt" combined/; fi
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
           curl -fsSL --retry 3 -o combined/mb.h "https://raw.githubusercontent.com/weolar/miniblink132/$rev/mbvip/core/mb.h"
@@ -151,5 +156,5 @@ jobs:
         with:
           name: windows-x64-development
           path: combined/standalone/MyMiniBrowser.exe
-          retention-days: 2
+          retention-days: 7
           if-no-files-found: error

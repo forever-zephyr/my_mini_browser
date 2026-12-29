@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import sys
+from view_defaults import restrict_defaults
 
 root = Path("upstream")
 report = {}
@@ -73,7 +74,18 @@ def patch_host():
     # The POSIX facade already provides LOWORD/HIWORD. Preserve signed
     # coordinates for pointer events outside the client rectangle.
     view = root / "content/browser/MbWebview.cpp"
+    restrict_defaults(root)
     code = view.read_bytes().decode("latin1").replace("\r\n", "\n")
+    code = '#include "third_party/icu/source/common/unicode/uloc.h"\n#include <cstdio>\n' + code
+    code = code.replace("sprintf_s(", "std::snprintf(")
+    start = code.index("    LANGID langId = GetUserDefaultUILanguage();")
+    end = code.index("    blink::web_pref::WebPreferences", start)
+    code = code[:start] + """    UErrorCode status = U_ZERO_ERROR;
+    char language[ULOC_FULLNAME_CAPACITY]{};
+    uloc_toLanguageTag(uloc_getDefault(), language, sizeof(language), false, &status);
+    const char* preferred = (status == U_ZERO_ERROR && language[0]) ? language : "en";
+""" + code[end:]
+    code = code.replace('preferences.accept_languages = "cn-ZH,cn";', 'preferences.accept_languages = preferred;')
     code = code.replace('#include <windowsx.h>', '''#define GET_X_LPARAM(lp) static_cast<int16_t>(LOWORD(lp))
 #define GET_Y_LPARAM(lp) static_cast<int16_t>(HIWORD(lp))''')
     code = code.replace("#if defined(USE_OZONE)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
@@ -195,7 +207,7 @@ results = {}
 patch_host()
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
     out = prepare_target(target)
-    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=4", "-I" + out]
+    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out]
     opts += ["-I" + item for item in includes]
     opts += [f for f in flags if not f.startswith(("-DV8_OS_", "-DV8_TARGET_", "-DOS_LINUX", "-DUSE_GLIB",
                                                   "-DUSE_AURA", "-DUSE_OZONE", "-DV8_ENABLE_ETW_"))]

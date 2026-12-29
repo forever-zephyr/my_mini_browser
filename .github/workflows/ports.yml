@@ -7,7 +7,7 @@ on:
         description: Also install the old Linux GTK host headers for comparison
         default: false
   push:
-    paths: ['ci/port-check.cpp', 'ci/ports.py', 'core/**', '.github/workflows/ports.yml']
+    paths: ['ci/port-check.cpp', 'ci/ports.py', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
 permissions:
   contents: read
 jobs:

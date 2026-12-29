@@ -8,6 +8,10 @@ from embed132 import embed
 from generate import libraries, link, run, system
 
 archives = [f"kernel{i}.lib" for i in range(20)]
+view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
+marker = Path(Path(view_archive).stem + ".defaults")
+if not marker.is_file() or marker.read_text().strip() != "restricted-v1":
+    sys.exit(f"Rebuild {view_archive} with the restricted view defaults before relinking")
 # Older archives also contained the Android definition of NativeTheme.
 windows, = [a for a in archives if "/layout_theme_win.cc" in Path(a).with_suffix(".txt").read_text()]
 libraries.extend([windows, *(a for a in archives if a != windows)])

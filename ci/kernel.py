@@ -4,12 +4,14 @@ import re
 import sys
 from build132 import archive, inputs, project, root
 from embed132 import prepare_renderer
+from view_defaults import restrict_defaults
 
 index = int(sys.argv[1])
 parts = 20
 if not 0 <= index < parts:
     raise ValueError("Invalid kernel shard")
 prepare_renderer(root)
+restrict_defaults(root)
 for file, count in (("WebURLLoaderManager.cpp", 2), ("WebURLLoaderManagerUtil.cpp", 1),
                     ("websocket/SocketStreamHandleCurl.cpp", 1)):
     source = root / "mbnet" / file
@@ -49,6 +51,8 @@ for name in ("miniblink108/mb_platform", "miniblink108/miniblink108", "chromium/
             raise ValueError(f"Unexpected input: {path}")
         units.setdefault(path, name)
 print("Additional translation units:", len(units))
+view_part = list(units).index(Path("content/browser/MbWebview.cpp")) % parts
+print("View defaults compiled in kernel shard", view_part, flush=True)
 batch = [(name, path) for path, name in units.items()][index::parts]
 # Both implementations define LayoutTheme::NativeTheme. This target is Windows.
 batch = [item for item in batch if item[1].name != "layout_theme_android.cc"]
@@ -60,3 +64,5 @@ if index == 2:
                    "skshaper/src/SkShaper_primitive.cpp"):
         batch.append(("skia/skia", Path("third_party/skia/modules") / source))
 archive("kernel", index, batch)
+if index == view_part:
+    (Path("out") / f"kernel{index}.defaults").write_text("restricted-v1\n")
