@@ -504,15 +504,15 @@ def dav_round_trip(root, endpoint, remote, port):
     print('Apache WebDAV create, update, conflict and pull survived Android restart', flush=True)
 
 
-def stability(server):
-    # Opt-in only. Keep the first document and process alive while cycling
-    # through 12 independent dynamic applications in three other tabs.
-    pid = adb('shell', 'pidof', package)
+def stability(server, cycles):
+    # Keep the first document and its original process alive across cycles.
+    initial = processes()
+    assert set(initial) == {'host', 'page0'}, initial
     server.rotations = 0
     visit('http://127.0.0.1:8765/rotate')
     find('Session-0')
     screen(False)
-    memory('baseline')
+    baseline = memory('baseline')
 
     def application():
         with webapp.site() as port:
@@ -522,17 +522,22 @@ def stability(server):
             assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/branch'
 
     samples = []
-    for cycle in range(1, 5):
+    for cycle in range(1, cycles+1):
         fill_tabs(application)
         peak = memory(f'four-{cycle}')
         close_extra_tabs()
-        find('Session-'+str(cycle-1))
+        before = f'·  Session-{cycle-1}'
+        assert find(before).get('text').endswith(before)
         adb('shell', 'input', 'tap', *screen(False))
-        find('Session-'+str(cycle))
-        assert adb('shell', 'pidof', package) == pid and server.rotations == 1
+        after = f'·  Session-{cycle}'
+        assert find(after).get('text').endswith(after)
         sleep(3)
+        assert processes() == initial and server.rotations == 1, (initial, processes(), server.rotations)
         samples.append((peak, memory(f'after-close-{cycle}')))
-    print('Twelve dynamic tabs opened and closed, original page still live. Four/one PSS KiB:', samples, flush=True)
+    print(3*cycles, 'dynamic tabs opened and closed, original page still live. Four/one PSS KiB:',
+          samples, flush=True)
+    print('PSS KiB baseline, peak, first and last after close:',
+          baseline, max(s[0] for s in samples), samples[0][1], samples[-1][1], flush=True)
 
 
 def lifecycle(server):
@@ -644,8 +649,8 @@ try:
             history()
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'stability':
-            stability(server)
+        if os.getenv('MMB_UI_SUITE') in ('stability', 'endurance'):
+            stability(server, 12 if os.environ['MMB_UI_SUITE'] == 'endurance' else 4)
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'ime':
