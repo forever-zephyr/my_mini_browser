@@ -1,0 +1,157 @@
+name: MiniBlink V8 for ELF
+run-name: V8 ${{ inputs.target }} / ${{ inputs.icu_run }}
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [linux, android]
+        required: true
+      icu_run:
+        type: string
+        required: true
+      parts_run:
+        type: string
+        description: Reuse this workflow's completed archives for the selected target
+        required: false
+permissions:
+  contents: read
+  actions: read
+env:
+  TARGET: ${{ inputs.target }}
+jobs:
+  compile:
+    if: inputs.parts_run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/elf-source.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: objects
+          key: elf-191f82c-v1-${{ inputs.target }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: elf-191f82c-v1-${{ inputs.target }}-${{ matrix.part }}-
+      - run: python3 ci/elf_v8.py ${{ matrix.part }}
+      - uses: actions/cache/save@v4
+        if: "!cancelled()"
+        with:
+          path: objects
+          key: elf-191f82c-v1-${{ inputs.target }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: elf-${{ inputs.target }}-part-${{ matrix.part }}
+          path: out/
+          retention-days: 3
+  link:
+    needs: compile
+    if: "!cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped')"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select source builds
+        env:
+          ICU: ${{ inputs.icu_run }}
+          PARTS: ${{ inputs.parts_run }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verify() {
+            [[ "$1" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
+              jq -e --arg path ".github/workflows/$2.yml" --arg repo "$GITHUB_REPOSITORY" '.path == $path and .head_branch == "main" and .head_repository.full_name == $repo and (.event == "workflow_dispatch" or .event == "push")'
+          }
+          verify "$ICU" icu
+          if [[ -n "$PARTS" ]]; then verify "$PARTS" elf-v8; fi
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: elf-${{ inputs.target }}-part-*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.parts_run || github.run_id }}
+          merge-multiple: true
+          path: combined
+      - uses: actions/download-artifact@v4
+        with:
+          name: icu71-data
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.icu_run }}
+          path: combined
+      - run: bash ci/elf-link.sh bootstrap
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generator-${{ inputs.target }}
+          path: |
+            combined/mksnapshot
+            combined/icudtl.dat
+          retention-days: 3
+  generate:
+    needs: link
+    if: "!cancelled() && needs.link.result == 'success'"
+    runs-on: ${{ inputs.target == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: generator-${{ inputs.target }}
+      - run: |
+          set -euo pipefail
+          chmod +x mksnapshot
+          arch=x64
+          if [[ "$TARGET" == android ]]; then arch=arm64; fi
+          ./mksnapshot --startup-blob=snapshot_blob.bin --embedded-src=embedded.S --embedded-variant=Default --target-arch="$arch" --target-os="$TARGET"
+          sha256sum snapshot_blob.bin embedded.S icudtl.dat | tee SHA256SUMS
+          wc -c snapshot_blob.bin embedded.S
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-${{ inputs.target }}
+          path: |
+            snapshot_blob.bin
+            embedded.S
+            SHA256SUMS
+          retention-days: 5
+  runtime:
+    needs: generate
+    if: "!cancelled() && needs.generate.result == 'success'"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: elf-${{ inputs.target }}-part-*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.parts_run || github.run_id }}
+          merge-multiple: true
+          path: combined
+      - uses: actions/download-artifact@v4
+        with:
+          name: generator-${{ inputs.target }}
+          path: combined
+      - uses: actions/download-artifact@v4
+        with:
+          name: snapshot-${{ inputs.target }}
+          path: combined
+      - run: bash ci/elf-link.sh verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: check-${{ inputs.target }}
+          path: combined/v8-check
+          retention-days: 3
+  execute:
+    needs: runtime
+    if: "!cancelled() && needs.runtime.result == 'success'"
+    runs-on: ${{ inputs.target == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: check-${{ inputs.target }}
+      - run: chmod +x v8-check && ./v8-check
