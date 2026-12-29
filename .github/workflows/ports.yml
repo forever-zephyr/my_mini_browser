@@ -1,0 +1,37 @@
+name: Linux and Android source inputs
+on:
+  workflow_dispatch:
+  push:
+    paths: ['ci/port-check.cpp', 'ci/ports.py', 'core/**', '.github/workflows/ports.yml']
+permissions:
+  contents: read
+jobs:
+  sources:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile portable code for Linux and Android arm64
+        run: |
+          set -euo pipefail
+          clang++ -std=c++20 -static -Os -o linux-check ci/port-check.cpp
+          if readelf -d linux-check | grep NEEDED; then exit 1; fi
+          ./linux-check
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++" \
+            -std=c++20 -Os -static-libstdc++ ci/port-check.cpp -o android-check
+          readelf -h android-check | grep AArch64
+      - name: Compare literal FastMake paths to the pinned source tree
+        run: |
+          set -euo pipefail
+          mkdir upstream
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fsSL --retry 3 --max-time 180 -o source.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
+          tar -xzf source.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.o'
+          python3 ci/ports.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: port-source-inventory
+          path: inventory.json
+          retention-days: 5
