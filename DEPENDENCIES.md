@@ -20,7 +20,7 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52630104589](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52630104589)针对 Windows `1b6ebf4`、Linux `cd4639e` 和 Android `09b0658`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52630104589/artifacts/18190642314)，SHA-256 为 `c1bc1aed8ab6b1cb84e0752f052cd382687d233c420cc61cba823e40a74cf4ac`，预计北京时间 2027-01-29 06:46 到期。
+[运行 52634708400](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52634708400)针对 Windows `1b6ebf4`、Linux `cd4639e` 和 Android `33c7700`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52634708400/artifacts/18192352237)，SHA-256 为 `fa37e36113fba108d7d8018328822860ea1fb61acd343856c4d990dd3b7b9a88`，预计北京时间 2027-01-29 07:15 到期。
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。

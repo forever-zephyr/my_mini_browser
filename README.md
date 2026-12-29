@@ -373,6 +373,18 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 在一次性 x86_64 模拟器上转译执行 ARM64 开发包。[公开 HTTPS 检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633760248)核对了 example.org 和 IANA 示例域名说明页的标题与地址。以下结果不代表真机上的启动速度、内存占用或输入法兼容性。
 
+| 测试对象 | 运行结果 |
+| --- | --- |
+| 普通 APK 的日常操作 | [浏览、配置、中文输入和生命周期](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633657319)通过，覆盖旋转与后台恢复、导航、书签重启后读取，以及通过系统文件选择器保存并核对 131,072 字节附件 |
+| 普通 APK 的页面服务 | [结束一个进程后重开、退出后启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633736343)、[前后台可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633770110)和[跨标签网站数据](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633723177)通过 |
+| 普通 APK 的回环通信 | [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633797211) 验证文本、二进制消息和正常关闭。[分段传输脚本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633748727)连续收到 40 次应用提交回执 |
+| 临时证书副本 | [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633809688) 通过消息交换。[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633823791) 创建、更新、冲突、读取分别返回 201、204、412、200，重启后配置仍生效。普通 APK 不包含该证书 |
+| 启动延迟副本 | [人为延迟第二页 55 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633783641)后，59,791 毫秒时内核就绪，两个页面仍可操作 |
+
+[普通 APK 第四页检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633685510/job/162878063391)保留前三页，四次新建第四页均完成加载和关闭。从创建到内核就绪分别用时 15,579、6,258、4,412 和 4,010 毫秒。另在 [ARM64 Linux 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633685510/job/162878062840)上用同次构建的静态 NDK 程序完成四轮四进程检查。
+
+[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633699634)前，四个页面和宿主的常驻 PSS 合计 474,364 KiB，换出 PSS 470,085 KiB。休眠三个后台页后分别为 122,430 和 171,132 KiB。选回一个标签时没有新请求，手动重新访问才加载该页。原有 `localStorage` 保留，`sessionStorage` 清空。
+
 #### 快速重开标签
 
 [普通旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52631415650)连续重开三次均成功。为了检验退出较慢的情况，`suite=slowexit` 仅在临时测试副本中将第二页的进程终止推迟 9 秒，保持主线程可响应。副本使用原 APK 中逐字节相同的 JNI 库，退出延迟不进入开发包。
