@@ -47,7 +47,7 @@ class Conversation(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.close_connection = True
-        if self.path == '/chat':
+        if self.path == '/page':
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(page)))
@@ -99,7 +99,8 @@ def site(tls=None, device_port=None):
         server.origin = f'{scheme}://127.0.0.1:{device_port or server.server_port}'
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            yield server.server_port, server.origin + '/chat'
+            # The Win32 --check-http runner accepts exactly this loopback path.
+            yield server.server_port, server.origin + '/page'
             assert server.completed.wait(2), 'Missing text or close frame'
             print('WebSocket origin, UTF-8 exchange and normal close verified', scheme, flush=True)
         finally:
@@ -142,10 +143,14 @@ if __name__ == '__main__':
             with site(context) as (_, url):
                 env = dict(os.environ, MMB_CA_FILE=str(cert), XDG_CONFIG_HOME=temp, LOCALAPPDATA=temp)
                 args = ['--check-http'] if windows else ['-d', '--title', '--timeout', '12', '--wait-ms', '3000']
+                log = Path(temp) / 'gui-check.log'
+                if windows:
+                    log.unlink(missing_ok=True)
                 result = subprocess.run([app, *args, url], cwd=temp, env=env, timeout=30,
                                         stdout=subprocess.PIPE, text=True)
                 if windows:
-                    print((Path(temp) / 'gui-check.log').read_text(errors='replace')[-1500:])
+                    assert log.is_file(), ('No GUI check log', result)
+                    print(log.read_text(errors='replace')[-1500:])
                 elif result.returncode < 0:
                     diagnose_linux([app, *args, url], temp, env)
                 assert result.returncode == 0 and (windows or result.stdout.strip() == 'Mini-42'), result
