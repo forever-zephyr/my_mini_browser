@@ -21,6 +21,7 @@ user.GetWindowThreadProcessId.argtypes = [wt.HWND, ct.POINTER(wt.DWORD)]
 user.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]
 user.GetDlgItem.argtypes = [wt.HWND, ct.c_int]
 user.GetDlgItem.restype = wt.HWND
+user.GetDlgCtrlID.argtypes = [wt.HWND]
 user.IsWindowVisible.argtypes = [wt.HWND]
 user.IsWindowEnabled.argtypes = [wt.HWND]
 user.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
@@ -87,6 +88,21 @@ def find(parent, kind, label):
     return wait(label, lambda: next((h for h in windows(parent, kind) if label in text(h)), None))
 
 
+def filename_control(dialog):
+    # The Explorer dialog can hide known extensions. Its classic file-name
+    # combo has id cmb13 (0x47c), or the edit control itself has id edt1.
+    edits = windows(dialog, 'Edit')
+    if not edits:
+        return None
+    for combo in windows(dialog, 'ComboBox'):
+        if user.GetDlgCtrlID(combo) == 0x47c:
+            children = windows(combo, 'Edit')
+            if len(children) == 1:
+                return children[0]
+    return next((edit for edit in edits if user.GetDlgCtrlID(edit) == 0x480 or
+                 text(edit).casefold() in ('download', 'download.bin')), None)
+
+
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path not in ('/cancel', '/save'):
@@ -118,7 +134,12 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
             find(prompt, 'Static', '131072')
             post(user.GetDlgItem(prompt, IDYES), BM_CLICK)
             dialog = find(None, '#32770', '保存附件')
-            name = find(dialog, 'Edit', 'download.bin')
+            try:
+                name = wait('file name control', lambda: filename_control(dialog))
+            except TimeoutError:
+                for kind in ('Edit', 'ComboBox', 'ComboBoxEx32', 'Button', 'DirectUIHWND'):
+                    print(kind, [(user.GetDlgCtrlID(h), ascii(text(h))) for h in windows(dialog, kind)])
+                raise
             assert send(name, WM_SETTEXT, 0, ct.create_unicode_buffer(str(target)))
             assert text(name) == str(target)
             post(user.GetDlgItem(dialog, IDCANCEL if path == '/cancel' else IDOK), BM_CLICK)
