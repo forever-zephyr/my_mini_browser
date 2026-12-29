@@ -1,33 +1,42 @@
 #!/usr/bin/env bash
-# The local Apache or WSS CA belongs to one test-only APK on a fresh Actions AVD.
-# Do not install a system CA, change TLS verification or publish this package.
+# Build one disposable test-only APK with either a loopback CA or a startup
+# delay. Do not change system trust, weaken TLS verification or publish it.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss ]]
+[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
 work="$1"
 mkdir "$work/classes" "$work/dex"
-python3 - "$work" <<'PY'
+python3 - "$work" "$MMB_UI_SUITE" <<'PY'
 from base64 import b64encode
 from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
-cert = b64encode((root / "root.pem").read_bytes()).decode("ascii")
-source = Path("android/Browser.java").read_text()
-anchor = "            for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {"
-assert source.count(anchor) == 1
-(root / "Browser.java").write_text(source.replace(anchor,
-    '            out.write(Base64.decode("' + cert + '",Base64.DEFAULT));\n' + anchor))
+browser = Path("android/Browser.java").read_text()
+service = Path("android/PageService.java").read_text()
+if sys.argv[2] == "startup":
+    anchor = "                    Browser.start("
+    assert service.count(anchor) == 1
+    service = service.replace(anchor,
+        "                    if (this instanceof Second) SystemClock.sleep(55000);\n" + anchor)
+else:
+    cert = b64encode((root / "root.pem").read_bytes()).decode("ascii")
+    anchor = "            for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {"
+    assert browser.count(anchor) == 1
+    browser = browser.replace(anchor,
+        '            out.write(Base64.decode("' + cert + '",Base64.DEFAULT));\n' + anchor)
+(root / "Browser.java").write_text(browser)
+(root / "PageService.java").write_text(service)
 manifest = Path("android/AndroidManifest.xml").read_text()
 assert manifest.count("<application ") == 1
 (root / "AndroidManifest.xml").write_text(manifest.replace(
     "<application ", '<application android:testOnly="true" '))
 PY
-javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work/Browser.java" android/{Pages,PageService}.java
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work"/{Browser,PageService}.java android/Pages.java
 "$bt/d8" --lib "$sdk" --min-api 26 --output "$work/dex" "$work"/classes/org/minibrowser/mmb/dev/*.class
 "$bt/aapt2" link -I "$sdk" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 so=lib/arm64-v8a/libmmb.so
@@ -36,7 +45,7 @@ unzip -q MiniBrowser-dev.apk "$so" -d "$work"
 (cd "$work" && zip -q -0 base.apk "$so")
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
 keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass android -alias test \
-  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable TLS emulator'
+  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable test emulator'
 "$bt/apksigner" sign --ks "$work/test.jks" --ks-pass pass:android --out "$work/test.apk" "$work/aligned.apk"
 "$bt/apksigner" verify "$work/test.apk"
 unzip -p "$work/test.apk" "$so" | cmp - "$work/$so"

@@ -275,14 +275,15 @@ def memory(label):
 
 
 def slow_start(server):
-    # Suspend only the bound secondary page in this new Actions AVD. Make
-    # startup cross the former 45 s limit while keeping the Activity live.
-    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    # Only the test copy delays the second engine thread, leaving both
+    # service and Activity main loops free to process messages and timeouts.
+    server.rotations = server.recoveries = 0
+    visit('http://127.0.0.1:8765/rotate')
+    find('·  Session-0')
     initial = processes()
     assert set(initial) == {'host', 'page0'}, initial
     tap(find('标签页'))
     tap(find('新建标签页'))
-    name = package+':page1'
     deadline = monotonic()+35
     while monotonic()<deadline:
         events = adb('logcat', '-d', '--pid', initial['host'], 'MiniBrowser:I', '*:S')
@@ -292,23 +293,26 @@ def slow_start(server):
         sleep(.15)
     else:
         raise RuntimeError('Second page did not bind')
-    pid = processes()['page1']
-    assert adb('shell', 'pidof', name) == pid
-    try:
-        adb('shell', 'kill', '-STOP', pid)
-        find('正在启动浏览内核', 12)
-        sleep(47)
-        find('正在启动浏览内核', 10)
-        assert processes() == dict(initial, page1=pid)
-    finally:
-        if adb('shell', 'pidof', name, check=False) == pid:
-            adb('shell', 'kill', '-CONT', pid)
+    after_limit = monotonic()+46
+    current = processes()
+    assert current == dict(initial, page1=current['page1'])
+    find('正在启动浏览内核', 12)
+    sleep(max(0, after_limit-monotonic()))
+    find('正在启动浏览内核', 7)
+    assert processes() == current
     find('·  Mini Browser', 65)
-    server.recoveries = 0
+    events = adb('logcat', '-d', '--pid', initial['host'], 'MiniBrowser:I', '*:S')
+    elapsed = re.findall(r'Engine ready in slot 1 after (\d+) ms', events)
+    assert len(elapsed) == 1 and int(elapsed[0]) >= 55000, elapsed
     visit('http://127.0.0.1:8765/recover')
-    find('Visit-1')
-    assert processes() == dict(initial, page1=pid) and server.recoveries == 1
-    print('Slow engine startup passed 45 seconds and retained both original page processes', flush=True)
+    find('·  Visit-1')
+    tap(find('标签页'))
+    tap(find('1  ·  Session-0'))
+    find('·  Session-0')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-1')
+    assert processes() == current and server.recoveries == server.rotations == 1
+    print('Slow engine startup verified in', elapsed[0], 'ms, both tabs active', current, flush=True)
 
 
 def recovery(server):
@@ -462,10 +466,8 @@ def close_extra_tabs():
         assert find('标签页').get('text') == str(n)
 
 
-def install_tls_copy(root):
-    # This temporary app trusts this runner's loopback certificate in addition
-    # to system roots. The original APK and the AVD trust store are untouched.
-    subprocess.run(['bash', 'ci/android-dav.sh', str(root)], check=True)
+def install_test_copy(root):
+    subprocess.run(['bash', 'ci/android-test-copy.sh', str(root)], check=True)
     assert 'Success' in adb('install', '-t', '--no-streaming', str(root / 'test.apk'))
 
 
@@ -479,7 +481,7 @@ def socket_exchange(tls=None):
 
 
 def dav_round_trip(root, endpoint, remote, port):
-    install_tls_copy(root)
+    install_test_copy(root)
     adb('reverse', 'tcp:8768', f'tcp:{port}')
     start()
     find('·  Mini Browser', 100)
@@ -647,7 +649,7 @@ try:
                             '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, capture_output=True)
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.load_cert_chain(cert, key)
-            install_tls_copy(root)
+            install_test_copy(root)
             start()
             find('0.1.0-dev  ·  Mini Browser', 100)
             socket_exchange(tls)
@@ -657,7 +659,11 @@ try:
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
             dav_round_trip(Path(temp), *endpoint)
         sys.exit(0)
-    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
+    if os.getenv('MMB_UI_SUITE') == 'startup':
+        with TemporaryDirectory() as temp:
+            install_test_copy(Path(temp))
+    else:
+        assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
     if os.getenv('MMB_PUBLIC_SITES')=='true':
         start()
         find('0.1.0-dev  ·  Mini Browser',100)
