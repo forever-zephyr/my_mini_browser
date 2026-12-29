@@ -2,8 +2,11 @@
 #include FT_FREETYPE_H
 #include <stdio.h>
 
+// AArch64 Bionic's static executable TLS block must be aligned to 64 bytes.
+// Use a per-thread library as required when rendering without a shared lock.
+_Alignas(64) static _Thread_local FT_Library library;
+
 int main(int argc, char **argv) {
-    FT_Library library;
     FT_Face face;
     if (argc != 2 || FT_Init_FreeType(&library)) return 1;
     if (FT_New_Face(library, argv[1], 0, &face)) {

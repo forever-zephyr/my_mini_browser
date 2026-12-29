@@ -143,22 +143,6 @@ extern "C" const int MiniV8SnapshotSize;
     platform.write_bytes((code_platform[:start] + "".join(styles) + code_platform[end:]).encode("latin1"))
     code = code.replace("#if defined(USE_OZONE)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
     code = code.replace("#else\n        if (IsLinuxOpenglDraw()", "#elif defined(MINI_GTK_HOST)\n        if (IsLinuxOpenglDraw()")
-    start = code.index("#if 0 // defined(OS_WIN)\n    mbPaintBitUpdatedCallback")
-    end = code.index("#endif", start)
-    # The updater holds the bitmap lock until onPaintUpdatedInUiThread
-    # returns. The receiving host must copy any pixels it needs to retain.
-    code = code[:start] + """#if !defined(MINI_GTK_HOST)
-    auto callback = getClosure().m_PaintBitUpdatedCallback;
-    if (callback && m_bitmapByte && !m_bitmapByteSize.IsEmpty()) {
-        gfx::Rect damage(x, y, cx, cy);
-        damage.Intersect(gfx::Rect(m_bitmapByteSize));
-        if (!damage.IsEmpty()) {
-            mbRect rect(damage.x(), damage.y(), damage.width(), damage.height());
-            callback(getWebviewHandle(), getClosure().m_PaintBitUpdatedParam, m_bitmapByte,
-                     &rect, m_bitmapByteSize.width(), m_bitmapByteSize.height());
-        }
-    }
-""" + code[end:]
     view.write_bytes(code.encode("latin1"))
     # Keep the MiniBlink compatibility HWND distinct from an Ozone widget
     # or ANativeWindow. GTK alone needs an additional Cairo backing store.
@@ -169,6 +153,17 @@ extern "C" const int MiniV8SnapshotSize;
         if ext == "h":
             code = '#include <windows.h>\n' + code
         else:
+            code = '#include "core/frame.hpp"\n' + code
+            code = code.replace("    bool m_isPostDamageRect = false;",
+                                "    std::shared_ptr<mini::Frames> m_frames = std::make_shared<mini::Frames>();\n"
+                                "    bool m_isPostDamageRect = false;")
+            code = code.replace("        m_isLayeredWnd = (WS_EX_LAYERED", "        m_isLayeredWnd = m_hwnd && (WS_EX_LAYERED")
+            code = code.replace("    webview->onAllocatedBitmapMemory(pixelSize, surface, bitmap, lock);",
+                                "#if defined(MINI_GTK_HOST)\n    webview->onAllocatedBitmapMemory(pixelSize, surface, bitmap, lock);\n#endif")
+            start = code.index("    int64_t webviewId = m_mbwebviewId;", code.index("void OffscreenWindowUpdater::Draw("))
+            end = code.index("    runDrawCallback(m_mbwebviewId,", start)
+            code = (code[:start] + '#if !defined(MINI_GTK_HOST)\n#include "ci/offscreen_draw.inc"\n#else\n'
+                    + code[start:end] + "#endif\n" + code[end:])
             code = code.replace('#include "skia/ext/skia_utils_win.h"', '#include "third_party/skia/include/core/SkCanvas.h"')
             code = code.replace("#if !BUILDFLAG(IS_WIN)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
             code = code.replace("#if BUILDFLAG(IS_LINUX)\n    cairo_surface_t", "#if defined(MINI_GTK_HOST)\n    cairo_surface_t")
@@ -178,6 +173,16 @@ extern "C" const int MiniV8SnapshotSize;
         file.write_text(code)
     device = root / "components/viz/service/display_embedder/software_output_device_winlinux.cc"
     code = device.read_text(encoding="utf-8-sig").replace("#include <cairo.h>", "")
+    # Every BeginPaintDelegated acquires canvas_lock_, including empty damage.
+    code = code.replace("    if (intersected_damage_rect.IsEmpty())\n        return;\n", "")
+    code = code.replace("    if (!canvas_) {\n        canvas_lock_.Release();",
+                        "    if (!canvas_ || damage_rect.IsEmpty()) {\n        canvas_lock_.Release();")
+    code = code.replace("bitmap_pixels = (uint8_t*)malloc(required_bytes);",
+                        "bitmap_pixels = (uint8_t*)calloc(1, required_bytes);\n    CHECK(bitmap_pixels);")
+    code = code.replace("    if (bitmap_pixels_)\n        free(bitmap_pixels_);\n#else",
+                        "    canvas_.reset();\n    free(bitmap_pixels_);\n#else")
+    code = code.replace("    if (has_transparent_background_canvas_) {\n        transparent_background_canvas_->clear",
+                        "    if (transparent_background_canvas_) {\n        transparent_background_canvas_->clear")
     device.write_text(code)
     host = root / "content/viz/VizHost.cpp"
     host.write_bytes(host.read_bytes().replace(b'm_widget(/*widget*/ nullptr)', b'm_widget(gfx::kNullAcceleratedWidget)'))
@@ -284,7 +289,7 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
     out = prepare_target(target)
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out,
             "-I../ft-" + target + "/include", "-I../freetype/include"]
-    opts += ["-I" + item for item in includes]
+    opts += ["-I" + item for item in includes] + ["-I.."]
     opts += [f for f in flags if not f.startswith(("-DV8_", "-DCPPGC_", "-DBUILDING_V8_SHARED", "-DOS_LINUX",
                                                   "-DUSE_GLIB", "-DUSE_AURA", "-DUSE_OZONE"))]
     opts += ["-D" + flag for flag in v8_defines(target)]
