@@ -1,5 +1,6 @@
 """Run a small shopping-list application on a real, isolated HTTP origin."""
 from contextlib import contextmanager
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from subprocess import run
@@ -39,9 +40,25 @@ assets = {
         const limit = location.hash === '#limit';
         history.pushState({amount}, '', '/basket/' + amount);
         if (history.state.amount !== amount || location.pathname !== '/basket/42') throw Error('route');
+        document.title = 'WebCrypto';
+        const body = JSON.stringify({item:items[0].name, amount:history.state.amount});
+        const bytes = new TextEncoder().encode(body);
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        const checksum = Array.from(digest, n => n.toString(16).padStart(2,'0')).join('');
+        // Only exercise public browser APIs on this temporary loopback origin.
+        // Neither the ephemeral key nor the local round trip goes on the wire.
+        for (const name of ['AES-CBC', 'AES-CTR']) {
+          document.title = name;
+          const key = await crypto.subtle.generateKey({name, length:128}, false, ['encrypt','decrypt']);
+          const iv = crypto.getRandomValues(new Uint8Array(16));
+          const algorithm = name === 'AES-CBC' ? {name,iv} : {name,counter:iv,length:64};
+          const encoded = await crypto.subtle.encrypt(algorithm, key, bytes);
+          const decoded = await crypto.subtle.decrypt(algorithm, key, encoded);
+          if (new TextDecoder().decode(decoded) !== body) throw Error('round trip');
+        }
         document.title = 'Saving';
-        const saved = await fetch('/save', {method:'POST', headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({item:items[0].name, amount:history.state.amount})});
+        const saved = await fetch('/save', {method:'POST', body,
+          headers:{'Content-Type':'application/json','X-Body-SHA256':checksum}});
         if (!saved.ok) throw Error('save');
         const receipt = await saved.json();
         result.textContent = receipt.text;
@@ -104,7 +121,10 @@ class Basket(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length', '0'))
         if self.path != '/save' or not 0 < n <= 1024 or self.headers.get_content_type() != 'application/json':
             return self.send_error(400)
-        data = json.loads(self.rfile.read(n))
+        body = self.rfile.read(n)
+        if self.headers.get('X-Body-SHA256') != sha256(body).hexdigest():
+            return self.send_error(422, 'Unexpected UTF-8 body digest')
+        data = json.loads(body)
         if data != {'item': '书', 'amount': 42}:
             return self.send_error(422)
         self.server.receipts.append(data)
@@ -119,7 +139,7 @@ def site():
         try:
             yield server.server_port
             assert sorted(server.loaded) == sorted(assets) and len(server.receipts) == 1, (server.loaded, server.receipts)
-            print('Module import, Fetch, canvas, history and UTF-8 JSON POST verified', flush=True)
+            print('Module import, Fetch, canvas, history, WebCrypto and UTF-8 JSON POST verified', flush=True)
         finally:
             server.shutdown()
 
