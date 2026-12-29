@@ -34,7 +34,7 @@ jobs:
           set "MSYS2_PATH_TYPE=inherit"
           set "CHERE_INVOKING=1"
           C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed make diffutils && bash ci/native-media.sh" || exit /b 1
-          cl /nologo /MT /O1 /Iupstream\third_party\ffmpeg tests\media.c out\avformat.lib out\avcodec.lib out\avutil.lib ws2_32.lib secur32.lib bcrypt.lib /Fe:media-check.exe || exit /b 1
+          cl /nologo /MT /O1 /Iupstream\third_party\ffmpeg tests\media.c out\avformat.lib out\avcodec.lib out\avutil.lib ws2_32.lib secur32.lib bcrypt.lib advapi32.lib /Fe:media-check.exe || exit /b 1
           media-check.exe || exit /b 1
           dumpbin /dependents media-check.exe > out\imports.txt || exit /b 1
           findstr /i "ffmpeg avcodec avformat avutil" out\imports.txt && exit /b 1

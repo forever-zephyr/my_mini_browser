@@ -31,5 +31,5 @@ change("build/miniblink/miniblink.vcxproj",
        (r'/FORCE:UNRESOLVED ', '', 6),
        (r'<DelayLoadDLLs>ffmpeg(?:_x64)?\.dll;%\(DelayLoadDLLs\)</DelayLoadDLLs>',
         '', 4),
-       ('<AdditionalDependencies>', '<AdditionalDependencies>avformat.lib;avcodec.lib;avutil.lib;', 9))
+       ('<AdditionalDependencies>', '<AdditionalDependencies>avformat.lib;avcodec.lib;avutil.lib;advapi32.lib;', 9))
 Path("out/mb49-static.diff").write_text("".join(patch), encoding="latin-1", newline="\n")

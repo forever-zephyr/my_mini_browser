@@ -65,6 +65,9 @@ def compile_file(item):
     args = project(name)[0].copy()
     if path.suffix != ".c":
         args.append("/std:c++20")
+    if path.name == "push_registers_asm_x64.cc":
+        # This file uses %register operands. clang-cl 19 defaults to Intel syntax.
+        args.append("/clang:-masm=att")
     key = sha256(version + repr((args, path.as_posix())).encode() + (root / path).read_bytes()).hexdigest()
     obj = cache / (key[:20] + ".obj")
     if obj.exists():
