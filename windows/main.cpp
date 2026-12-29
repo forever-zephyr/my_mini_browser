@@ -176,7 +176,16 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
-    checking = std::wstring_view(args)==L"--check";
+    std::wstring_view parameters(args);
+    std::string checkUrl;
+    if (parameters.starts_with(L"--check-http http://127.0.0.1:")) {
+        auto text=parameters.substr(13);
+        auto port=text.substr(17,text.find('/',17)-17);
+        if (!text.ends_with(L"/page") || text.size()!=17+port.size()+5 ||
+            !mini::valid_port(utf8Text(std::wstring(port)))) return 15;
+        checkUrl=utf8Text(std::wstring(text));
+    }
+    checking = parameters==L"--check" || !checkUrl.empty();
     if (checking) {
         std::freopen("gui-check.log", "w", stderr);
         std::freopen("gui-output.log", "w", stdout);
@@ -223,7 +232,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (checking) {
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
-        mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
+        if (checkUrl.empty())
+            mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
+        else {
+            SetWindowTextW(field,wide(checkUrl.c_str()).c_str());
+            PostMessageW(window,navigate,0,0);
+        }
         try {
             auto checkDir=mini::fs::temp_directory_path()/(L"mmb-check-"+std::to_wstring(GetCurrentProcessId()));
             if (!mini::fs::create_directory(checkDir)) return 13;

@@ -61,4 +61,5 @@ link(str(app), "browser.obj", "profile.obj", "webdav.obj", "v8-memory.obj", "set
 run("dumpbin", "/dependents", str(app))
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
 subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
+subprocess.run([sys.executable, "../../tests/navigation.py", app.name], cwd=app.parent, check=True, timeout=65)
 print("Win32 navigation field, title and Blink child window: OK", flush=True)

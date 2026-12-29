@@ -119,3 +119,21 @@ bookmark=https://example.org/docs
 在 Actions 运行 **Static network from source**，再将成功的运行号传给 **Static settings and HTTPS WebDAV** 的 `network_run`。网络构建固定 [OpenSSL 3.5.10](https://github.com/openssl/openssl/tree/938b2b47eb2a7c2d12fd0f23aa14b560249883ca)（Apache 2.0）和 [curl 8.24.0](https://github.com/curl/curl/tree/e84766b621302deca6061aa5687a24e73bfaabbe)（curl 许可），产物附带许可。测试服务仅在运行器回环地址监听，用临时证书、文件和两份客户端配置验证读写、版本冲突和拒绝错误响应。[源码构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52497622980)和[两端静态验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52499446539)均已通过，尚未验证具体第三方 WebDAV 服务。
 
 [加入设置的 Windows 开发构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52501289325)使用提交 `56b72c7`。共享配置和 HTTPS 测试通过，窗口检查包括保存、重新载入缩放和离线 DOM 标题。GUI 从 70,450,176 字节压至 27,972,096 字节。[临时 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52501289325/artifacts/18136891322) 保留到北京时间 2027-01-05 18:32，SHA-256 为 `786b3c447124d5a78cd743b708c7d6b4f9ea61db54869b4f0709aabf10d9a488`。尚未验证公网导航。
+
+## Linux CLI 开发入口
+
+`linux/command.cpp` 解析参数，读取本地配置并执行同步。默认路径是 `$XDG_CONFIG_HOME/my-mini-browser/settings.mmb`，未定义时使用 `$HOME/.config/my-mini-browser/settings.mmb`。`linux/main.cpp` 用离屏 MiniBlink 获取主文档的正文或标题，页面输出到 stdout，带时间戳的日志输出到 stderr。当前在验证参数处理与宿主编译，尚未交付链接后的 Linux 浏览器。
+
+```sh
+mmb --version
+mmb --verison
+mmb -h
+mmb example.org
+mmb --home example.org --zoom 115 --bookmark example.org/docs --export settings.mmb
+mmb -d -color --title --timeout 45 --open-home
+mmb --import settings.mmb --list
+mmb --push
+mmb --pull
+```
+
+WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定。详细日志开关 `-d`、`-debug`、`--debug`、`-v` 互为别名。只有指定 `-color` 且标准错误连接到支持颜色的终端时才启用颜色。`NO_COLOR` 可禁止着色。

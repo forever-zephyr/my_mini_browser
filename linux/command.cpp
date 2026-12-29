@@ -1,0 +1,138 @@
+#include "command.hpp"
+#include <cstdlib>
+#include <ctime>
+#include <iostream>
+#include <optional>
+#include <unistd.h>
+
+namespace mini {
+namespace {
+bool debug, color;
+std::string env(const char* name) {
+    auto* value = std::getenv(name);
+    return value ? value : "";
+}
+fs::path default_path() {
+    fs::path dir=env("XDG_CONFIG_HOME");
+    if (!dir.is_absolute()) {
+        dir=env("HOME");
+        if (!dir.is_absolute()) throw std::runtime_error("Set HOME or provide --config FILE");
+        dir/=".config";
+    }
+    return dir/"my-mini-browser"/"settings.mmb";
+}
+int number(std::string_view value, int low, int high) {
+    int n{};
+    auto result=std::from_chars(value.data(),value.data()+value.size(),n);
+    if (result.ec!=std::errc{} || result.ptr!=value.data()+value.size() || n<low || n>high)
+        throw std::runtime_error("Numeric argument out of range");
+    return n;
+}
+std::string url(std::string_view s) {
+    auto normalized=address(s);
+    if (normalized.empty()) throw std::runtime_error("Use an HTTP or HTTPS address");
+    return normalized;
+}
+constexpr auto usage=R"(用法  mmb [选项] [网址]
+  网址                        省略协议时使用 HTTPS，默认输出页面正文
+  --title                     只打印页面标题
+  --timeout 秒                加载时限 1 到 300 秒，默认 30
+  --config 文件               默认 $XDG_CONFIG_HOME/my-mini-browser/settings.mmb
+                              XDG_CONFIG_HOME 未指定时使用 $HOME/.config
+  --home 网址                 保存主页，使用 - 恢复为空
+  --open-home                 访问已保存的主页
+  --zoom 百分比               保存缩放 50 到 300，默认 100
+  --bookmark 网址             添加书签，可重复
+  --list                      列出书签
+  --import 文件               导入并替换本地配置
+  --export 文件               导出配置，不包含同步凭据
+  --pull                      从 WebDAV 下载并替换本地配置，建议先导出
+  --push                      上传到 WebDAV，拒绝覆盖未知或已更改的版本
+  -d, -debug, --debug, -v     显示详细诊断，默认关闭
+  -color                      在支持颜色的终端启用彩色日志，默认关闭
+  -h, --help                  显示帮助，无参数时也显示帮助
+  --version, --verison        显示版本
+WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_PASSWORD
+用于可选认证。MMB_CA_FILE 可指定自定义 PEM 信任库。下载与导入互斥，下载与上传互斥。
+默认示例  mmb example.org
+完整示例  mmb -d -color --config ./settings.mmb --import ./backup.mmb --home example.org \
+            --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --title --open-home
+同步示例  mmb --pull --list
+)";
+}
+
+void log_line(std::string_view message,bool detail) {
+    if (detail && !debug) return;
+    auto now=std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now,&local);
+    char prefix[32]{};
+    std::strftime(prefix,sizeof(prefix),"%Y-%m-%d %H:%M:%S",&local);
+    std::cerr << prefix << (color ? " \033[36m" : " ") << (detail ? "[debug] " : "[mmb] ");
+    for (unsigned char ch : message) std::cerr.put(ch<32 || ch==127 ? ' ' : ch);
+    std::cerr << (color ? "\033[0m" : "") << '\n';
+}
+
+Request command(int argc,char** argv) {
+    Request req;
+    if (argc==1) { std::cout<<usage; return {}; }
+    bool pull=false,push=false,list=false,open=false;
+    std::optional<int> zoom;
+    std::optional<std::string> home;
+    std::vector<std::string> bookmarks;
+    fs::path path,input,output;
+    for (int i=1;i<argc;++i) {
+        std::string_view opt=argv[i];
+        auto value=[&]() -> std::string {
+            if (++i>=argc || !*argv[i]) throw std::runtime_error("Missing option value");
+            return argv[i];
+        };
+        if (opt=="--version" || opt=="--verison") { std::cout<<"My Mini Browser "<<version<<'\n'; return {}; }
+        if (opt=="-h" || opt=="--help") { std::cout<<usage; return {}; }
+        if (opt=="-d" || opt=="-debug" || opt=="--debug" || opt=="-v") debug=true;
+        else if (opt=="-color") color=isatty(STDERR_FILENO) && !env("TERM").empty() && env("TERM")!="dumb" && !std::getenv("NO_COLOR");
+        else if (opt=="--title") req.title=true;
+        else if (opt=="--config") path=value();
+        else if (opt=="--timeout") req.timeout=number(value(),1,300);
+        else if (opt=="--zoom") zoom=number(value(),50,300);
+        else if (opt=="--home") { auto s=value(); home=s=="-" ? "" : url(s); }
+        else if (opt=="--open-home") open=true;
+        else if (opt=="--bookmark") bookmarks.push_back(url(value()));
+        else if (opt=="--import") input=value();
+        else if (opt=="--export") output=value();
+        else if (opt=="--push") push=true;
+        else if (opt=="--pull") pull=true;
+        else if (opt=="--list") list=true;
+        else if (opt.starts_with('-') || !req.url.empty()) throw std::runtime_error("Unknown option or extra URL. See -h");
+        else req.url=url(opt);
+    }
+    bool edit=zoom || home || !bookmarks.empty() || !input.empty();
+    if ((pull && (push || !input.empty())) || (open && !req.url.empty()))
+        throw std::runtime_error("Conflicting operations");
+    if (req.url.empty() && !open && !pull && !push && !edit && output.empty() && !list)
+        throw std::runtime_error("Specify a URL or settings operation. See -h");
+    if (path.empty()) path=default_path();
+    log_line("Reading settings");
+    log_line("Profile format MMB/1",true);
+    DavEndpoint server;
+    if (pull || push)
+        server={env("MMB_DAV_URL"),env("MMB_DAV_USER"),env("MMB_DAV_PASSWORD"),env("MMB_CA_FILE")};
+    if (pull) { log_line("Downloading settings"); pull_profile(path,server); }
+    auto settings=input.empty() ? load_profile(path) : Settings::decode(read_file(input));
+    if (zoom) settings.zoom=*zoom;
+    if (home) settings.home=*home;
+    for (const auto& item: bookmarks) settings.add(item);
+    if (open) req.url=url(settings.home);
+    req.zoom=settings.zoom;
+    if (edit) { replace_file(path,settings.encode()); log_line("Settings saved"); }
+    if (!output.empty()) { replace_file(output,settings.encode()); log_line("Settings exported"); }
+    if (push) { log_line("Uploading settings"); push_profile(path,server); }
+    if (list) for (const auto& entry:settings.favorites) std::cout<<entry<<'\n';
+    if (!req.url.empty()) {
+        auto storage=fs::absolute(path).parent_path()/"LocalStorage";
+        fs::create_directories(storage);
+        if (setenv("MMB_STORAGE_DIR",storage.c_str(),1)) throw std::runtime_error("Cannot configure storage");
+    }
+    return req;
+}
+}

@@ -18,7 +18,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Linux 与 Android 页面内核 · in progress**　`ci/elf_manifest.py` 分别解析 7,461 和 7,445 个候选路径。`ci/ports.py` 复用 V8 编译宏，每端已编译 26 个关键文件，覆盖 Mojo、渲染、HTML 解析、软件合成、输入、Skia 字体和 epoll。完整链接仍需解耦旧 GTK 窗口实现、适配网络和其余平台组件，验证页面输出和回调生命周期。
 
 ## 计划功能
-- **Android 界面与 Linux CLI · planned**　共用 C++ 导航与配置，界面标题显示版本，CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
+- **Android 界面与 Linux CLI · in progress**　已加入 Linux CLI 源码，待完整链接和 Android 界面接入。CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
 - **分发 · planned**　Linux 提供纯静态可执行文件，检查动态依赖。可由 UPX 处理的可执行文件超过 20 MiB 时压缩并再次测试。单独核对 Windows 系统 DLL 和 Android 平台依赖。
 - **macOS · deferred**　保留平台接口，暂缓界面和产物。
 
@@ -38,3 +38,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　两端网络源码构建及配置回归通过。按 Linux 全量编译诊断修正平台绑定、POSIX 兼容、图像解码和 XML 路径，正在复验。
 - 2026-12-29　Win32 增加书签与设置菜单、文件选择和后台 WebDAV，同一内核网络库用于 Windows 配置回归。
 - 2026-12-29　Win32 设置及 HTTPS 条件读写回归通过，压缩后 27,972,096 字节。继续修复离屏绘制接口、Skia 字体选择、POSIX 互斥锁及图形同步。
+- 2026-12-29　新增 Linux CLI 的主文档、配置及日志入口，新增终端与回环 HTTP 测试。预留 macOS 宿主目录。

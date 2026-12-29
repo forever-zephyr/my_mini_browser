@@ -154,6 +154,10 @@ jobs:
             Push-Location packed
             python -c "import subprocess; subprocess.run(['./MyMiniBrowser.exe','--check'], timeout=90, check=True)"
             $result = $LASTEXITCODE
+            if (!$result) {
+              python ../../../tests/navigation.py ./MyMiniBrowser.exe
+              $result = $LASTEXITCODE
+            }
             Get-Content -Path gui-*.log -ErrorAction SilentlyContinue
             if ($result) { throw 'Packed GUI check failed' }
             Pop-Location

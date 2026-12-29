@@ -39,6 +39,8 @@ jobs:
             -fuse-ld=lld -Wl,--gc-sections -Inet/include "${flags[@]}" core/profile.cpp core/webdav.cpp \
             tests/profile.cpp net/lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o profile-check
           if readelf -d profile-check | grep NEEDED; then exit 1; fi
+      - if: matrix.target == 'linux'
+        run: bash ci/cli-input.sh
       - uses: actions/upload-artifact@v4
         with:
           name: profile-${{ matrix.target }}

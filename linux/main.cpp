@@ -1,0 +1,70 @@
+#include "command.hpp"
+#include "mbvip/core/mb.h"
+#include <cstdio>
+#include <iostream>
+#include <unistd.h>
+
+namespace {
+struct Page {
+    mini::Request request;
+    bool done=false;
+    std::string result;
+};
+void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue value) {
+    auto& page=*static_cast<Page*>(data);
+    auto* result=mbJsToString(state,value);
+    if (result) {
+        page.result=result;
+        page.done=true;
+    }
+    mbExitMessageLoop();
+}
+void MB_CALL_TYPE ready(mbWebView view,void* data,mbWebFrameHandle frame) {
+    if (!mbIsMainFrame(view,frame)) return;
+    auto& page=*static_cast<Page*>(data);
+    const char* script=page.request.title ? "String(document.title)" :
+        "String(document.body ? document.body.innerText : document.documentElement.textContent)";
+    mbRunJs(view,frame,script,FALSE,extracted,data,nullptr);
+}
+void MB_CALL_TYPE load(void* context,void* handle) {
+    auto& page=*static_cast<Page*>(context);
+    auto view=*static_cast<mbWebView*>(handle);
+    mbResize(view,1280,800);
+    mbSetZoomFactor(view,page.request.zoom/100.f);
+    mbLoadURL(view,page.request.url.c_str());
+}
+}
+int main(int argc,char** argv) try {
+    Page page{mini::command(argc,argv),false,{}};
+    if (page.request.url.empty()) return 0;
+    mini::log_line("Starting MiniBlink");
+    mini::log_line("Offscreen viewport 1280 x 800",true);
+    std::cout.flush();
+    // Keep vendor diagnostics out of the machine-readable document stream.
+    int output=dup(STDOUT_FILENO);
+    if (output<0 || !std::freopen("/dev/null","w",stdout)) return 3;
+    mbInit(nullptr);
+    mbWebView view=mbCreateWebView();
+    if (!view) throw std::runtime_error("View creation failed");
+    mbOnDocumentReadyInBlinkThread(view,ready,&page);
+    mini::log_line("Loading page");
+    mbCallUiThreadAsync(load,&page,&view);
+    mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr,
+                          static_cast<size_t>(page.request.timeout)*1000);
+    mbRunMessageLoop();
+    mbDestroyWebView(view);
+    mbUninit();
+    if (!page.done) throw std::runtime_error("Page timed out or extraction failed");
+    for (char& ch:page.result) if ((static_cast<unsigned char>(ch)<32 && ch!='\n' && ch!='\t') || ch==127) ch=' ';
+    FILE* stream=fdopen(output,"w");
+    if (!stream) return 4;
+    bool ok=std::fwrite(page.result.data(),1,page.result.size(),stream)==page.result.size();
+    ok=std::fputc('\n',stream)!=EOF && ok;
+    ok=std::fclose(stream)==0 && ok;
+    if (!ok) return 4;
+    mini::log_line("Document ready");
+    return 0;
+} catch (const std::exception& e) {
+    mini::log_line(e.what());
+    return 2;
+}

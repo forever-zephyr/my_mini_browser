@@ -1,0 +1,14 @@
+#pragma once
+#include "../core/webdav.hpp"
+
+namespace mini {
+struct Request {
+    std::string url;
+    int zoom = 100;
+    int timeout = 30;
+    bool title = false;
+};
+// Empty URL indicates a completed, non-navigation command.
+Request command(int argc, char** argv);
+void log_line(std::string_view message, bool detail = false);
+}
