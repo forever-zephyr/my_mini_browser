@@ -97,7 +97,7 @@ jobs:
           mkdir upstream
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
           curl -fsSL --retry 3 --max-time 240 -o source.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
-          tar -xzf source.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.bin' --exclude='*.dat' --exclude='*/content/resources/*'
+          tar -xzf source.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.bin' --exclude='*.dat' --exclude='*/content/resources/embedded*' --exclude='*/content/resources/*Snapshot*' --exclude='*/content/resources/icudtl.cpp'
           fetch() {
             [[ "$1" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |

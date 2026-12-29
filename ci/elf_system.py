@@ -20,6 +20,9 @@ def services(root, target, units, changed, patch):
                 "base/debug/elf_reader.cc", "base/process/internal_linux.cc", "base/posix/can_lower_nice_to.cc",
                 "base/files/scoped_file_" + target + ".cc"):
         units.setdefault(src, "platform")
+    patch("base/process/internal_linux.cc", lambda s: s.replace(
+        "GetProcStatsFieldAsOptionalInt64(proc_stats, field_num)",
+        "GetProcStatsFieldAsOptionalInt64(base::span<const std::string>(proc_stats.data(), proc_stats.size()), field_num)"))
     if target == "linux":
         for src in ("base/nix/xdg_util.cc", "base/nix/mime_util_xdg.cc", "base/third_party/xdg_user_dirs/xdg_user_dir_lookup.cc"):
             units.setdefault(src, "platform")
@@ -76,7 +79,7 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
     return SkFontMgr_New_Custom_Directory(dir);
 """ + s[s.index("\n}", i):]
     patch("skia/ext/font_utils.cc", font_manager)
-    patch("content/renderer/RenderThreadImpl.cpp", lambda s: cut(s,
+    patch("content/renderer/RenderThreadImpl.cpp", lambda s: '#include "skia/ext/font_utils.h"\n' + cut(s,
           '#if BUILDFLAG(IS_ANDROID)\n    constexpr char directory[]', '    CHECK(fonts && fonts->countFamilies());',
           '    auto fonts = skia::DefaultFontMgr();\n'))
     patch("third_party/blink/renderer/platform/fonts/web_font_typeface_factory.cc", lambda s:
@@ -92,11 +95,18 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
     widget = prefix + "page/widget.mojom-blink.cc"
     units[widget] = "generated"
     def data_only(s):
+        s = s[:s.index("const char FrameWidget::Name_")] + "} // namespace blink::mojom::blink\n"
         return re.sub(r"(void \w+::WriteIntoTrace\(\s*perfetto::TracedValue \w+\) const\s*\{).*?(\n\})",
                       r"\1\n#if BUILDFLAG(MOJO_TRACE_ENABLED)\n#error Tracing is disabled\n#endif\2", s, flags=re.S)
     patch(widget, data_only)
     if target == "linux":
-        units[prefix + "memory_usage_monitor_linux.mojom-blink.cc"] = "generated"
+        name = prefix + "memory_usage_monitor_linux.mojom-blink.cc"
+        units[name] = "generated"
+        def interface_name(s):
+            symbol = re.search(r'const char MemoryUsageMonitorLinux::Name_\[\]\s*=\s*"[^"]+";', s)
+            return ('#include "third_party/blink/public/mojom/memory_usage_monitor_linux.mojom-blink.h"\n'
+                    'namespace blink::mojom::blink {\n' + symbol.group() + '\n}\n')
+        patch(name, interface_name)
     patch("content/viz/OffscreenDisplayClient.cpp", lambda s:
           re.sub(r"m_isLayeredWnd = m_hwnd && \(WS_EX_LAYERED .*?;", "m_isLayeredWnd = false;", s))
     def view(s):
