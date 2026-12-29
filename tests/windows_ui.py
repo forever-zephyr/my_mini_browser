@@ -264,6 +264,14 @@ if sys.argv[2:] == ['storage']:
         def manage_sites():
             target = f'http://127.0.0.1:{store.server_port}'
             other = f'http://127.0.0.1:{kept.server_port}'
+            root = Path(temp) / 'MyMiniBrowser' / 'LocalStorage'
+            prefix = f'local_http_127.0.0.1_{store.server_port}_'
+            # Directory and ordinary file with valid-looking storage names.
+            folder = root / (prefix + '2147483647.localsto')
+            unrelated = root / (prefix + '-2147483648.localsto')
+            folder.mkdir()
+            with unrelated.open('xb') as out:
+                out.write(b'unrelated')
             post(main, 0x111, 250)  # The native website data menu command.
             dialog = find(None, '#32770', '网站数据 · 本机存储')
             box = find(dialog, 'ListBox', '')
@@ -289,6 +297,8 @@ if sys.argv[2:] == ['storage']:
                 post(user.GetDlgItem(prompt, answer), BM_CLICK)
                 wait('confirmation closed', lambda: user.IsWindowEnabled(dialog))
             wait('other port retained', lambda: entries() == [other])
+            assert folder.is_dir() and unrelated.read_bytes() == b'unrelated'
+            print('Win32 retained unrelated file and directory with storage names', flush=True)
             post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
             wait('manager closed', lambda: user.IsWindowEnabled(main))
             wait('current tab cleared', lambda: 'Storage-clean-observe' in text(main))
