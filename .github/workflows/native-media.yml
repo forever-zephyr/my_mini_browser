@@ -1,0 +1,47 @@
+name: FFmpeg MSVC static
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/native-media.yml', 'ci/native-media.sh', 'ci/prepare49.py']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir upstream out
+          rev=60e9e0e3d2d2bec8e4625dd1252d9e5ec1125ad7
+          curl -fsSL --retry 3 "https://codeload.github.com/weolar/miniblink49/tar.gz/$rev" |
+            tar -xz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.res' --exclude='*.a' --exclude='*.o'
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }} || exit /b 1
+          python ci\prepare49.py || exit /b 1
+          cl /nologo /c /MT /Iupstream upstream\base\WindowsVersion.cpp || exit /b 1
+          dumpbin /directives WindowsVersion.obj > out\directives.txt || exit /b 1
+          findstr /i "3rdlib libcurl_a" out\directives.txt && exit /b 1
+          set "MSYS2_PATH_TYPE=inherit"
+          set "CHERE_INVOKING=1"
+          C:\msys64\usr\bin\bash.exe -lc "pacman -S --noconfirm --needed make diffutils && bash ci/native-media.sh" || exit /b 1
+          cl /nologo /MT /O1 /Iupstream\third_party\ffmpeg tests\media.c out\avformat.lib out\avcodec.lib out\avutil.lib ws2_32.lib secur32.lib bcrypt.lib /Fe:media-check.exe || exit /b 1
+          media-check.exe || exit /b 1
+          dumpbin /dependents media-check.exe > out\imports.txt || exit /b 1
+          findstr /i "ffmpeg avcodec avformat avutil" out\imports.txt && exit /b 1
+          exit /b 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mb49-msvc-${{ matrix.arch }}
+          path: out/
+          retention-days: 5
