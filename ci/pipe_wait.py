@@ -78,6 +78,10 @@ namespace mojo {""")
         return data_result;""")
 
 
-def apply(patch):
-    patch("mojo/public/cpp/mojo_lite.cc", manager)
-    patch("mojo/public/cpp/system/wait.cc", wait)
+def prepare(root):
+    inputs = {"mojo/public/cpp/mojo_lite.cc": manager, "mojo/public/cpp/system/wait.cc": wait}
+    for name, transform in inputs.items():
+        path = root/name
+        code = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+        path.write_bytes(transform(code).encode("latin1"))
+    return tuple(inputs)

@@ -3,6 +3,7 @@
 
 def prepare_browser_sources(root):
     from websocket_transport import prepare
+    from pipe_wait import prepare as prepare_pipe_wait
     files = remove_debug_bridge(root)
     # Keep same-document history entirely in Blink. The fork starts a new
     # HTTP request and builds a response pipe before deciding which kind of
@@ -26,7 +27,7 @@ def prepare_browser_sources(root):
     early = b"    if (isSameDocument) {\n" + same.removesuffix(b"    }") + b"        return;\n    }\n"
     body = setup.replace(marker, marker + early) + cross.removeprefix(b"    ").rstrip()
     path.write_bytes(src[:start] + body + src[end:])
-    return (*files, name, prepare_history_controller(root), prepare(root))
+    return (*files, name, prepare_history_controller(root), prepare(root), *prepare_pipe_wait(root))
 
 
 def prepare_history_controller(root):

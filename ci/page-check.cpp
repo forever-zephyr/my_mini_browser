@@ -2,8 +2,10 @@
 #include <cstring>
 #include "mb.h"
 #include <dbghelp.h>
+#include <atomic>
 
-static bool passed = false;
+extern "C" bool verifyPipeWait();
+static std::atomic<bool> passed{}, pipe_ok{};
 
 // Record the fault without handling it. The job still fails on any crash.
 static LONG CALLBACK report(EXCEPTION_POINTERS* e) {
@@ -31,7 +33,7 @@ static void MB_CALL_TYPE on_title(mbWebView, void*, const utf8* title) {
     std::printf("Page title: %s\n", title);
     if (std::strcmp(title, "Blink-42") == 0) {
         passed = true;
-        mbExitMessageLoop();
+        if (pipe_ok) mbExitMessageLoop();
     }
 }
 
@@ -45,6 +47,10 @@ int main() {
     mbWebView view = mbCreateWebWindow(MB_WINDOW_TYPE_POPUP, nullptr, 0, 0, 640, 480);
     if (!view) return 1;
     mbOnTitleChanged(view, on_title, nullptr);
+    mbOnDocumentReadyInBlinkThread(view, [](mbWebView,void*,mbWebFrameHandle) {
+        pipe_ok=verifyPipeWait();
+        if (!pipe_ok || passed) mbExitMessageLoop();
+    },nullptr);
     mbLoadHtmlWithBaseUrl(view,
         "<!doctype html><meta charset=utf-8><p id=x>7</p>"
         "<script>document.title='Blink-'+(6*Number(document.getElementById('x').textContent))</script>",
@@ -52,5 +58,5 @@ int main() {
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
-    return passed ? 0 : 2;
+    return passed && pipe_ok ? 0 : 2;
 }

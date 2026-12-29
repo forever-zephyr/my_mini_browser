@@ -15,3 +15,10 @@ for index, name in enumerate(prepare_browser_sources(root)):
     if not obj:
         raise SystemExit("Cannot build " + name)
     copyfile(obj, f"combined/boundary-{index}.obj")
+
+# Compile the pipe fixture against the same headers as the implementation.
+# Only page-check links this object.
+fixture = compile_file(("miniblink108/miniblink108", Path("../ci/windows-pipe.cpp")))
+if not fixture:
+    raise SystemExit("Cannot build Windows data pipe check")
+copyfile(fixture, "combined/pipe-check.obj")

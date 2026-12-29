@@ -41,11 +41,14 @@ def verify_network(path):
         print("Network provider:", symbol, rows[:2], flush=True)
         if not rows or any(not re.search(r"\b" + library + r"(?:\.lib)?:", line, re.I) for line in rows):
             sys.exit(f"Unexpected provider of {symbol} in {path}")
+    if not any(" mmbWaitForBytes " in line and "boundary-10.obj" in line for line in table):
+        sys.exit(f"Missing synchronized data pipe reader in {path}")
+    print("Data pipe reader from boundary-10.obj:", path, flush=True)
 
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != [f"boundary-{i}.obj" for i in range(10)]:
+if boundary != sorted(f"boundary-{i}.obj" for i in range(12)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")
@@ -64,7 +67,7 @@ run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/DWIN32", "/DENABLE_MB=1
     "/I.", "/c", "../ci/page-check.cpp", "/Fopage-check.obj")
 Path("standalone").mkdir(exist_ok=True)
 exe = Path("standalone/page-check.exe")
-link(str(exe), "page-check.obj", *boundary, "setup-isolate-deserialize.obj", "snapshot-external.obj",
+link(str(exe), "page-check.obj", "pipe-check.obj", *boundary, "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj")
 verify_imports(exe)
 verify_network(exe)

@@ -76,8 +76,6 @@ def revise(root, target, units, *, android):
         patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
     from elf_system import services
     services(root, target, units, changed, patch)
-    import pipe_wait
-    pipe_wait.apply(patch)
     if not android:
         # The Linux CLI sets TMPDIR to its page storage directory. Chromium
         # unlinks each sharing file immediately after opening both handles.
