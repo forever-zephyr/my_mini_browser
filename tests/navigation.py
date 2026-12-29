@@ -54,6 +54,7 @@ class Server(HTTPServer):
         if self.tls:
             try:
                 sock = self.tls.wrap_socket(sock, server_side=True)
+                self.versions.append(sock.version())
             except ssl.SSLError as exc:
                 self.rejections.append(exc.reason)
                 sock.close()
@@ -66,12 +67,13 @@ windows = app.suffix.lower() == ".exe"
 ndk = app.name == "page-check"
 
 
-def check(tls=None, ca=None, encoding=None, attachment=False):
+def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, version=None):
     with Server(("127.0.0.1", 0), Page) as server:
         server.tls = tls
         server.encoding = encoding
         server.attachment = attachment
         server.rejections = []
+        server.versions = []
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/page"
@@ -80,7 +82,7 @@ def check(tls=None, ca=None, encoding=None, attachment=False):
         if ca:
             env["MMB_CA_FILE"] = str(ca.resolve())
         try:
-            negative = tls and not ca
+            negative = tls and (not ca or wrong_host)
             cases = [(["--check-http", url], None)] if windows else [(["-d","--timeout", "10", url], b"Result 42")]
             if ndk:
                 cases = [([url], None)]
@@ -95,18 +97,25 @@ def check(tls=None, ca=None, encoding=None, attachment=False):
                     if windows and Path("gui-check.log").exists():
                         print(Path("gui-check.log").read_text(errors="replace")[-1500:], flush=True)
                 if negative:
-                    assert not server.requested, "Untrusted endpoint received HTTP data"
-                    assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
-                               for reason in server.rejections), server.rejections
+                    assert not server.requested, "Rejected TLS endpoint received HTTP data"
+                    # OpenSSL may finish the handshake before libcurl checks
+                    # the host name. Either way the browser must reject it.
+                    if not wrong_host or not server.versions:
+                        assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
+                                   for reason in server.rejections), server.rejections
                     assert proc.returncode == (5 if windows else 2), proc.returncode
                     if windows:
                         assert "Certificate error panel and retry address verified" in Path("gui-check.log").read_text(errors="replace")
                     if not (windows or ndk):
                         assert b"Network error -207" in proc.stderr, proc.stderr
                         assert b"timed out" not in proc.stderr and not proc.stdout, proc
-                    print("Untrusted TLS certificate refused", server.rejections, flush=True)
+                    print("Wrong certificate host refused" if wrong_host else "Untrusted TLS certificate refused",
+                          server.rejections, flush=True)
                 else:
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)
+                    if version:
+                        assert set(server.versions) == {version}, server.versions
+                        print("Verified TLS negotiation", version, flush=True)
                     if attachment:
                         assert "Binary attachment verified" in Path("gui-check.log").read_text(errors="replace")
                         print("Windows HTTPS attachment bytes verified",flush=True)
@@ -133,3 +142,18 @@ with tempfile.TemporaryDirectory() as folder:
     if windows:
         check(tls, cert, attachment=True)
     check(tls)
+    if windows:
+        for protocol, expected in ((ssl.TLSVersion.TLSv1_2, "TLSv1.2"), (ssl.TLSVersion.TLSv1_3, "TLSv1.3")):
+            exact = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            exact.minimum_version = exact.maximum_version = protocol
+            exact.load_cert_chain(cert, key)
+            check(exact, cert, version=expected)
+        # The client explicitly trusts this certificate, whose SAN contains
+        # only a DNS name. The URL still uses the numeric loopback address.
+        mismatch = Path(folder, "wrong-host.pem")
+        subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+                        "-out", mismatch, "-days", "1", "-subj", "/CN=localhost",
+                        "-addext", "subjectAltName=DNS:localhost"], check=True, stderr=subprocess.PIPE)
+        other = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        other.load_cert_chain(mismatch, key)
+        check(other, mismatch, wrong_host=True)

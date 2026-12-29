@@ -20,6 +20,19 @@ def verify_imports(path):
         sys.exit(f"Unexpected platform dependencies for {path}: {sorted(imports - allowed)}")
 
 
+def verify_network(path):
+    # Check the actual retained implementations, including those reached
+    # only through the static HTTP client. Ignore discarded archive members.
+    table = Path(str(path) + ".map").read_text(errors="replace").splitlines()
+    for symbol, library in (("curl_easy_init", "libcurl"), ("SSL_new", "libssl"),
+                            ("EVP_MD_CTX_new", "libcrypto"), ("mmb_net_inflate", "zlib"),
+                            ("mmb_net_BrotliDecoderDecompressStream", "brotlidec")):
+        rows = [line for line in table if " " + symbol + " " in line]
+        print("Network provider:", symbol, rows[:2], flush=True)
+        if not rows or any(not re.search(r"\b" + library + r"(?:\.lib)?:", line, re.I) for line in rows):
+            sys.exit(f"Unexpected provider of {symbol} in {path}")
+
+
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
 if len(boundary) != 9:
@@ -31,6 +44,9 @@ if not marker.is_file() or marker.read_text().strip() != "restricted-v1":
 # Older archives also contained the Android definition of NativeTheme.
 windows, = [a for a in archives if "/layout_theme_win.cc" in Path(a).with_suffix(".txt").read_text()]
 libraries.extend([windows, *(a for a in archives if a != windows)])
+libraries.extend("../net/lib/" + name + ".lib" for name in
+                 ("libcurl", "libssl", "libcrypto", "zlib", "brotlidec", "brotlicommon"))
+system.extend(("normaliz", "iphlpapi"))
 system.extend("setupapi crypt32 usp10 imm32 wldap32 dwmapi shcore mincore powrprof propsys gdi32 oleaut32 uuid comdlg32 winspool odbc32 odbccp32".split())
 embed(Path("."))
 run("clang", "-c", "embedded.S", "-o", "embedded.obj")
@@ -41,6 +57,7 @@ exe = Path("standalone/page-check.exe")
 link(str(exe), "page-check.obj", *boundary, "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj")
 verify_imports(exe)
+verify_network(exe)
 for line in Path(str(exe) + ".map").read_text(errors="replace").splitlines():
     if "?NativeTheme@LayoutTheme@blink@@" in line:
         print("Selected theme:", line, flush=True)
@@ -75,6 +92,7 @@ run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN
 link(str(app), "browser.obj", *boundary, "profile.obj", "webdav.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", "/manifest:embed", gui=True)
 verify_imports(app)
+verify_network(app)
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
 subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
 subprocess.run([sys.executable, "../../tests/navigation.py", app.name], cwd=app.parent, check=True, timeout=135)

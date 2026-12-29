@@ -4,7 +4,9 @@ from shutil import copyfile
 from build132 import compile_file, root
 from view_defaults import prepare_browser_sources, restrict_defaults
 from tls_defaults import secure_sources
+from windows_kernel_network import prepare, verify_shards
 
+verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
 for index, name in enumerate(prepare_browser_sources(root)):

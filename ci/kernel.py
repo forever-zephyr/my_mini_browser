@@ -5,11 +5,13 @@ import sys
 from build132 import archive, inputs, project, root
 from embed132 import prepare_renderer
 from view_defaults import prepare_browser_sources, restrict_defaults
+from windows_kernel_network import prepare
 
 index = int(sys.argv[1])
 parts = 20
 if not 0 <= index < parts:
     raise ValueError("Invalid kernel shard")
+network = prepare(root)
 prepare_renderer(root)
 restrict_defaults(root)
 prepare_browser_sources(root)
@@ -20,9 +22,10 @@ built = {p for _, p in inputs()}
 units = {}
 for name in ("miniblink108/mb_platform", "miniblink108/miniblink108", "chromium/chromium",
              "miniblink108/gen_1", "harfbuzz/harfbuzz", "skia/skia", "util/util",
-             "v8/v8_gin", "openssl/openssl", "maindll/maindll"):
+             "v8/v8_gin", "maindll/maindll"):
     for path in project(name)[1]:
-        if path in built or path.name == "raw_logging_empty.cc":
+        if path in built or path.name == "raw_logging_empty.cc" or path.parts[:2] in {
+                ("third_party", "libcurl"), ("third_party", "openssl")}:
             continue
         if path.parent == Path("content/resources"):
             if (root / path).exists():
@@ -45,5 +48,6 @@ if index == 2:
                    "skshaper/src/SkShaper_primitive.cpp"):
         batch.append(("skia/skia", Path("third_party/skia/modules") / source))
 archive("kernel", index, batch)
+(Path("out") / f"kernel{index}.network").write_text(network + "\n")
 if index == view_part:
     (Path("out") / f"kernel{index}.defaults").write_text("restricted-v1\n")
