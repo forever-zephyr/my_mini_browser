@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert version == call("--version").stdout and re.search(rb"\d+\.\d+\.\d+", version)
     help_text = call("-h").stdout.decode()
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
-    for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--import", "--export",
+    for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
                  "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as folder:
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
                  ["--config", alternate, "--home", "file:///"], ["javascript:alert(1)"],
                  ["--wait-ms", "-1"], ["--wait-ms", "60001"], ["--timeout", "1", "--wait-ms", "1000"],
-                 ["--download","out"], ["--download","out","--title","example.org"]]:
+                 ["--download","out"], ["--download","out","--title","example.org"], ["--require-landlock","--list"]]:
         call(*args, success=False)
     assert alternate.read_bytes() == backup.read_bytes()
     if "--driver" in sys.argv:

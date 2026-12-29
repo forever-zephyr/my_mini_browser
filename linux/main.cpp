@@ -1,5 +1,6 @@
 #include "command.hpp"
 #include "worker.hpp"
+#include "page_files.hpp"
 #include "mbvip/core/mb.h"
 #include <atomic>
 #include <cstdio>
@@ -94,7 +95,11 @@ int render() {
     mini::log_line("Offscreen viewport 1280 x 800",true);
     if(page.request.wait_ms) mini::log_line("Waiting after document ready (ms) "+std::to_string(page.request.wait_ms),true);
     // Keep vendor diagnostics out of the machine-readable document stream.
-    if (!std::freopen("/dev/null","w",stdout)) return 3;
+    if (!std::freopen("/dev/null","r",stdin) || !std::freopen("/dev/null","w",stdout)) return 3;
+    int abi=worker::restrict_page_files();
+    if (abi) mini::log_line("Page file restrictions enabled, Landlock ABI "+std::to_string(abi),true);
+    else if (page.request.require_landlock) throw std::runtime_error("Page requires Landlock ABI 3 or newer");
+    else mini::log_line("Warning: Landlock ABI 3 unavailable, page files are unrestricted");
     mbInit(nullptr);
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");

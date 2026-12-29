@@ -17,7 +17,7 @@ namespace worker {
 constexpr int channel=3;
 struct Options {
     mini::Diagnostics logs;
-    int zoom,timeout,wait_ms,title,download;
+    int zoom,timeout,wait_ms,title,download,require_landlock;
     char url[8193];
 };
 inline bool send_all(int fd,const void* source,size_t size) {
@@ -48,6 +48,7 @@ inline mini::Request receive() {
     req.timeout=o.timeout;
     req.wait_ms=o.wait_ms;
     req.title=o.title;
+    req.require_landlock=o.require_landlock;
     // The output path never crosses the socket.
     if (o.download) req.download="attachment";
     return req;
@@ -73,9 +74,10 @@ struct Child {
 inline int run(const mini::Request& req,std::string& data) {
     using Clock=std::chrono::steady_clock;
     std::vector<std::string> environment;
-    for (auto name:{"HOME","PATH","LANG","LC_ALL","TZ","TMPDIR","MMB_CA_FILE","MMB_FONT_DIR",
+    for (auto name:{"LANG","LC_ALL","TZ","MMB_CA_FILE","MMB_FONT_DIR",
                     "MMB_STORAGE_DIR","MMB_ENGINE_TRACE","SSL_CERT_DIR","SSL_CERT_FILE"})
         if (auto* value=std::getenv(name)) environment.push_back(std::string(name)+"="+value);
+    if (auto* dir=std::getenv("MMB_STORAGE_DIR")) environment.push_back(std::string("TMPDIR=")+dir);
     std::vector<char*> env;
     for (auto& item:environment) env.push_back(item.data());
     env.push_back(nullptr);
@@ -104,7 +106,8 @@ inline int run(const mini::Request& req,std::string& data) {
     Child child{pid,pair[0]};
     if (pid<0) throw std::runtime_error("Cannot start page worker");
     mini::log_line("Page worker PID "+std::to_string(pid),true);
-    Options opts{mini::diagnostics(),req.zoom,req.timeout,req.wait_ms,req.title,!req.download.empty(),{}};
+    Options opts{mini::diagnostics(),req.zoom,req.timeout,req.wait_ms,req.title,!req.download.empty(),
+                 req.require_landlock,{}};
     if (req.url.size()>sizeof(opts.url)-1) throw std::runtime_error("Invalid page address");
     std::memcpy(opts.url,req.url.data(),req.url.size());
     if (!send_all(child.fd,&opts,sizeof(opts))) throw std::runtime_error("Cannot initialize page worker");

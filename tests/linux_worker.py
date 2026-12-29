@@ -47,7 +47,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, TemporaryDirector
                 pid = int(children[0])
                 renderer = Path(f'/proc/{pid}')
                 assert b'--page-worker' in (renderer/'cmdline').read_bytes()
-                assert b'MMB_DAV_PASSWORD=' not in (renderer/'environ').read_bytes()
+                environment = (renderer/'environ').read_bytes().split(b'\0')
+                assert not any(v.startswith((b'MMB_DAV_PASSWORD=', b'HOME=')) for v in environment)
+                assert re.search(r'(?m)^NoNewPrivs:\s+1$', (renderer/'status').read_text())
                 assert str(dest).encode() not in (renderer/'cmdline').read_bytes()
                 os.kill(pid, sig)
                 out, err = proc.communicate(timeout=9)
@@ -63,9 +65,17 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, TemporaryDirector
                 if proc.poll() is None:
                     proc.kill()
                     proc.wait(timeout=5)
-        result = subprocess.run([app, '--title', origin+'/ok'], env=env, cwd=temp,
+        result = subprocess.run([app, '-d', '--require-landlock', '--title', origin+'/ok'], env=env, cwd=temp,
                                 capture_output=True, timeout=12)
         assert result.returncode == 0 and result.stdout == b'Ready-42\n', result
-        print('A fresh invocation returned the script title after both failures', flush=True)
+        assert b'Page file restrictions enabled, Landlock ABI' in result.stderr, result
+        print('A fresh Landlock-restricted invocation returned the script title after both failures', flush=True)
+        private = Path(temp)/'redirected'
+        private.mkdir()
+        (private/'LocalStorage').symlink_to(Path(temp), target_is_directory=True)
+        refused = subprocess.run([app, '--config', private/'settings.mmb', '--require-landlock', origin+'/ok'],
+                                 env=env, cwd=temp, capture_output=True, timeout=12)
+        assert refused.returncode == 2 and not refused.stdout and b'page file rule target' in refused.stderr, refused
+        print('Page startup rejected a redirected writable storage directory', flush=True)
     finally:
         server.shutdown()

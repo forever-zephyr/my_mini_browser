@@ -76,6 +76,13 @@ def revise(root, target, units, *, android):
         patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
     from elf_system import services
     services(root, target, units, changed, patch)
+    if not android:
+        # The Linux CLI sets TMPDIR to its page storage directory. Chromium
+        # unlinks each sharing file immediately after opening both handles.
+        patch("base/files/file_util_posix.cc", lambda s: s.replace(
+            "bool GetShmemTempDir(bool executable, FilePath* path)\n{",
+            "bool GetShmemTempDir(bool executable, FilePath* path)\n{\n"
+            "    if (!executable && getenv(\"MMB_STORAGE_DIR\")) return GetTempDir(path);"))
     if android:
         import android_teardown
         android_teardown.apply(patch)
