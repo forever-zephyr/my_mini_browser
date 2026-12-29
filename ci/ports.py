@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 
 root = Path("upstream")
 report = {}
@@ -22,6 +23,44 @@ for path in ("gen/v8x64linux", "gen/v8arm64linux", "gen/v8arm64android", "gen/v8
     print(path, report[path])
 Path("inventory.json").write_text(json.dumps(report, indent=2))
 
+# The checked-in build flag and bindings are Windows-specific. Keep each
+# regenerated target in its own include tree, ahead of the upstream headers.
+generator = "mojo/public/tools/bindings/mojom_bindings_generator.py"
+interface = "ui/gfx/mojom/native_handle_types"
+(root / "templates").mkdir(exist_ok=True)
+subprocess.run([sys.executable, generator, "-o", "templates", "precompile"], cwd=root, check=True)
+
+
+def prepare_target(target):
+    out = "gen-" + target
+    (root / out / "build").mkdir(parents=True, exist_ok=True)
+    base = (root / "build/buildflag.h").read_text(encoding="utf-8-sig")
+    marker = "#define BUILDFLAG_INTERNAL_IS_OZONE() 0"
+    if base.count(marker) != 1:
+        raise RuntimeError("Review upstream Ozone flags")
+    if target == "linux":
+        base = base.replace(marker, "#define BUILDFLAG_INTERNAL_IS_OZONE() 1")
+    (root / out / "build/buildflag.h").write_text(base)
+    features = ["is_linux_or_chromeos", "supports_native_pixmap"] if target == "linux" else ["is_android"]
+    parse = [sys.executable, "mojo/public/tools/mojom/mojom_parser.py",
+             "--input-root", ".", "--output-root", out]
+    for feature in features:
+        parse += ["--enable-feature", feature]
+    subprocess.run([*parse, "--mojoms", interface + ".mojom", "mojo/public/mojom/base/shared_memory.mojom",
+                    "mojo/public/mojom/base/unguessable_token.mojom"], cwd=root, check=True)
+    for suffix, options in [("", ["--generate_non_variant_code"]), ("", []),
+                            ("_blink", ["--variant", "blink", "--for_blink"])]:
+        subprocess.run([sys.executable, generator, "-o", out, "generate", "-g", "c++",
+                        "--bytecode_path", "templates", "--typemap", "gen/" + interface + suffix + "__type_mappings",
+                        *options, interface + ".mojom"], cwd=root, check=True)
+    header = (root / out / (interface + ".mojom-shared.h")).read_text()
+    expected = "NativePixmapPlaneDataView" if target == "linux" else "AHardwareBufferHandleDataView"
+    if expected not in header or "DXGIHandleDataView" in header:
+        raise RuntimeError("Incorrect platform in " + out)
+    print(target, "regenerated", expected, flush=True)
+    return out
+
+
 # Compile rather than just listing missing files. These diagnostics target the
 # actual API entry and renderer and are distinct from the shared C++ self-test.
 cfg = (root / "fastmake/buildcfg/blink_build.js").read_text(errors="replace")
@@ -36,14 +75,19 @@ if os.environ.get("WITH_GTK") == "true":
     gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
 results = {}
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
-    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=4"]
+    out = prepare_target(target)
+    opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=4", "-I" + out]
     opts += ["-I" + item for item in includes]
-    opts += [f for f in flags if not f.startswith(("-DV8_OS_", "-DV8_TARGET_", "-DOS_LINUX", "-DUSE_GLIB"))]
+    opts += [f for f in flags if not f.startswith(("-DV8_OS_", "-DV8_TARGET_", "-DOS_LINUX", "-DUSE_GLIB",
+                                                  "-DUSE_AURA", "-DUSE_OZONE", "-DV8_ENABLE_ETW_"))]
     if target == "linux":
-        opts += ["-DV8_TARGET_ARCH_X64", "-DV8_TARGET_OS_LINUX", "-DOS_LINUX", "-DOS_LINUX_FOR_WIN", "-DUSE_GLIB", *gtk]
+        opts += ["-DV8_TARGET_ARCH_X64", "-DV8_TARGET_OS_LINUX", "-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
+        if gtk:
+            opts += ["-DUSE_GLIB", *gtk]
     else:
-        opts += ["-DV8_TARGET_ARCH_ARM64", "-DV8_TARGET_OS_ANDROID", "-DOS_ANDROID"]
-    for unit in ("v8/src/base/platform/platform-posix.cc", "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp"):
+        opts += ["-DV8_TARGET_ARCH_ARM64", "-DV8_TARGET_OS_ANDROID", "-DANDROID"]
+    for unit in ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
+                 "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp"):
         name = target + "-" + Path(unit).stem
         argv = [compiler, *opts, "-c", unit, "-o", "../" + name + ".o"]
         proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace")
