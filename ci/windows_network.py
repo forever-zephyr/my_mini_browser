@@ -65,10 +65,19 @@ original = exported(codec_build(False))
 # MSVC also emits inline UCRT wrappers (e.g. vsnprintf) in the archives.
 # Limit renaming to codec APIs and internal symbols owned by their sources.
 zlib_names = set(re.findall(r"^#\s*define\s+(\w+)\s+z_\w+", Path("zlib/zconf.h").read_text(), re.M))
-symbols = {s for s in original if s in zlib_names or "Brotli" in s}
+symbols = {s for s in original if s in zlib_names or "Brotli" in s or s in {"z_errmsg", "kCmdLut"}}
 print("Other COFF symbols:", sorted(original - symbols))
+if original - symbols - {"__local_stdio_printf_options", "snprintf", "vsnprintf"}:
+    raise ValueError("Review new public decoder names before changing the prefix list")
 assert {"inflate", "BrotliDecoderDecompressStream"} <= symbols, sorted(symbols)
 Path("private.h").write_text("".join(f"#define {sym} mmb_net_{sym}\n" for sym in sorted(symbols)))
+# gzread.c deliberately undefines the gzgetc fast-path macro immediately
+# before defining the exported function. Restore its private function name.
+gzread = Path("zlib/gzread.c")
+code = gzread.read_bytes()
+anchor = b"#  undef gzgetc\n#endif\nint ZEXPORT gzgetc("
+assert code.count(anchor) == 1
+gzread.write_bytes(code.replace(anchor, b"#  undef gzgetc\n#  define gzgetc mmb_net_gzgetc\n#endif\nint ZEXPORT gzgetc("))
 private_libs = codec_build(True)
 remaining = symbols & exported(private_libs)
 if remaining:
