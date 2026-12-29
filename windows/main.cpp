@@ -21,6 +21,7 @@ HFONT font, icons;
 mbWebView view;
 int dpi = 96;
 bool checking, verified;
+std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
 const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往", L"书签与设置"};
@@ -96,6 +97,16 @@ void MB_CALL_TYPE title(mbWebView source, void*, const char* text) {
     labelTab(tab);
     if (tab!=selected) return;
     refreshCaption();
+    if (!publicTitle.empty() && tab->caption==publicTitle) {
+        wchar_t value[256]{};
+        GetWindowTextW(window,value,256);
+        verified=tab->nav.current==publicUrl && IsWindowVisible(page)
+            && std::wstring_view(value).find(wide(mini::version))!=std::wstring_view::npos
+            && std::wstring_view(value).find(wide(publicTitle.c_str()))!=std::wstring_view::npos;
+        if (verified) std::fputs("Public HTTPS address and visible title verified\n",stderr);
+        PostMessageW(window,WM_CLOSE,0,0);
+        return;
+    }
     if (tabCheck==1 && tab->caption=="Mini-42") {
         tabCheck=2;
         PostMessageW(window,WM_COMMAND,addTab,0);
@@ -113,7 +124,7 @@ void MB_CALL_TYPE title(mbWebView source, void*, const char* text) {
         return;
     }
     if (tabCheck) return;
-    if (checking && text && std::string_view(text) == "Mini-42") {
+    if (checking && publicTitle.empty() && text && std::string_view(text) == "Mini-42") {
         wchar_t value[256]{};
         GetWindowTextW(window, value, 256);
         verified = std::wstring_view(value).find(wide(mini::version)) != std::wstring_view::npos
@@ -161,7 +172,7 @@ void MB_CALL_TYPE failed(mbWebView source,void*,const char* url,void*) {
 }
 void attachment(mini::Attachment file,void*) {
     if (checking) {
-        verified=!file.error && file.data.size()==131072;
+        verified=publicTitle.empty() && !file.error && file.data.size()==131072;
         for (size_t i=0;verified && i<file.data.size();++i)
             verified=static_cast<unsigned char>(file.data[i])==i%256;
         if (verified) std::fputs("Binary attachment verified\n",stderr);
@@ -351,6 +362,13 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     std::wstring_view parameters(args);
     std::string checkUrl;
+    if (parameters==L"--check-example") {
+        checkUrl=publicUrl="https://example.org/";
+        publicTitle="Example Domain";
+    } else if (parameters==L"--check-iana") {
+        checkUrl=publicUrl="https://www.iana.org/help/example-domains";
+        publicTitle="Example Domains";
+    }
     if (parameters.starts_with(L"--check-http http://127.0.0.1:") ||
         parameters.starts_with(L"--check-http https://127.0.0.1:")) {
         auto text=parameters.substr(13);
@@ -419,7 +437,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         mbPostToUiThreadDelay([](mbWebView,void*) {
             std::fputs("Navigation timeout\n",stderr);
             mbExitMessageLoop();
-        },nullptr,12000);
+        },nullptr,publicTitle.empty()?12000:40000);
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
         if (checkUrl.empty()) {

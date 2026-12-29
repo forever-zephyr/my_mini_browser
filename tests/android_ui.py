@@ -5,6 +5,7 @@ from time import monotonic, sleep
 import os
 import re
 import subprocess
+import sys
 import xml.etree.ElementTree as ET
 
 if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('ANDROID_SERIAL') != 'emulator-5554':
@@ -115,6 +116,17 @@ def start():
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
 try:
+    if os.getenv('MMB_PUBLIC_SITES')=='true':
+        start()
+        find('0.1.0-dev  ·  Mini Browser',100)
+        for url, title in [('https://example.org/', 'Example Domain'),
+                           ('https://www.iana.org/help/example-domains', 'Example Domains')]:
+            visit(url)
+            heading = find('0.1.0-dev  ·  '+title,65)
+            assert heading.get('text','').endswith('·  '+title)
+            assert find('android.widget.EditText').get('text')==url
+            print('Public Android HTTPS address and title verified',url,flush=True)
+        sys.exit(0)
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
         server.seen = server.submitted = False
         Thread(target=server.serve_forever, daemon=True).start()

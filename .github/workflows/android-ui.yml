@@ -6,6 +6,10 @@ on:
         description: Successful Android APK run on main
         required: true
         type: string
+      public_sites:
+        description: Run only the two public HTTPS page checks
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -59,7 +63,9 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abilist | grep arm64-v8a
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
-      - name: Install, open the start page and navigate to a local JavaScript page
+      - name: Install, open the start page and run the selected browsing checks
+        env:
+          MMB_PUBLIC_SITES: ${{ inputs.public_sites }}
         run: python3 tests/android_ui.py
       - if: always()
         run: "$ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL emu kill || true"

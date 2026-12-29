@@ -1,16 +1,21 @@
-name: Linux public HTTPS and Apache WebDAV
+name: Public HTTPS and Apache WebDAV
 on:
   workflow_dispatch:
     inputs:
       build:
-        description: Successful Linux CLI build on main
+        description: Successful build on main for the selected platform
         required: true
         type: string
+      platform:
+        type: choice
+        default: linux
+        options: [linux, windows]
 permissions:
   actions: read
   contents: read
 jobs:
   check:
+    if: inputs.platform == 'linux'
     strategy:
       fail-fast: false
       matrix:
@@ -50,3 +55,33 @@ jobs:
             sudo apt-get install -y --no-install-recommends apache2-bin
           fi
           python3 tests/apache_dav.py ./mmb
+  desktop:
+    if: inputs.platform == 'windows'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Verify the Windows package and source repository
+        shell: bash
+        env:
+          BUILD: ${{ inputs.build }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path==".github/workflows/kernel.yml" and .head_branch=="main" and
+            .head_repository.full_name==$repo and .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
+          gh run download "$BUILD" -R "$GITHUB_REPOSITORY" -n windows-x64-development
+          sha256sum MyMiniBrowser.exe
+      - name: Read example.org and IANA using the GUI and Windows trust store
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($site in 'example','iana') {
+            $app = Start-Process -FilePath .\MyMiniBrowser.exe -ArgumentList "--check-$site" -PassThru
+            if (!$app.WaitForExit(55000)) { $app.Kill(); throw "Timeout visiting $site" }
+            Get-Content gui-check.log
+            if ($app.ExitCode -ne 0 -or !(Select-String -Quiet -Path gui-check.log -SimpleMatch 'Public HTTPS address and visible title verified')) {
+              throw "Public page check failed for $site"
+            }
+          }
