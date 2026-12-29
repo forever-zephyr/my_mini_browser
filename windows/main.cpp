@@ -4,6 +4,7 @@
 #include <commctrl.h>
 #include <string>
 #include <string_view>
+#include <cstdio>
 #include "mb.h"
 #include "../core/browser.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
@@ -155,10 +156,19 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     checking = std::wstring_view(args)==L"--check";
+    if (checking) {
+        std::freopen("gui-check.log", "w", stderr);
+        std::freopen("gui-output.log", "w", stdout);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        std::fputs("Starting GUI check\n", stderr);
+    }
     SetProcessDPIAware();
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
     if (!InitCommonControlsEx(&controls)) return 6;
+    if (checking) std::fputs("Starting engine\n", stderr);
     mbInit(nullptr);
+    if (checking) std::fputs("Engine ready\n", stderr);
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
     c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -184,6 +194,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!view) return 8;
     if (!page) return 9;
     if (!SetWindowSubclass(page,edit,1,0)) return 10;
+    if (checking) std::fputs("Child window ready\n", stderr);
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
@@ -192,6 +203,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
     } else home();
     mbRunMessageLoop();
+    if (checking) std::fputs("Exiting GUI\n", stderr);
     RemoveWindowSubclass(page,edit,1);
     mbDestroyWebView(view); DestroyWindow(window); mbUninit();
     DeleteObject(icons); DeleteObject(font);

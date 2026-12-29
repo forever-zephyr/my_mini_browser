@@ -137,9 +137,14 @@ jobs:
             if ($LASTEXITCODE) { throw "UPX compression failed" }
             & $upx -t $app.FullName
             if ($LASTEXITCODE) { throw "UPX verification failed" }
-            $process = Start-Process $app.FullName -ArgumentList '--check' -PassThru
-            if (!$process.WaitForExit(90000)) { $process.Kill(); throw "GUI check timeout" }
-            if ($process.ExitCode -ne 0) { throw "Packed GUI exit code $($process.ExitCode)" }
+            New-Item -Type Directory -Path packed | Out-Null
+            Copy-Item $app.FullName packed/
+            Push-Location packed
+            python -c "import subprocess; subprocess.run(['./MyMiniBrowser.exe','--check'], timeout=90, check=True)"
+            $result = $LASTEXITCODE
+            Get-Content -Path gui-*.log -ErrorAction SilentlyContinue
+            if ($result) { throw 'Packed GUI check failed' }
+            Pop-Location
             Write-Host "Packed GUI bytes: $((Get-Item $app.FullName).Length)"
           }
       - uses: actions/upload-artifact@v4
