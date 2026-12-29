@@ -173,11 +173,21 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 三端用 `tests/navigation.py` 验证可信 HTTPS 下的 gzip、deflate 和 Brotli 响应以及不受信任证书的拒绝行为。Linux 与 Android 的 curl 分别从源码静态链接 zlib 和 Brotli，独立前缀避免与内核其他版本混用。网络库来源见 [DEPENDENCIES.md](DEPENDENCIES.md)。诊断开关 `-d` 会额外输出网络错误码。
 
-在 [compatibility.yml](.github/workflows/compatibility.yml) 中填写成功的 Linux 构建运行号，可分别执行公开站点和 Apache WebDAV 检查。公网检查在新的临时配置目录执行，不带入同步环境变量。符号表单独作为 `cli-symbols` 产物保存。2026-12-29 的[首次解码复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)已读到 example.org 的标题和正文，IANA 的示例域名说明页仍触发进程退出。
+在 [compatibility.yml](.github/workflows/compatibility.yml) 中填写同时带有 `linux-x64-development` 和 `cli-symbols` 的成功运行号，可分别执行公开站点和 Apache WebDAV 检查。公网检查使用新的临时配置目录，不带入同步环境变量。符号表单独保存，方便从异常栈定位函数。
+
+[首次解码复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)在 IANA 页面加载远程字体时发现缺少本地替代字体。目录字体管理器现在把通用字体族映射到平台已安装的字体。Linux 与 Android 离屏检查会测量文字的布局宽高，Linux 还会模拟外部字体下载失败。[公网复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52536895435)在 Linux 上分别验证了 example.org 和 IANA 示例域名说明页的标题及正文。这两个网页只覆盖公开文档浏览，不代表登录、媒体播放或复杂应用可用。
+
+### 桌面和移动端的访问状态
+
+`core/navigation.hpp` 区分已打开的页面和正在访问的地址。手动输入网址后，等待主文档提交期间隐藏前一页面。网络失败时可以重新访问，或按后退回到原页面。重试仍执行证书校验。菜单中的“最近访问”按时间倒序显示本次进程内最多 32 个不同的 HTTP(S) 地址，退出后不保留，不写入导出文件或 WebDAV。清空列表不改变页面的前进和后退记录。
+
+[Windows 52537497675](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52537497675) 在 UPX 处理前后均已验证标题、HTTP(S)、三种压缩响应、证书拒绝、旧页面隐藏及重试地址，压缩后为 27,967,488 字节。该运行复用了源码编译分片，重新编译应用和内核接口后链接。
 
 ### Android ARM64 开发端
 
-早期的 `ffa6575` 开发包可启动，但点击普通网页文字可能使进程退出。离屏视图现已取消桌面输入法专用的光标矩形计算。[模拟器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52528390402)已确认点击生效及重启后读取书签。[后续用例](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52530212473)通过页面滚动和输入框聚焦，尚未通过表单提交。独立 ARM64 检查还会通过 Blink 输入法接口写入中文，要求网页实际触发输入事件。
+早期的 `ffa6575` 开发包点击普通网页文字可能退出。离屏视图现已取消桌面输入法专用的光标矩形计算，并使用系统中可用的默认字体。点击可编辑输入框时按 Blink 报告的字段类型请求键盘。Java 通过 JNI 传递 UTF-8 字符串，Blink 线程处理组词、提交和删除。密码框使用密码输入类型。
+
+[Android 62506c8 开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52537677850)通过七个 JNI 入口核验及独立 ARM64 表单测试，网页依次收到拼音组词、中文替换、提交、删除和最终文本“测试42”。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52538081010)验证启动、点击、书签重启、滚动、键入和退格，服务端实际收到 `/submit?q=mmb42`。随后验证前进后退，访问尚未接通的端口，接通后按“重新访问”成功加载，再查看并清空最近访问。模拟器通过 ADB 键盘事件输入英文，中文输入法和系统文件选择器仍需在真机验证。
 
 `android/Browser.java` 使用系统控件和位图视图。地址栏访问 HTTP(S)，底栏支持前进、后退、主页、刷新和菜单。长按网页输入位置可调出键盘。菜单可管理书签、主页和缩放，通过系统文件选择器导入导出，或使用 HTTPS WebDAV 文件地址同步。同步只替换配置，不传输网站数据和密码。应用只使用 AndroidCAStore 的系统信任根，启动时在私有目录原子更新证书文件。系统证书不可用时会停止启动。
 
