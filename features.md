@@ -62,6 +62,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[构建复核 52630104589](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52630104589)确认 Windows `1b6ebf4`、Linux `cd4639e` 和 Android `09b0658` 的包链接、大小、摘要及 76 份编译清单、118 份文本和 41 份首段声明。服务器私钥和测试证书分开存放后，Linux 52630233039 再次通过 WS/WSS 文本、二进制和关闭检查。
 - 2026-12-30　[Windows 构建 52628871572](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572)的两个模拟页面创建子进程均被系统拒绝，宿主对照成功，关闭一个作业不影响另一个。[压缩后程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)的四个实际页面令牌通过核对，包含故障重开。52629726733、52629758417、52629772631 通过网站存储、WS/WSS 和可见性回归。
 - 2026-12-30　Windows 52627125356 创建页面时缺少主令牌分配权限。补齐后 52627382921 的 HTTP 通过，首个受信任 HTTPS 检查失败。52628871572 的目录对照证实，受限页无法读取运行器默认私有临时目录的样例，可以读取明确授予运行用户权限的样例。只调整了临时测试目录并分开存放服务端私钥，证书验证和页面权限规则保持生效。
 - 2026-12-30　Linux `cd4639e` 的[构建 52627987630](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 验证文件、TCP 绑定、抽象 Unix 套接字和信号范围。`--allow-tcp-port` 在 UPX 前后均通过双端口访问、重定向和 Fetch。52628522976 验证只允许 443 时的公开 HTTPS 页面，以及宿主 WebDAV 拉取和页面端口限制同时生效。52628509890 和 52628538779 通过存储、WS/WSS 检查。
