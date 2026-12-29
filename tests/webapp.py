@@ -6,6 +6,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import sleep
 import json
 import os
 import sys
@@ -132,6 +133,14 @@ class Basket(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
+        if self.server.split and self.path.endswith('.mjs'):
+            # Send enough text to start parsing. Hold the rest of the script
+            # back to exercise asynchronous body reads and the final EOF.
+            cut = len(body)//2
+            self.wfile.write(body[:cut])
+            self.wfile.flush()
+            sleep(.12)
+            body = body[cut:]
         self.wfile.write(body)
 
     def do_GET(self):
@@ -161,10 +170,11 @@ class Basket(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def site(repeats=1):
+def site(repeats=1, *, split=False):
     with ThreadingHTTPServer(('127.0.0.1', 0), Basket) as server:
         server.loaded, server.receipts = [], []
         server.repeats = repeats
+        server.split = split
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server.server_port
@@ -180,13 +190,13 @@ def site(repeats=1):
 if __name__ == '__main__':
     app = Path(sys.argv[1]).resolve()
     with TemporaryDirectory() as root:
-        cases = [(['--title'], '', title), ([], '', summary)]
-        cases.extend((['--title'], fragment, expected) for fragment, expected in routes)
-        for args, fragment, expected in cases:
-            with site() as port:
+        cases = [(['--title'], '', title, False), ([], '', summary, False), (['--title'], '', title, True)]
+        cases.extend((['--title'], fragment, expected, False) for fragment, expected in routes)
+        for args, fragment, expected, split in cases:
+            with site(split=split) as port:
                 result = run([app, '-d', '--wait-ms', '1800', '--timeout', '15', *args,
                               f'http://127.0.0.1:{port}/app{fragment}'], cwd=root,
                              env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
                              timeout=30, stdout=-1, text=True)
                 assert result.returncode == 0 and result.stdout.strip() == expected, result
-                print('Linux rendered', expected, flush=True)
+                print('Linux rendered', expected, 'split modules' if split else 'normal', flush=True)

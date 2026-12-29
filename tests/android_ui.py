@@ -651,9 +651,9 @@ try:
             history()
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'modules':
+        if os.getenv('MMB_UI_SUITE') in ('modules', 'streaming'):
             initial = processes()
-            with webapp.site(repeats=40) as port:
+            with webapp.site(repeats=40, split=os.environ['MMB_UI_SUITE']=='streaming') as port:
                 adb('reverse', 'tcp:8767', f'tcp:{port}')
                 visit('http://127.0.0.1:8767/app?step=1')
                 find('·  Completed-40', 240, stop='·  Stopped-')
