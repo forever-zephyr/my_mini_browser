@@ -99,7 +99,7 @@ if proc.returncode:
             print("Stack:", symbols[idx][1][:230], "+", hex(pc - addresses[idx]))
     sys.exit(f"Page check failed: {proc.returncode:#x}")
 
-for name in ("profile", "webdav", "profile-test"):
+for name in ("profile", "webdav", "site_files", "profile-test"):
     source = "../tests/profile.cpp" if name == "profile-test" else "../core/" + name + ".cpp"
     run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
         "/DUNICODE", "/D_UNICODE", "/I.", "/c", source, "/Fo" + name + ".obj")
@@ -109,7 +109,7 @@ subprocess.run([sys.executable, "../tests/dav_server.py", "profile-test.exe"], c
 app = Path("standalone/MyMiniBrowser.exe")
 run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
     "/DUNICODE", "/D_UNICODE", "/DENABLE_MB=1", "/I.", "/c", "../windows/main.cpp", "/Fobrowser.obj")
-link(str(app), "browser.obj", *boundary, "profile.obj", "webdav.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
+link(str(app), "browser.obj", *boundary, "profile.obj", "webdav.obj", "site_files.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", "/manifest:embed", gui=True)
 verify_imports(app)
 verify_network(app)

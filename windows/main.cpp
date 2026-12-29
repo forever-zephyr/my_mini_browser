@@ -10,6 +10,7 @@
 #include <cstdio>
 #include "mb.h"
 #include "../core/webdav.hpp"
+#include "../core/site_files.hpp"
 #include "../core/navigation.hpp"
 #include "../core/attachment.hpp"
 #include "channel.hpp"
@@ -349,6 +350,9 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
+        case manageSites:
+            try { action(manageSites); } catch (const std::exception& e) { report(e.what()); }
+            return 0;
         case commands+5:
             try { showMenu(); } catch (const std::exception& e) { report(e.what()); }
             return 0;

@@ -7,7 +7,8 @@ std::string transferError;
 bool downloading;
 enum Action : UINT { saveHome = 200, resetHome, bookmark, zoomIn, zoomOut, zoomReset,
                      importFile, exportFile, pull, push, clearBookmarks, clearRecent,
-                     firstLink = 1000, firstRecent = 2000 };
+                     manageSites = 250, firstLink = 1000, firstRecent = 2000 };
+#include "site_files.inc"
 
 std::wstring environment(const wchar_t* name) {
     DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
@@ -87,6 +88,7 @@ void action(UINT id) {
     }
     auto updated=settings;
     switch (id) {
+    case manageSites: SiteDialog{}.show(); return;
     case bookmark: case saveHome: {
         if (selected->nav.loading || !selected->nav.error.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
         auto url=mini::address(selected->nav.current);
@@ -144,6 +146,7 @@ void showMenu() {
     AppendMenuW(history,MF_SEPARATOR,0,nullptr);
     AppendMenuW(history,MF_STRING,clearRecent,L"清空列表");
     AppendMenuW(menu,MF_POPUP|(recent.empty()?MF_GRAYED:0),reinterpret_cast<UINT_PTR>(history),L"最近访问 · 仅本次会话");
+    AppendMenuW(menu,MF_STRING,manageSites,L"网站数据…");
     AppendMenuW(menu,MF_STRING,saveHome,L"将当前页设为主页");
     AppendMenuW(menu,MF_STRING,resetHome,L"恢复内置主页");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
@@ -160,5 +163,6 @@ void showMenu() {
     UINT id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN|TPM_RIGHTBUTTON,rect.right,rect.bottom,0,window,nullptr);
     DestroyMenu(menu);
     if (id>=firstRecent && id-firstRecent<recent.size()) visit(recent[id-firstRecent]);
+    else if (id==manageSites) PostMessageW(window,WM_COMMAND,manageSites,0);
     else action(id);
 }

@@ -238,7 +238,7 @@ if sys.argv[2:] == ['visibility']:
 
 if sys.argv[2:] == ['storage']:
     import site_data
-    with TemporaryDirectory() as temp, site_data.site() as store:
+    with TemporaryDirectory() as temp, site_data.site() as store, site_data.site() as kept:
         def storage(stage, port=store.server_port):
             url = f'http://127.0.0.1:{port}/'+('write' if stage == 'reload' else stage)
             if stage == 'reload':
@@ -261,17 +261,54 @@ if sys.argv[2:] == ['storage']:
                 print('Win32 live storage', expected, ascii(text(main)), flush=True)
             assert 'Storage-'+expected in text(main)
 
-        for step in ('write', 'resume', 'empty'):
+        def manage_sites():
+            target = f'http://127.0.0.1:{store.server_port}'
+            other = f'http://127.0.0.1:{kept.server_port}'
+            post(main, 0x111, 250)  # The native website data menu command.
+            dialog = find(None, '#32770', '网站数据 · 本机存储')
+            box = find(dialog, 'ListBox', '')
+            clear = find(dialog, 'Button', '清除所选')
+            def entries():
+                buf = ct.create_unicode_buffer(1024)
+                count = send(box, 0x18B, 0, buf)  # LB_GETCOUNT
+                assert count <= 2
+                result = []
+                for index in range(count):
+                    assert 0 < send(box, 0x189, index, buf) < len(buf)  # LB_GETTEXT
+                    origin, amount = buf.value.split('  ·  ')
+                    assert amount.endswith(' 字节') and int(amount.split()[0]) > 0
+                    result.append(origin)
+                return result
+            expected = sorted([target, other])
+            for answer in (7, IDYES):  # IDNO, then explicit confirmation
+                assert entries() == expected
+                post(box, 0x186, expected.index(target))  # LB_SETCURSEL
+                post(clear, BM_CLICK)
+                prompt = find(None, '#32770', '清除此网站的本地存储')
+                find(prompt, 'Static', target)
+                post(user.GetDlgItem(prompt, answer), BM_CLICK)
+                wait('confirmation closed', lambda: user.IsWindowEnabled(dialog))
+            wait('other port retained', lambda: entries() == [other])
+            post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
+            wait('manager closed', lambda: user.IsWindowEnabled(main))
+            wait('current tab cleared', lambda: 'Storage-clean-observe' in text(main))
+            assert visible_page() == second
+            switch_and_check(first, 'clean-manage')
+            print('Win32 site manager cancel, clear, two live tabs and distinct port verified', flush=True)
+
+        for step in ('write', 'resume', 'empty', 'manage', 'restart'):
             app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                    env=dict(os.environ, LOCALAPPDATA=temp))
             try:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
-                storage(step)
+                if step == 'manage':
+                    storage('write', kept.server_port)
+                storage('empty' if step == 'restart' else step)
                 if step == 'write':
                     storage('reload')
-                if step in ('write', 'resume'):
+                if step in ('write', 'resume', 'manage'):
                     post(user.GetDlgItem(main, 111), BM_CLICK)
                     wait('new tab', lambda: '新标签页' in text(main))
                     second = wait('second renderer', visible_page)
@@ -289,13 +326,20 @@ if sys.argv[2:] == ['storage']:
                         assert foreign.visits == ['empty']
                     storage('clear')
                     switch_and_check(first, 'erased')
+                elif step == 'manage':
+                    storage('observe')
+                    manage_sites()
+                elif step == 'restart':
+                    storage('read', kept.server_port)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
             finally:
                 if app.poll() is None:
                     app.kill()
                     app.wait(timeout=10)
-        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty']
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty',
+                                'manage', 'observe', 'empty']
+        assert kept.visits == ['write', 'read']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
     sys.exit(0)
 
