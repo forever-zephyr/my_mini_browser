@@ -76,7 +76,7 @@ void startTransfer(bool download) {
 
 void applySettings() {
     settings=mini::load_profile(config);
-    mbSetZoomFactor(view,settings.zoom/100.f);
+    zoomPage(settings.zoom);
 }
 
 void action(UINT id) {
@@ -89,8 +89,7 @@ void action(UINT id) {
     switch (id) {
     case bookmark: case saveHome: {
         if (selected->nav.loading || !selected->nav.error.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
-        const char* value=mbGetUrl(view);
-        auto url=mini::address(value ? value : "");
+        auto url=mini::address(selected->nav.current);
         if (url.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
         if (id==bookmark) updated.add(url);
         else updated.home=url;
@@ -121,7 +120,7 @@ void action(UINT id) {
     }
     mini::replace_file(config,updated.encode());
     settings=std::move(updated);
-    mbSetZoomFactor(view,settings.zoom/100.f);
+    zoomPage(settings.zoom);
 }
 
 void showMenu() {

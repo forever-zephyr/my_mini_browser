@@ -1,51 +1,45 @@
-// UI thread only. The selected child owns input. Hidden children retain their
-// documents and can continue receiving title and navigation notifications.
+// The host owns one container per tab. Only the renderer touches its nested
+// web control. Keep dispatching window messages while closing children exit.
 void selectTab(int index) {
     if (index<0 || size_t(index)>=tabs.size()) return;
     auto* next=tabs[index].get();
     if (selected && selected!=next) {
-        mbKillFocus(selected->id);
+        selected->worker.send(ipc::Op::blur);
         ShowWindow(selected->child,SW_HIDE);
     }
     selected=next;
-    view=next->id;
     page=next->child;
     TabCtrl_SetCurSel(tabBar,index);
     EnableWindow(closeButton,tabs.size()>1);
     EnableWindow(addButton,tabs.size()<8);
     SetWindowTextW(field,wide(next->nav.display().c_str()).c_str());
-    mbSetZoomFactor(view,settings.zoom/100.f);
+    zoomPage(settings.zoom);
     layout();
     reflectNavigation();
-    if (!next->nav.loading && next->nav.error.empty()) SetFocus(page);
+    if (!next->nav.loading && next->nav.error.empty()) next->worker.send(ipc::Op::focus);
 }
 
 bool createTab() {
     if (tabs.size()>=8) return false;
     auto tab=std::make_unique<DesktopTab>();
-    auto id=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,window,0,px(90),900,650);
-    if (!id) return false;
-    tab->id=id;
-    tab->child=mbGetHostHWND(id);
-    if (!tab->child || !SetWindowSubclass(tab->child,edit,1,0)) {
-        mbDestroyWebView(id);
-        return false;
-    }
+    tab->child=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
+        0,px(90),900,650,window,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!tab->child) return false;
     int index=int(tabs.size());
     TCITEMW item{};
     wchar_t name[]=L"新标签页";
     item.mask=TCIF_TEXT;
     item.pszText=name;
     if (TabCtrl_InsertItem(tabBar,index,&item)<0) {
-        RemoveWindowSubclass(tab->child,edit,1);
-        mbDestroyWebView(id);
+        DestroyWindow(tab->child);
+        return false;
+    }
+    if (!tab->worker.start(tab->child)) {
+        TabCtrl_DeleteItem(tabBar,index);
+        DestroyWindow(tab->child);
         return false;
     }
     tabs.push_back(std::move(tab));
-    mbOnTitleChanged(id,title,nullptr);
-    mbOnURLChanged(id,changed,nullptr);
-    mbOnLoadUrlFail(id,failed,nullptr);
-    downloads.listen(id,attachment);
     selectTab(index);
     return true;
 }
@@ -58,8 +52,82 @@ void closeCurrentTab() {
     tabs.erase(tabs.begin()+index);
     selected=nullptr;
     ShowWindow(closing->child,SW_HIDE);
-    RemoveWindowSubclass(closing->child,edit,1);
+    closing->worker.stop();
+    retiring.push_back(std::move(closing));
     TabCtrl_DeleteItem(tabBar,index);
     selectTab(std::min(index,int(tabs.size())-1));
-    mbDestroyWebView(closing->id);
+}
+
+void pageExited(DesktopTab* tab) {
+    DWORD status=0;
+    GetExitCodeProcess(tab->worker.process,&status);
+    if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx\n",GetProcessId(tab->worker.process),status);
+    tab->worker.release();
+    auto& nav=tab->nav;
+    if (nav.requested.empty()) nav.requested=nav.current;
+    nav.current.clear();
+    nav.back=nav.forward=nav.loading=false;
+    nav.error="页面进程已退出，请重新访问。未保存的页面内容已丢失。";
+    tab->caption.clear();
+    labelTab(tab);
+    if (tab==selected) reflectNavigation();
+    if (checking) PostMessageW(window,WM_CLOSE,0,0);
+}
+
+void pollPages() {
+    std::erase_if(retiring,[](const auto& tab) {
+        if (!tab->worker.exited()) return false;
+        DestroyWindow(tab->child);
+        return true;
+    });
+    if (quitting) {
+        if (retiring.empty()) PostQuitMessage(0);
+        return;
+    }
+    for (auto& entry:tabs) {
+        auto* tab=entry.get();
+        auto& worker=tab->worker;
+        if (!worker.process) continue;
+        if (worker.exited()) { pageExited(tab); continue; }
+        auto* link=worker.link;
+        ipc::Packet p;
+        for (DWORD i=0;i<ipc::Queue::count && link->events.pop(p);++i) {
+            if (p.bytes>sizeof(p.data)) { worker.stop(); break; }
+            std::string data(p.data,p.bytes);
+            switch (p.op) {
+            case ipc::Op::ready: {
+                DWORD owner{};
+                HWND control=GetWindow(tab->child,GW_CHILD);
+                if (!GetWindowThreadProcessId(control,&owner) || owner!=GetProcessId(worker.process)) {
+                    worker.stop();
+                    break;
+                }
+                worker.ready=true;
+                worker.deadline=0;
+                if (checking) std::fprintf(stderr,"Renderer %lu owns the web control\n",owner);
+                break;
+            }
+            case ipc::Op::title: title(tab,data.c_str()); break;
+            case ipc::Op::address: changed(tab,data.c_str(),p.argument&1,p.argument&2); break;
+            case ipc::Op::failure: failed(tab,data.c_str(),p.argument); break;
+            case ipc::Op::fileError:
+            case ipc::Op::file: {
+                mini::Attachment file;
+                if (p.op==ipc::Op::fileError) file.error=data.c_str();
+                else {
+                    file.url=mini::address(data);
+                    if (file.url.empty() || p.argument<0 || size_t(p.argument)>sizeof(link->attachment) ||
+                        ipc::read(link->filePending)!=1) { worker.stop(); return; }
+                    file.data.assign(link->attachment,size_t(p.argument));
+                    InterlockedExchange(&link->filePending,0);
+                }
+                // The file picker runs a nested message loop. Do not touch
+                // the tab, queue or iterators after opening a dialog.
+                attachment(tab,std::move(file));
+                return;
+            }
+            default: worker.stop(); return;
+            }
+        }
+    }
 }

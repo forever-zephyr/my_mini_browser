@@ -12,15 +12,15 @@
 #include "../core/webdav.hpp"
 #include "../core/navigation.hpp"
 #include "../core/attachment.hpp"
+#include "channel.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 namespace {
 HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
-mbWebView view;
 int dpi = 96;
-bool checking, verified;
+bool checking, verified, quitting;
 std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
@@ -32,23 +32,23 @@ constexpr UINT focusAddress = WM_APP + 2;
 constexpr UINT retryVisit = 110;
 std::vector<std::string> visits;
 constexpr UINT addTab=111, closeTab=112, cycleTab=113;
+#include "process.inc"
 struct DesktopTab {
-    mbWebView id{};
+    PageProcess worker;
     HWND child{};
     mini::Navigation nav{visits};
     std::string caption;
 };
-std::vector<std::unique_ptr<DesktopTab>> tabs;
+std::vector<std::unique_ptr<DesktopTab>> tabs,retiring;
 DesktopTab* selected{};
-mini::Attachments downloads;
 int tabCheck=0;
-DesktopTab* findTab(mbWebView id) {
-    for (const auto& tab:tabs) if (tab->id==id) return tab.get();
-    return nullptr;
+void zoomPage(int zoom) {
+    selected->worker.send(ipc::Op::zoom,{},zoom);
 }
 void labelTab(DesktopTab* tab) {
     for (size_t i=0;i<tabs.size();++i) if (tabs[i].get()==tab) {
-        auto text=tab->nav.error.empty() ? tab->caption : std::string("访问失败");
+        auto text=!tab->worker.process ? std::string("页面已退出") :
+            tab->nav.error.empty() ? tab->caption : std::string("访问失败");
         if (text.empty()) text="新标签页";
         int size=MultiByteToWideChar(CP_UTF8,0,text.c_str(),-1,nullptr,0);
         if (!size) return;
@@ -85,14 +85,13 @@ std::string typed() {
 void refreshCaption() {
     auto caption = L"My Mini Browser  " + wide(mini::version);
     if (!selected) { SetWindowTextW(window,caption.c_str()); return; }
-    if (!selected->nav.error.empty()) caption += L"    ·    访问失败";
+    if (!selected->worker.process) caption += L"    ·    页面已退出";
+    else if (!selected->nav.error.empty()) caption += L"    ·    访问失败";
     else if (selected->nav.loading) caption += L"    ·    正在访问…";
     else if (!selected->caption.empty()) caption += L"    ·    " + wide(selected->caption.c_str()).substr(0, 180);
     SetWindowTextW(window, caption.c_str());
 }
-void MB_CALL_TYPE title(mbWebView source, void*, const char* text) {
-    auto* tab=findTab(source);
-    if (!tab) return;
+void title(DesktopTab* tab,const char* text) {
     tab->caption=text ? std::string(text).substr(0,768) : "";
     labelTab(tab);
     if (tab!=selected) return;
@@ -135,30 +134,35 @@ void MB_CALL_TYPE title(mbWebView source, void*, const char* text) {
 void reflectNavigation() {
     bool failed=!selected->nav.error.empty();
     if (GetFocus()!=field) SetWindowTextW(field,wide(selected->nav.display().c_str()).c_str());
-    EnableWindow(buttons[0],selected->nav.back || failed);
+    EnableWindow(buttons[0],selected->worker.process && (selected->nav.back || failed));
     EnableWindow(buttons[1],selected->nav.forward && !failed);
     ShowWindow(page,failed || selected->nav.loading ? SW_HIDE : SW_SHOWNOACTIVATE);
-    ShowWindow(retryButton,failed && !selected->nav.requested.empty() ? SW_SHOWNOACTIVATE : SW_HIDE);
+    ShowWindow(retryButton,failed && (!selected->worker.process || !selected->nav.requested.empty()) ?
+        SW_SHOWNOACTIVATE : SW_HIDE);
     refreshCaption();
     InvalidateRect(window,nullptr,TRUE);
 }
+void layout();
+bool ensurePage() {
+    if (selected->worker.process) return true;
+    if (!selected->worker.start(page)) { report("无法重新启动页面进程"); return false; }
+    zoomPage(settings.zoom);
+    layout();
+    return true;
+}
 void visit(std::string url) {
-    if (url.empty()) return;
+    if (url.empty() || !ensurePage()) return;
     selected->nav.begin(url);
     reflectNavigation();
-    mbLoadURL(view,url.c_str());
+    selected->worker.send(ipc::Op::load,url);
 }
-void MB_CALL_TYPE changed(mbWebView source, void*, const char* url, BOOL back, BOOL forward) {
-    auto* tab=findTab(source);
-    if (!tab) return;
+void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
     tab->nav.commit(url,back,forward);
     labelTab(tab);
     if (tab==selected) reflectNavigation();
 }
-void MB_CALL_TYPE failed(mbWebView source,void*,const char* url,void*) {
-    auto* tab=findTab(source);
-    int reason=mmbNavigationError();
-    if (reason==-3 || !tab) return;
+void failed(DesktopTab* tab,const char* url,int reason) {
+    if (reason==-3) return;
     tab->nav.fail(url,reason);
     labelTab(tab);
     if (tab!=selected) return;
@@ -170,7 +174,7 @@ void MB_CALL_TYPE failed(mbWebView source,void*,const char* url,void*) {
         PostMessageW(window,WM_CLOSE,0,0);
     }
 }
-void attachment(mini::Attachment file,void*) {
+void attachment(DesktopTab* tab,mini::Attachment file) {
     if (checking) {
         verified=publicTitle.empty() && !file.error && file.data.size()==131072;
         for (size_t i=0;verified && i<file.data.size();++i)
@@ -179,8 +183,6 @@ void attachment(mini::Attachment file,void*) {
         PostMessageW(window,WM_CLOSE,0,0);
         return;
     }
-    auto* tab=findTab(file.source);
-    if (!tab) return;
     if (tab->nav.loading) {
         tab->nav.dismiss();
         if (tab==selected) reflectNavigation();
@@ -200,10 +202,11 @@ void home() {
         visit(settings.home);
         return;
     }
+    if (!ensurePage()) return;
     SetWindowTextW(field, L"");
     selected->nav.dismiss();
     reflectNavigation();
-    mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><html lang="zh-CN">
+    selected->worker.send(ipc::Op::html,R"HTML(<!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><title>新标签页</title><style>
 body{margin:0;display:grid;place-content:center;height:100vh;background:#f8fafc;color:#162e37;
 font:16px "Microsoft YaHei UI",sans-serif;text-align:center}
@@ -211,7 +214,7 @@ svg{margin:auto}h1{font:600 36px "Segoe UI";letter-spacing:-1.3px;margin:14px 0 
 p{color:#506875;margin:4px}kbd{border:1px solid #cedde1;border-radius:5px;padding:2px 6px;background:white}
 </style><svg width="66" height="66" viewBox="0 0 64 64"><rect width="64" height="64" rx="19" fill="#006963"/>
 <path d="M15 44V20L32 36L49 20V44" stroke="#fff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
-</svg><h1>My Mini Browser</h1><p>按 <kbd>Ctrl + L</kbd> 输入网址，回车访问</p></html>)HTML", "about:blank");
+</svg><h1>My Mini Browser</h1><p>按 <kbd>Ctrl + L</kbd> 输入网址，回车访问</p></html>)HTML");
 }
 void layout() {
     if (!page) return;
@@ -225,6 +228,8 @@ void layout() {
     MoveWindow(addButton,w-px(88),px(55),px(36),px(30),TRUE);
     MoveWindow(closeButton,w-px(46),px(55),px(36),px(30),TRUE);
     MoveWindow(page,0,px(90),w,std::max(1,h-px(90)),TRUE);
+    if (auto* link=selected->worker.link)
+        InterlockedExchange(&link->extent,MAKELONG(w,std::max(1,h-px(90))));
     MoveWindow(retryButton,(w-px(120))/2,h/2+px(46),px(120),px(36),TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
@@ -244,9 +249,22 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (h == field && m == WM_CHAR && w == VK_RETURN) return 0;
     return DefSubclassProc(h,m,w,l);
 }
+#include "renderer.inc"
 #include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;
     switch (m) {
+    case WM_TIMER:
+        if (w==1) pollPages();
+        if (w==2 && !quitting) {
+            std::fputs("Navigation timeout\n",stderr);
+            PostMessageW(window,WM_CLOSE,0,0);
+        }
+        if (w==3 && !quitting) {
+            KillTimer(window,3);
+            selected->worker.send(ipc::Op::click);
+        }
+        return 0;
     case WM_GETMINMAXINFO:
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(420),px(260)};
         return 0;
@@ -303,31 +321,27 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case addTab:
             if (!createTab()) { MessageBeep(MB_ICONWARNING); return 0; }
             if (tabCheck==2)
-                mbLoadHtmlWithBaseUrl(view,"<!doctype html><script>window.n=100;document.title='Other-'+n</script>","about:blank");
+                selected->worker.send(ipc::Op::html,"<!doctype html><script>window.n=100;document.title='Other-'+n</script>");
             else { home(); SendMessageW(window,focusAddress,0,0); }
             return 0;
         case closeTab:
             closeCurrentTab();
-            if (tabCheck==3)
-                mbPostToUiThreadDelay([](mbWebView,void*) {
-                    mbSetFocus(view);
-                    mbFireMouseEvent(view,MB_MSG_MOUSEMOVE,120,100,0);
-                    mbFireMouseEvent(view,MB_MSG_LBUTTONDOWN,120,100,MB_LBUTTON);
-                    mbFireMouseEvent(view,MB_MSG_LBUTTONUP,120,100,0);
-                },nullptr,2600);
+            if (tabCheck==3) SetTimer(window,3,2600,nullptr);
             return 0;
         case cycleTab:
             if (!tabs.empty()) selectTab((TabCtrl_GetCurSel(tabBar)+1)%int(tabs.size()));
             return 0;
         case commands:
-            if (selected->nav.error.empty()) mbGoBack(view);
+            if (!selected->worker.process) return 0;
+            if (selected->nav.error.empty()) selected->worker.send(ipc::Op::back);
             else { selected->nav.dismiss(); reflectNavigation(); }
             return 0;
-        case commands+1: mbGoForward(view); return 0;
-        case retryVisit: visit(selected->nav.requested); return 0;
+        case commands+1: selected->worker.send(ipc::Op::forward); return 0;
+        case retryVisit:
         case commands+2:
-            if (!selected->nav.error.empty()) visit(selected->nav.requested);
-            else mbReload(view);
+            if (!selected->worker.process && selected->nav.requested.empty()) home();
+            else if (!selected->nav.error.empty()) visit(selected->nav.requested);
+            else selected->worker.send(ipc::Op::reload);
             return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
@@ -354,7 +368,17 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         SetFocus(page);
         visit(url); return 0;
     }
-    case WM_CLOSE: mbExitMessageLoop(); return 0;
+    case WM_CLOSE:
+        quitting=true;
+        ShowWindow(h,SW_HIDE);
+        selected=nullptr;
+        page=nullptr;
+        for (auto& tab:tabs) {
+            tab->worker.stop();
+            retiring.push_back(std::move(tab));
+        }
+        tabs.clear();
+        return 0;
     }
     return DefWindowProcW(h,m,w,l);
 }
@@ -389,11 +413,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     SetProcessDPIAware();
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_WIN95_CLASSES};
     if (!InitCommonControlsEx(&controls)) return 6;
-    if (checking) std::fputs("Starting engine\n", stderr);
-    if (!checkFlagPages(false, checking)) return 11;
-    mbInit(nullptr);
-    if (!checkFlagPages(true, checking)) return 12;
-    if (checking) std::fputs("Engine ready\n", stderr);
+    constexpr std::wstring_view prefix=L"--renderer ";
+    if (parameters.starts_with(prefix)) return renderer::run(parameters.substr(prefix.size()));
+    if (!createPageJob()) return 16;
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
     c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -430,20 +452,17 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         if (!SetWindowSubclass(control,edit,1,0)) return 9;
     }
     TabCtrl_SetItemSize(tabBar,px(158),px(30));
-    if (!createTab()) return 10;
+    if (!SetTimer(window,1,32,nullptr) || !createTab()) return 10;
     if (checking) std::fputs("Child window ready\n",stderr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
-        mbPostToUiThreadDelay([](mbWebView,void*) {
-            std::fputs("Navigation timeout\n",stderr);
-            mbExitMessageLoop();
-        },nullptr,publicTitle.empty()?12000:40000);
+        SetTimer(window,2,publicTitle.empty()?20000:40000,nullptr);
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
         if (checkUrl.empty()) {
             tabCheck=1;
-            mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>window.n=6*x.textContent;"
-                "document.onclick=()=>document.title='Retained-'+(++n);document.title='Mini-'+n</script>","about:blank");
+            selected->worker.send(ipc::Op::html,"<!doctype html><p id=x>7</p><script>window.n=6*x.textContent;"
+                "document.onclick=()=>document.title='Retained-'+(++n);document.title='Mini-'+n</script>");
         } else {
             SetWindowTextW(field,wide(checkUrl.c_str()).c_str());
             PostMessageW(window,navigate,0,0);
@@ -468,14 +487,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         } catch (const std::exception& e) { report(e.what()); }
         home();
     }
-    mbRunMessageLoop();
+    MSG message{};
+    while (GetMessageW(&message,nullptr,0,0)>0) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
     if (transfer.joinable()) transfer.join();
     if (checking) std::fputs("Exiting GUI\n", stderr);
-    for (const auto& tab:tabs) {
-        RemoveWindowSubclass(tab->child,edit,1);
-        mbDestroyWebView(tab->id);
-    }
-    DestroyWindow(window); mbUninit();
+    CloseHandle(pageJob);
+    DestroyWindow(window);
     DeleteObject(icons); DeleteObject(font);
     return checking && !verified ? 5 : 0;
 }

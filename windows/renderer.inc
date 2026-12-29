@@ -1,0 +1,100 @@
+// MiniBlink is loaded and run only in a page process. The UI subclasses the
+// real web control here so mouse, keyboard and IME stay on its owning thread.
+namespace renderer {
+ipc::Channel* channel;
+mbWebView view;
+HWND control;
+LONG extent;
+mini::Attachments downloads;
+
+void notify(ipc::Op op,std::string_view value={},LONG argument=0) {
+    if (!channel->events.push(op,value,argument)) mbExitMessageLoop();
+}
+void MB_CALL_TYPE title(mbWebView,void*,const char* value) {
+    notify(ipc::Op::title,std::string_view(value ? value : "").substr(0,768));
+}
+void MB_CALL_TYPE changed(mbWebView,void*,const char* url,BOOL back,BOOL forward) {
+    notify(ipc::Op::address,mini::address(url ? url : ""),(back ? 1 : 0)|(forward ? 2 : 0));
+}
+void MB_CALL_TYPE failed(mbWebView,void*,const char* url,void*) {
+    int reason=mmbNavigationError();
+    if (reason!=-3) notify(ipc::Op::failure,mini::address(url ? url : ""),reason);
+}
+void attachment(mini::Attachment file,void*) {
+    if (file.error) { notify(ipc::Op::fileError,file.error); return; }
+    if (file.data.size()>sizeof(channel->attachment) ||
+        InterlockedCompareExchange(&channel->filePending,1,0)!=0) {
+        notify(ipc::Op::fileError,"附件暂时无法接收，请稍后重试");
+        return;
+    }
+    std::memcpy(channel->attachment,file.data.data(),file.data.size());
+    notify(ipc::Op::file,file.url,static_cast<LONG>(file.data.size()));
+}
+
+void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
+    if (ipc::read(channel->stopping)) { mbExitMessageLoop(); return; }
+    LONG size=ipc::read(channel->extent);
+    if (size && size!=extent) {
+        extent=size;
+        MoveWindow(control,0,0,LOWORD(size),HIWORD(size),TRUE);
+    }
+    ipc::Packet p;
+    for (DWORD i=0;i<ipc::Queue::count && channel->commands.pop(p);++i) {
+        if (p.bytes>sizeof(p.data)) { mbExitMessageLoop(); return; }
+        std::string value(p.data,p.bytes);
+        switch (p.op) {
+        case ipc::Op::load:
+            if (!value.empty() && value==mini::address(value)) mbLoadURL(view,value.c_str());
+            break;
+        case ipc::Op::html: mbLoadHtmlWithBaseUrl(view,value.c_str(),"about:blank"); break;
+        case ipc::Op::back: mbGoBack(view); break;
+        case ipc::Op::forward: mbGoForward(view); break;
+        case ipc::Op::reload: mbReload(view); break;
+        case ipc::Op::zoom: mbSetZoomFactor(view,std::clamp<LONG>(p.argument,50,300)/100.f); break;
+        case ipc::Op::focus:
+            if (IsWindowVisible(control) && GetForegroundWindow()==window) SetFocus(control);
+            break;
+        case ipc::Op::blur: mbKillFocus(view); break;
+        case ipc::Op::click:
+            mbSetFocus(view);
+            mbFireMouseEvent(view,MB_MSG_MOUSEMOVE,120,100,0);
+            mbFireMouseEvent(view,MB_MSG_LBUTTONDOWN,120,100,MB_LBUTTON);
+            mbFireMouseEvent(view,MB_MSG_LBUTTONUP,120,100,0);
+            break;
+        default: mbExitMessageLoop(); return;
+        }
+    }
+}
+
+int run(std::wstring_view arg) {
+    if (arg.empty() || arg.size()>20 || arg.find_first_not_of(L"0123456789")!=arg.npos) return 20;
+    HANDLE handle=reinterpret_cast<HANDLE>(_wcstoui64(arg.data(),nullptr,10));
+    channel=ipc::map(handle);
+    if (!channel) return 21;
+    CloseHandle(handle);
+    HWND container=reinterpret_cast<HWND>(channel->container);
+    DWORD owner{};
+    if (!GetWindowThreadProcessId(container,&owner) || owner!=channel->host ||
+        owner==GetCurrentProcessId() || !(window=GetParent(container))) return 22;
+    if (!checkFlagPages(false,false)) return 11;
+    mbInit(nullptr);
+    if (!checkFlagPages(true,false)) return 12;
+    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,900,650);
+    if (!view || !(control=mbGetHostHWND(view)) || !SetWindowSubclass(control,edit,1,0)) return 23;
+    mbOnTitleChanged(view,title,nullptr);
+    mbOnURLChanged(view,changed,nullptr);
+    mbOnLoadUrlFail(view,failed,nullptr);
+    downloads.listen(view,attachment);
+    ShowWindow(control,SW_SHOWNOACTIVATE);
+    auto timer=SetTimer(nullptr,0,16,pump);
+    if (!timer) return 24;
+    notify(ipc::Op::ready);
+    mbRunMessageLoop();
+    KillTimer(nullptr,timer);
+    RemoveWindowSubclass(control,edit,1);
+    mbDestroyWebView(view);
+    mbUninit();
+    UnmapViewOfFile(channel);
+    return 0;
+}
+}
