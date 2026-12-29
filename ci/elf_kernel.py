@@ -71,6 +71,8 @@ def compile_one(src):
     if src.endswith(("/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc",
                      "/v8_script_value_deserializer_for_modules.cc", "/v8_script_value_serializer_for_modules.cc")):
         args.append("-fno-rtti")
+    if target == "android" and src == "../ci/elf-page.cpp":
+        args += ["-fno-emulated-tls", "-ftls-model=local-exec"]
     if src.startswith("third_party/libwebp/"):
         args.insert(2, "-Ithird_party/libwebp/src")
     if src.startswith(("third_party/libxml/", "third_party/libxslt/")):

@@ -157,3 +157,5 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-host.yml) 编译 Java、DEX、清单、JNI 和共享配置代码。完整链接另由内核工作流完成，检查依赖、16 KiB 对齐和签名。源码检查、内核运行、APK 安装和真机操作是不同的验证步骤。当前尚无真机验收结果。
 
 网页 HTTPS 检查使用临时生成的回环证书。传入 `MMB_CA_FILE` 时必须读取页面并验证脚本结果，移除该信任文件后必须收到 TLS 证书告警且服务端不能收到 HTTP 请求。Win32 的自动检查超时后以失败码退出。网页和 Worker 不需要嵌入程序私有的查询、调试或模拟 Web API 脚本，构建时取消这些注入，并限制 curl 页面请求与重定向为 HTTP(S)。
+
+[Windows 52508253270](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270)（`89d1e65`）通过真实 HTTP、可信 HTTPS、未知 CA 拒绝、页面原生接口隔离及配置回归。压缩前 70,265,856 字节，压缩后 27,951,616 字节，已在两种状态重复导航。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270/artifacts/18139805755) 的 ZIP SHA-256 为 `3564844ae6c04888a918ef2206b9823bc091f68f8d43c2e257dcc81aea313586`，保留至北京时间 2027-01-05 19:16。旧包仅用于追溯。Linux 的[静态离屏页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52507037938/job/162446595115)已通过真实脚本和绿色像素检查，同轮 CLI 正文未通过。

@@ -25,6 +25,10 @@ void MB_CALL_TYPE load(void* handle, void*) {
 }
 }
 int main() {
+#if defined(__ANDROID__)
+    alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
+    if (!tls_alignment) return 3;
+#endif
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::puts("Initializing MiniBlink");
     mbInit(nullptr);

@@ -24,6 +24,7 @@ void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue v
         return;
     }
     page.result=result+4;
+    mini::log_line("Extracted "+std::to_string(page.result.size())+" bytes",true);
     page.done=true;
     mbExitMessageLoop();
 }
@@ -34,7 +35,26 @@ void MB_CALL_TYPE extract(void* context,void*) {
     // Enter V8 in a new task, after Blink finishes processing the load event.
     const char* script=doc->page->request.title ?
         "/^https?:$/.test(location.protocol) ? 'MMB:'+document.title : ''" :
-        "/^https?:$/.test(location.protocol) ? 'MMB:'+(document.body ? document.body.innerText : document.documentElement.textContent) : ''";
+        R"JS((() => {
+            if (!/^https?:$/.test(location.protocol)) return '';
+            const body = document.body || document.documentElement;
+            const rendered = body.innerText;
+            if (rendered) return 'MMB:' + rendered;
+            // A document can finish loading before the first layout. Read
+            // visible text nodes without including script, style or templates.
+            const nodes = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+            const parts = [];
+            while (nodes.nextNode()) {
+                const node = nodes.currentNode;
+                const parent = node.parentElement;
+                if (!parent || parent.closest('script,style,noscript,template,[hidden]')) continue;
+                if (getComputedStyle(parent).visibility !== 'visible') continue;
+                let p = parent;
+                while (p && getComputedStyle(p).display !== 'none') p = p.parentElement;
+                if (!p && node.data.trim()) parts.push(node.data.trim());
+            }
+            return 'MMB:' + parts.join(' ');
+        })())JS";
     mbRunJs(doc->view,doc->frame,script,FALSE,extracted,doc->page,nullptr);
 }
 void MB_CALL_TYPE ready(mbWebView view,void* data,mbWebFrameHandle frame) {

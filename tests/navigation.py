@@ -56,9 +56,9 @@ def check(tls=None, ca=None):
             env["MMB_CA_FILE"] = str(ca.resolve())
         try:
             negative = tls and not ca
-            cases = [(["--check-http", url], None)] if windows else [(["--timeout", "10", url], b"Result 42")]
+            cases = [(["--check-http", url], None)] if windows else [(["-d","--timeout", "10", url], b"Result 42")]
             if not windows and not negative:
-                cases.append((["--title", url], b"Mini-42"))
+                cases.insert(0, (["-d","--title", url], b"Mini-42"))
             for args, expected in cases:
                 server.requested = False
                 proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE)
