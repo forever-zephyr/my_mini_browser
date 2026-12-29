@@ -7,13 +7,13 @@ on:
         description: Also install the old Linux GTK host headers for comparison
         default: false
   push:
-    paths: ['ci/port-check.cpp', 'ci/ports.py', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
+    paths: ['ci/port-check.cpp', 'ci/ports.py', 'ci/elf_manifest.py', 'ci/view_defaults.py', 'core/**', '.github/workflows/ports.yml']
 permissions:
   contents: read
 jobs:
   sources:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,4 +80,5 @@ jobs:
           path: |
             inventory.json
             port-builds.json
+            manifest-*.json
           retention-days: 5

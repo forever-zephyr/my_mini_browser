@@ -26,12 +26,18 @@ else
 icudtlData:
 .incbin "icudtl.dat"
 .balign 16
+.global MiniV8Snapshot
 .global SnapshotBlobBinX64
+MiniV8Snapshot:
 SnapshotBlobBinX64:
 .incbin "snapshot_blob.bin"
+MiniV8SnapshotEnd:
+.balign 4
+.global MiniV8SnapshotSize
 .global SnapshotBlobBinX64Size
+MiniV8SnapshotSize:
 SnapshotBlobBinX64Size:
-.long . - SnapshotBlobBinX64
+.long MiniV8SnapshotEnd - MiniV8Snapshot
 ASM
   "$cc" -c data.s -o data.o
   inputs=(v8-check.o setup-isolate-deserialize.o snapshot-external.o embedded.o data.o)

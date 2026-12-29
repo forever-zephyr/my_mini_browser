@@ -6,6 +6,8 @@ import re
 import shlex
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from elf_manifest import manifest
 from view_defaults import restrict_defaults
 
 root = Path("upstream")
@@ -60,9 +62,37 @@ def patch_host():
         text = text.replace(before, after)
     source.write_bytes(text.encode("latin1"))
     renderer = root / "content/renderer/RenderThreadImpl.cpp"
-    data = renderer.read_bytes()
-    data = data.replace(b'//size_t font_cache_limit;', b'size_t font_cache_limit;')
-    renderer.write_bytes(b'#include "base/system/sys_info.h"\n' + data)
+    data = renderer.read_bytes().decode("latin1").replace("\r\n", "\n")
+    data = data.replace('//size_t font_cache_limit;', 'size_t font_cache_limit;')
+    start = data.index("extern unsigned char icudtlData[")
+    end = data.index("#if 1", start)
+    data = data[:start] + '''extern "C" const unsigned char icudtlData[];
+extern "C" const unsigned char MiniV8Snapshot[];
+extern "C" const int MiniV8SnapshotSize;
+''' + data[end:]
+    start = data.index("    v8::StartupData snapshotBlob;")
+    end = data.index("\n}\n\nvoid RenderThreadImpl::initializeWebKitOnThread", start)
+    data = data[:start] + '''    CHECK_GT(MiniV8SnapshotSize, 0);
+    v8::StartupData snapshotBlob{reinterpret_cast<const char*>(MiniV8Snapshot), MiniV8SnapshotSize};
+    v8::V8::SetSnapshotDataBlob(&snapshotBlob);''' + data[end:]
+    start = data.index("    initializeICUWithFileDescriptorInternal();")
+    end = data.index("    initV8Data();", start)
+    data = data[:start] + '''    CHECK(initializeICUWithFileDescriptorInternal());
+#if BUILDFLAG(IS_ANDROID)
+    constexpr char directory[] = "/system/fonts";
+#else
+    constexpr char directory[] = "/usr/share/fonts";
+#endif
+    auto fonts = SkFontMgr_New_Custom_Directory(directory);
+    CHECK(fonts && fonts->countFamilies());
+    blink::FontCache::SetFontManager(std::move(fonts));
+''' + data[end:]
+    start = data.index("#if defined(OS_WIN)", data.index("    blink::Initialize(blinkPlatformImpl"))
+    end = data.index("#endif", start) + len("#endif")
+    data = data[:start] + data[end:]
+    data = data.replace('printf("initializeICUWithFileDescriptorInternal: %p\\n", icudtlData);',
+                        'udata_setFileAccess(UDATA_ONLY_PACKAGES, &err);')
+    renderer.write_bytes(b'#include "base/system/sys_info.h"\n' + data.encode("latin1"))
     # The compatibility header has START (0x010d) and COMPOSITION (0x010f)
     # but omits the corresponding end event.
     compat = root / "linux/windows.h"
@@ -86,8 +116,11 @@ def patch_host():
     const char* preferred = (status == U_ZERO_ERROR && language[0]) ? language : "en";
 """ + code[end:]
     code = code.replace('preferences.accept_languages = "cn-ZH,cn";', 'preferences.accept_languages = preferred;')
-    code = code.replace('#include <windowsx.h>', '''#define GET_X_LPARAM(lp) static_cast<int16_t>(LOWORD(lp))
-#define GET_Y_LPARAM(lp) static_cast<int16_t>(HIWORD(lp))''')
+    coordinates = '''#define GET_X_LPARAM(lp) static_cast<int16_t>(LOWORD(lp))
+#define GET_Y_LPARAM(lp) static_cast<int16_t>(HIWORD(lp))'''
+    code = code.replace('#include <windowsx.h>', coordinates)
+    events = root / "content/renderer/PlatformEventHandler.cpp"
+    events.write_bytes(events.read_bytes().replace(b'#include <windowsx.h>', coordinates.encode()))
     code = code.replace("#if defined(USE_OZONE)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
     code = code.replace("#else\n        if (IsLinuxOpenglDraw()", "#elif defined(MINI_GTK_HOST)\n        if (IsLinuxOpenglDraw()")
     start = code.index("#if 0 // defined(OS_WIN)\n    mbPaintBitUpdatedCallback")
@@ -126,6 +159,14 @@ def patch_host():
     device = root / "components/viz/service/display_embedder/software_output_device_winlinux.cc"
     code = device.read_text(encoding="utf-8-sig").replace("#include <cairo.h>", "")
     device.write_text(code)
+    host = root / "content/viz/VizHost.cpp"
+    host.write_bytes(host.read_bytes().replace(b'm_widget(/*widget*/ nullptr)', b'm_widget(gfx::kNullAcceleratedWidget)'))
+    provider = device.with_name("output_surface_provider_impl.cc")
+    code = provider.read_text(encoding="utf-8-sig")
+    start = code.index("#if BUILDFLAG(IS_OZONE)")
+    end = code.index("#endif", start) + len("#endif")
+    provider.write_text((code[:start] + code[end:]).replace("CreateSoftwareOutputDeviceWinOrLinux(surface_handle,",
+                                                            "CreateSoftwareOutputDeviceWinOrLinux(nullptr,"))
 
 
 def android_interfaces(out):
@@ -222,11 +263,23 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
         except subprocess.CalledProcessError as ex:
             results["android-bindings"] = {"status": ex.returncode, "command": ex.cmd}
             print("Android IDL generation failed", ex.returncode, flush=True)
-    for unit in ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
+    try:
+        manifest(target)
+    except (ValueError, FileNotFoundError) as ex:
+        results[target + "-manifest"] = {"status": 1, "diagnostics": str(ex)}
+        print(target, "manifest blocked", ex, flush=True)
+    units = ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
                  "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp",
                  "content/common/ThreadCall.cpp", "content/browser/MbWebview.cpp",
                  "content/viz/OffscreenDisplayClient.cpp",
-                 "components/viz/service/display_embedder/software_output_device_winlinux.cc"):
+                 "components/viz/service/display_embedder/software_output_device_winlinux.cc",
+                 "content/viz/VizHost.cpp", "content/viz/VizClient.cpp", "content/viz/VizService.cpp",
+                 "components/viz/service/display_embedder/output_surface_provider_impl.cc",
+                 "content/renderer/PlatformEventHandler.cpp", "content/renderer/RendererBlinkPlatformImpl.cpp",
+                 "third_party/blink/renderer/core/layout/layout_theme_" + target + ".cc",
+                 "third_party/blink/renderer/core/html/parser/html_document_parser.cc",
+                 out + "/" + interface + ".mojom.cc")
+    def compile_unit(unit):
         name = target + "-" + Path(unit).stem
         argv = [compiler, *opts, "-c", unit, "-o", "../" + name + ".o"]
         proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace")
@@ -234,7 +287,9 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
         reason = next((s for s in proc.stderr.splitlines() if "error:" in s), "")
         print(name, "compiled" if proc.returncode == 0 else "blocked", reason, flush=True)
         if proc.returncode:
-            print(proc.stderr[:1600], flush=True)
+            print(proc.stderr[:3200], flush=True)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(compile_unit, units))
 Path("port-builds.json").write_text(json.dumps(results, indent=2))
 if any(entry["status"] for entry in results.values()):
     raise SystemExit("Port build incomplete. See port-builds.json for the exact commands and diagnostics.")

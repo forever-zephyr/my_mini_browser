@@ -53,7 +53,8 @@ def manifest(target):
             path = str(src)
             if path.startswith("content/resources/"):
                 removed[path] = "use freshly generated resources"
-            elif set(src.parts) & {"zlib", "crdtp", "abseil-cpp"}:
+            elif group != "miniblink108/miniblink108" and (set(src.parts) & {"crdtp", "abseil-cpp"} or
+                    src.parent.name == "zlib" or src.name == "compression_utils_portable.cc"):
                 removed[path] = "shared V8 archive"
             elif path.startswith("third_party/libcurl/"):
                 removed[path] = "separate POSIX network build"
