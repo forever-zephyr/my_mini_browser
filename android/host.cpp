@@ -14,6 +14,7 @@ mini::Frames frames;
 std::mutex metadata;
 std::string title, location, error;
 bool back, forward, dirty;
+int keyboardMode;
 std::atomic<bool> running;
 mbWebView view{};
 
@@ -93,6 +94,14 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     }
 }
 }
+// Called on the Blink thread, without retaining a Java Activity or field text.
+extern "C" void mmbKeyboardMode(int mode) {
+    std::lock_guard guard(metadata);
+    if (keyboardMode != mode) {
+        keyboardMode = mode;
+        dirty = true;
+    }
+}
 #define API extern "C" JNIEXPORT
 #define NAME(method) Java_org_minibrowser_mmb_dev_Browser_##method
 
@@ -137,11 +146,12 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass, jboolean refresh) {
     std::lock_guard guard(metadata);
     if (!dirty && !refresh) return nullptr;
     dirty = false;
-    auto out = env->NewObjectArray(4, env->FindClass("[B"), nullptr);
+    auto out = env->NewObjectArray(5, env->FindClass("[B"), nullptr);
     if (!out) return nullptr;
     auto flags = std::to_string(back + 2 * forward);
     int index = 0;
-    for (const auto* value : {&title, &location, &flags, &error}) {
+    auto keyboard = std::to_string(keyboardMode);
+    for (const auto* value : {&title, &location, &flags, &error, &keyboard}) {
         auto item = bytes(env, *value);
         if (!item) return nullptr;
         env->SetObjectArrayElement(out, index++, item);

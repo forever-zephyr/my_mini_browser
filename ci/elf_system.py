@@ -151,9 +151,39 @@ bool MbWebView::setCursorInfoTypeByCache() { return false; } // Caller owns the 
         return s.replace("    if (webview)\n        callback(webviewHandle, param, es, mbVal->getId());",
                          "    if (!mbVal) return;\n    if (webview && callback)\n        callback(webviewHandle, param, es, mbVal->getId());")
     patch("content/browser/MbWebview.cpp", view)
-    patch("content/browser/RenderWidgetHostImpl.cpp", lambda s: s.replace(
-        "::PostMessageW(webview->getHostWnd(), WM_CLOSE, 0, 0);", "").replace(
-        "::ClientToScreen(parentWebview->getHostWnd(), &point);", ""))
+    def widget(s):
+        s = s.replace("::PostMessageW(webview->getHostWnd(), WM_CLOSE, 0, 0);", "").replace(
+            "::ClientToScreen(parentWebview->getHostWnd(), &point);", "")
+        # The desktop implementation walks the whole document to place a
+        # WM_IME composition window, even for clicks in non-editable text.
+        # Offscreen hosts have no such window. Send only the keyboard mode,
+        # never field contents, to the Activity. The CLI has no IME.
+        start = s.index("void RenderWidgetHostImpl::TextInputStateChanged(")
+        end = s.index("\n}", start)
+        if "FirstRectForCharacterRange(0, state->selection.end(), rect)" not in s[start:end]:
+            raise RuntimeError("Review upstream keyboard handling")
+        return s[:start] + """#if defined(__BIONIC__)
+extern "C" void mmbKeyboardMode(int mode) __attribute__((weak));
+#endif
+""" + s[start:s.index("{", start)] + """{
+#if defined(__BIONIC__)
+    if (!mmbKeyboardMode) return;
+    int mode = 0;
+    if (state && !state->always_hide_ime && state->mode != ui::TEXT_INPUT_MODE_NONE &&
+        state->type != ui::TEXT_INPUT_TYPE_NONE &&
+        state->vk_policy == ui::mojom::VirtualKeyboardPolicy::AUTO) {
+        switch (state->type) {
+        case ui::TEXT_INPUT_TYPE_PASSWORD: mode = 2; break;
+        case ui::TEXT_INPUT_TYPE_EMAIL: mode = 3; break;
+        case ui::TEXT_INPUT_TYPE_TELEPHONE: mode = 4; break;
+        case ui::TEXT_INPUT_TYPE_NUMBER: mode = 5; break;
+        case ui::TEXT_INPUT_TYPE_URL: mode = 6; break;
+        default: mode = 1;
+        }
+    }
+    mmbKeyboardMode(mode);
+#endif""" + s[end:]
+    patch("content/browser/RenderWidgetHostImpl.cpp", widget)
     def events(s):
         s = s.replace("::ScreenToClient(hWnd, &point);", "").replace("::IsWindow(hWnd) && !info.isWillDestroy", "!info.isWillDestroy")
         s = cut(s, "        POINT ptCursor;", "        if (ptCursor.x < 2)", "        POINT ptCursor{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};\n")

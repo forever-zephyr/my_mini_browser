@@ -155,6 +155,7 @@ public final class Browser extends Activity {
                         back.setEnabled((flags&1)!=0); next.setEnabled((flags&2)!=0);
                         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
                         if (m[3].length>0) notice(new String(m[3],UTF_8));
+                        page.setKeyboardMode(m[4][0]-'0');
                     }
                     if (copy(page.bitmap,first)) page.invalidate();
                 }
@@ -179,21 +180,24 @@ public final class Browser extends Activity {
 
     private class Page extends View {
         Bitmap bitmap;
+        int keyboardMode;
+        long lastTap=-10000;
         final GestureDetector gestures;
         Page() {
             super(Browser.this); setFocusableInTouchMode(true); setBackgroundColor(Color.WHITE);
             gestures=new GestureDetector(Browser.this,new GestureDetector.SimpleOnGestureListener(){
                 @Override public boolean onDown(MotionEvent e){ return true; }
                 @Override public boolean onSingleTapUp(MotionEvent e) {
-                    requestFocus(); performClick();
+                    requestFocus(); performClick(); lastTap=SystemClock.uptimeMillis();
                     return command(5,px(e),py(e),0,null);
                 }
                 @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
                     return command(6,px(b),py(b),Math.round(-dy*3),null);
                 }
                 @Override public void onLongPress(MotionEvent e) {
-                    requestFocus(); command(5,px(e),py(e),0,null);
-                    getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
+                    requestFocus(); lastTap=SystemClock.uptimeMillis();
+                    command(5,px(e),py(e),0,null);
+                    if(keyboardMode!=0) getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
                 }
             });
         }
@@ -201,10 +205,41 @@ public final class Browser extends Activity {
         int py(MotionEvent e){ return (int)(e.getY()*bitmap.getHeight()/getHeight()); }
         @Override public boolean onTouchEvent(MotionEvent e){ return bitmap!=null && gestures.onTouchEvent(e); }
         @Override public boolean performClick(){ super.performClick(); return true; }
+        void setKeyboardMode(int mode) {
+            if (keyboardMode==mode) return;
+            keyboardMode=mode;
+            if (!hasFocus()) return;
+            InputMethodManager ime=getSystemService(InputMethodManager.class);
+            ime.restartInput(this);
+            if (mode==0) ime.hideSoftInputFromWindow(getWindowToken(),0);
+            else if (SystemClock.uptimeMillis()-lastTap<2000) ime.showSoftInput(this,0);
+        }
+        @Override public boolean onKeyDown(int code,KeyEvent event) {
+            switch(code) {
+            case KeyEvent.KEYCODE_DEL: return command(8,0,0,8,null);
+            case KeyEvent.KEYCODE_FORWARD_DEL: return command(8,0,0,46,null);
+            case KeyEvent.KEYCODE_ENTER: return command(8,0,0,13,null);
+            case KeyEvent.KEYCODE_DPAD_LEFT: return command(8,0,0,37,null);
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return command(8,0,0,39,null);
+            }
+            int ch=event.getUnicodeChar();
+            if (ch>=32 && Character.isValidCodePoint(ch) && !event.isCtrlPressed()) {
+                for(char c:Character.toChars(ch)) command(7,0,0,c,null);
+                return true;
+            }
+            return super.onKeyDown(code,event);
+        }
         @Override public boolean onCheckIsTextEditor(){ return true; }
         @Override public InputConnection onCreateInputConnection(EditorInfo info) {
             info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-            info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+            switch(keyboardMode) {
+            case 2: info.inputType|=InputType.TYPE_TEXT_VARIATION_PASSWORD; break;
+            case 3: info.inputType|=InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; break;
+            case 4: info.inputType=InputType.TYPE_CLASS_PHONE; break;
+            case 5: info.inputType=InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED; break;
+            case 6: info.inputType|=InputType.TYPE_TEXT_VARIATION_URI; break;
+            }
+            info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
             return new BaseInputConnection(this,false) {
                 @Override public boolean commitText(CharSequence text,int cursor) {
                     for(int i=0;i<text.length();i++) command(7,0,0,text.charAt(i),null);
