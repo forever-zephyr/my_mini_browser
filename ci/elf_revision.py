@@ -48,6 +48,12 @@ def revise(root, target, units, *, android):
     from elf_system import services
     services(root, target, units, changed, patch)
     if android:
+        # Android apps have no /dev/shm. Keep Chromium's private, unlinked
+        # files and read-only descriptor checks in the app's cache directory.
+        patch("base/files/file_util_posix.cc", lambda s: s.replace(
+            "bool GetShmemTempDir(bool executable, FilePath* path)\n{",
+            "bool GetShmemTempDir(bool executable, FilePath* path)\n{\n"
+            "#if defined(__BIONIC__)\n    return !executable && GetTempDir(path);\n#endif"))
         patch("base/process/set_process_title.cc", lambda s: s.replace(
             "        // This prevents program_invocation_short_name", "#if defined(__GLIBC__)\n        // This prevents program_invocation_short_name").replace(
             "program_invocation_short_name = &(*base_name_storage)[0];", "program_invocation_short_name = &(*base_name_storage)[0];\n#endif"))
@@ -76,8 +82,7 @@ void StackTrace::OutputToStreamWithPrefixImpl(std::ostream* os, cstring_view pre
     def mojo(s):
         start = s.index("base::StringPiece mojo::StructTraits<url::mojom::UrlDataView, GURL>::url(")
         s = s[:start] + s[s.index("\n}", start) + 2:]
-        if android:
-            s = s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] + s[s.index("mojo::native::NativeStruct::~NativeStruct"):]
+        s = s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] + s[s.index("mojo::native::NativeStruct::~NativeStruct"):]
         return s
     patch("mojo/public/cpp/mojo_empty.cc", mojo)
     changed.add("../ci/elf-page.cpp")

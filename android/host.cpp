@@ -99,8 +99,11 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
 API jbyteArray JNICALL NAME(version)(JNIEnv* env, jclass) {
     return bytes(env, mini::version);
 }
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder) try {
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache) try {
     auto path = from(env, folder);
+    auto temp = from(env, cache);
+    if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
+        throw std::runtime_error("Application cache unavailable");
     if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1) ||
         setenv("MMB_CA_FILE", (path + "/roots.pem").c_str(), 1)) throw std::runtime_error("Storage unavailable");
     mbInit(nullptr);

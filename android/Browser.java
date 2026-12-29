@@ -22,7 +22,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
-    private static native void start(byte[] dir);
+    private static native void start(byte[] dir,byte[] cache);
     private static native boolean command(int kind,int x,int y,int arg,byte[] url);
     private static native boolean copy(Bitmap bitmap,boolean refresh);
     private static native byte[][] status(boolean refresh);
@@ -107,8 +107,9 @@ public final class Browser extends Activity {
         setContentView(root); page.requestFocus();
         if (started.compareAndSet(false,true)) {
             File folder=getFilesDir();
+            File cache=getCacheDir();
             new Thread(null,()->{
-                try { exportRoots(folder); start(utf(folder.getAbsolutePath())); startupError="浏览器已停止"; }
+                try { exportRoots(folder); start(utf(folder.getAbsolutePath()),utf(cache.getAbsolutePath())); startupError="浏览器已停止"; }
                 catch(Exception e) { startupError="启动失败，请检查系统证书和应用存储"; }
             },"MiniBlink",16*1024*1024).start();
         }
