@@ -26,6 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir upstream out
+          if [[ '${{ matrix.task }}' == thunks ]]; then exit 0; fi
           curl -fLsS --retry 3 'https://codeload.github.com/weolar/miniblink${{ matrix.kernel }}/tar.gz/${{ matrix.rev }}' | tar -xz -C upstream --strip-components=1 --exclude='*.[lL][iI][bB]' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.res' --exclude='*.a' --exclude='*.o' --exclude='*.vcxproj.user'
           echo "weolar/miniblink${{ matrix.kernel }} @ ${{ matrix.rev }}" > out/source.txt
       - if: matrix.task == 'thunks'
@@ -65,3 +66,14 @@ jobs:
           name: mb49-ffmpeg-${{ matrix.arch }}
           path: out/
           retention-days: 5
+  media-runtime:
+    needs: ffmpeg
+    runs-on: windows-2022
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mb49-ffmpeg-*
+      - shell: cmd
+        run: |
+          mb49-ffmpeg-i686\media-check.exe || exit /b 1
+          mb49-ffmpeg-x86_64\media-check.exe || exit /b 1

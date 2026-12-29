@@ -1,6 +1,6 @@
 @echo off
 setlocal
-cl /nologo /EHsc /std:c++17 /MT /O1 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /ICppHelper LibMaker\LibMaker\LibMaker.cpp CppHelper\BaseFunction.cpp /Fe:LibMaker.exe /link shlwapi.lib advapi32.lib shell32.lib ole32.lib user32.lib || exit /b 1
+cl /nologo /EHsc /std:c++17 /MT /O1 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /FIWindows.h /Gy /Gw /ICppHelper LibMaker\LibMaker\LibMaker.cpp CppHelper\BaseFunction.cpp /Fe:LibMaker.exe /link /OPT:REF oleaut32.lib uuid.lib gdi32.lib comdlg32.lib shlwapi.lib advapi32.lib shell32.lib ole32.lib user32.lib || exit /b 1
 set "PATH=%CD%;%PATH%"
 pushd YY-Thunks
 msbuild src\YY-Thunks.UnitTest\YY-Thunks.UnitTest.vcxproj -t:Build_YY_Thunks_List_hpp /p:Platform=x64 /p:PlatformToolset=v143 /nologo || exit /b 1

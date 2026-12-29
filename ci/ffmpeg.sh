@@ -10,6 +10,10 @@ curl -fsSL --retry 3 "https://codeload.github.com/weolar/miniblink49/tar.gz/$rev
   tar -xz -C upstream --strip-components=3 --exclude='*.o' --exclude='*.a' --exclude='*.lib' --wildcards "*/third_party/ffmpeg/*"
 cd upstream
 chmod +x configure version.sh
+# GCC uses __builtin_ctzll. The extra upstream MSVC shim even counts leading zeros.
+sed -i '/^unsigned __int64 _tzcnt_u64(/,/^}/d' libavutil/mathematics.c
+# This workaround only applies to the Visual Studio 2013 CRT.
+sed -i 's/^#if defined(_WIN32) && defined(_M_X64)$/#if defined(_MSC_VER) \&\& _MSC_VER == 1800 \&\& defined(_M_X64)/' libavutil/log.c
 bash configure --enable-cross-compile --target-os=mingw32 --arch="$arch" --cross-prefix="$prefix-" \
   --disable-everything --disable-all --enable-static --disable-shared --disable-asm --disable-doc \
   --disable-programs --disable-network --disable-zlib --disable-bzlib --disable-iconv --disable-schannel \
@@ -22,5 +26,6 @@ cp libav{codec,format,util}/*.a ../out/
 cp COPYING.LGPLv2.1 config.h ../out/
 "$prefix-gcc" -static -I. ../tests/media.c -L../out -lavformat -lavcodec -lavutil -lws2_32 -lsecur32 -lbcrypt -o media-check.exe
 "$prefix-objdump" -p media-check.exe | grep 'DLL Name' | tee ../out/imports.txt
-! grep -Eqi 'avcodec|avformat|avutil|ffmpeg' ../out/imports.txt
+if grep -Eqi 'avcodec|avformat|avutil|ffmpeg' ../out/imports.txt; then exit 1; fi
+cp media-check.exe ../out/
 echo "weolar/miniblink49@$rev $arch" > ../out/source.txt
