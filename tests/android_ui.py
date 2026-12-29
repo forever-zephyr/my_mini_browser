@@ -264,12 +264,29 @@ def memory(label):
     expected = 5 if label.startswith('four') else 2
     assert len(current) == expected and 'host' in current, (label, current)
     samples = {}
+    totals = {}
     for name, pid in current.items():
         report = adb('shell', 'dumpsys', 'meminfo', pid)
         match = re.search(r'TOTAL PSS:\s*(\d+)', report)
         assert match, ('Missing process memory snapshot', name, pid)
         samples[name] = int(match[1])
+        if os.getenv('MMB_UI_SUITE') == 'memory':
+            # API 34 App Summary reports the PSS column before RSS. Keep
+            # categories separate from the allocation sizes in the top table.
+            summary = report.split('App Summary', 1)[-1].split('TOTAL PSS:', 1)[0]
+            amounts = dict(re.findall(r'^\s*(Java Heap|Native Heap|Code|Stack|Graphics|Private Other|System):\s+(\d+)', summary, re.M))
+            assert len(amounts) == 7, ('Missing memory categories', label, name, summary)
+            print('AVD app summary KiB', label, name, amounts, flush=True)
+            for category, amount in amounts.items():
+                totals[category] = totals.get(category, 0) + int(amount)
+            if name == 'page0' or name == 'page3':
+                # Numeric allocation rows only, never the system-wide report.
+                for line in report.split('App Summary', 1)[0].splitlines():
+                    if re.match(r'^\s*[A-Za-z.][ A-Za-z0-9.\-]+?\s+\d+\s+\d+', line):
+                        print('AVD allocation', label, name, ' '.join(line.split()), flush=True)
     assert processes() == current, 'A page exited during sampling'
+    if totals:
+        print('AVD app totals KiB', label, totals, flush=True)
     print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
     return sum(samples.values())
 
@@ -778,8 +795,8 @@ try:
                 memory('after-modules')
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') in ('stability', 'endurance'):
-            stability(server, 12 if os.environ['MMB_UI_SUITE'] == 'endurance' else 4)
+        if os.getenv('MMB_UI_SUITE') in ('memory', 'stability', 'endurance'):
+            stability(server, {'memory': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'ime':
