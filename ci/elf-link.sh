@@ -3,9 +3,11 @@ set -euo pipefail
 cd combined
 cc=clang
 arch="Advanced Micro Devices X86-64"
+runtime=(-latomic)
 if [[ "$TARGET" == android ]]; then
   cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
   arch=AArch64
+  runtime=()
 fi
 archives=()
 for i in {0..11}; do
@@ -42,7 +44,7 @@ ASM
   "$cc" -c data.s -o data.o
   inputs=(v8-check.o setup-isolate-deserialize.o snapshot-external.o embedded.o data.o)
 fi
-"${cc}++" -static -fuse-ld=lld -Wl,--gc-sections,--error-limit=50,-z,noexecstack -o "$app" "${inputs[@]}" -Wl,--start-group "${archives[@]}" -Wl,--end-group -pthread -ldl -lm
+"${cc}++" -static -fuse-ld=lld -Wl,--gc-sections,--error-limit=50,-z,noexecstack -o "$app" "${inputs[@]}" -Wl,--start-group "${archives[@]}" -Wl,--end-group "${runtime[@]}" -pthread -ldl -lm
 readelf -h "$app" | grep -F "$arch"
 if readelf -d "$app" | grep NEEDED; then exit 1; fi
 wc -c "$app"

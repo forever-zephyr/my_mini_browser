@@ -7,8 +7,7 @@ import re
 import shlex
 import subprocess as sp
 import sys
-import xml.etree.ElementTree as ET
-from elf_manifest import project
+from elf_manifest import project, v8_defines
 
 target = os.environ["TARGET"]
 if target not in ("linux", "android"):
@@ -22,7 +21,6 @@ cache = Path("objects")
 ndk = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/bin" if android else None
 cc = str(ndk / "aarch64-linux-android26-clang") if android else "clang"
 cxx = cc + "++"
-ns = "{http://schemas.microsoft.com/developer/msbuild/2003}"
 special = {"mksnapshot.cc", "setup-isolate-deserialize.cc", "snapshot-external.cc", "v8-check.cpp"}
 
 
@@ -66,16 +64,7 @@ def sources():
 
 
 def flags():
-    xml = ET.parse(root / "build/v8/v8_1.vcxproj")
-    opts = next(e.find(ns + "ClCompile") for e in xml.iter(ns + "ItemDefinitionGroup")
-                if "Release|x64" in e.get("Condition", ""))
-    defs = opts.findtext(ns + "PreprocessorDefinitions").split(";")
-    omit = ("V8_TARGET_", "V8_HOST_", "V8_WIN", "V8_ENABLE_ETW", "V8_ENABLE_SYSTEM_INSTRUMENTATION")
-    macros = [v for v in defs if v.startswith(("V8_", "CPPGC_")) and not v.startswith(omit)]
-    if android:
-        macros = [v for v in macros if v not in ("V8_ENABLE_WASM_SIMD256_REVEC", "V8_ENABLE_BUILTIN_JUMP_TABLE_SWITCH")]
-        macros += ["ANDROID", "V8_ANDROID_LOG_STDOUT"]
-    macros += ["V8_TARGET_ARCH_" + arch.upper(), "V8_TARGET_OS_" + target.upper(),
+    macros = v8_defines(target) + [
                "NDEBUG", "U_STATIC_IMPLEMENTATION", "U_DEFINE_FALSE_AND_TRUE", "U_ENABLE_DYLOAD=0",
                "ICU_UTIL_DATA_IMPL=0", "HAVE_UNISTD_H", "_GNU_SOURCE"]
     includes = ["third_party/icu/source/common", "third_party/icu/source/i18n", "gen/v8x64win", "gen",

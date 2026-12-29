@@ -8,6 +8,21 @@ root = Path("upstream")
 ns = "{http://schemas.microsoft.com/developer/msbuild/2003}"
 
 
+def v8_defines(target):
+    """Keep Blink and V8 on the same pointer, object layout and GC configuration."""
+    xml = ET.parse(root / "build/v8/v8_1.vcxproj")
+    opts = next(e.find(ns + "ClCompile") for e in xml.iter(ns + "ItemDefinitionGroup")
+                if "Release|x64" in e.get("Condition", ""))
+    defs = opts.findtext(ns + "PreprocessorDefinitions").split(";")
+    omit = ("V8_TARGET_", "V8_HOST_", "V8_WIN", "V8_ENABLE_ETW", "V8_ENABLE_SYSTEM_INSTRUMENTATION")
+    macros = [v for v in defs if v.startswith(("V8_", "CPPGC_")) and not v.startswith(omit)]
+    if target == "android":
+        macros = [v for v in macros if v not in ("V8_ENABLE_WASM_SIMD256_REVEC", "V8_ENABLE_BUILTIN_JUMP_TABLE_SWITCH")]
+        macros += ["ANDROID", "V8_ANDROID_LOG_STDOUT"]
+    arch = {"linux": "X64", "android": "ARM64"}[target]
+    return macros + ["V8_TARGET_ARCH_" + arch, "V8_TARGET_OS_" + target.upper()]
+
+
 def project(name):
     path = root / "build" / (name + ".vcxproj")
     xml = ET.parse(path)

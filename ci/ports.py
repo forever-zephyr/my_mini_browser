@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from elf_manifest import manifest
+from elf_manifest import manifest, v8_defines
 from view_defaults import restrict_defaults
 
 root = Path("upstream")
@@ -121,6 +121,20 @@ extern "C" const int MiniV8SnapshotSize;
     code = code.replace('#include <windowsx.h>', coordinates)
     events = root / "content/renderer/PlatformEventHandler.cpp"
     events.write_bytes(events.read_bytes().replace(b'#include <windowsx.h>', coordinates.encode()))
+    platform = root / "content/renderer/RendererBlinkPlatformImpl.cpp"
+    code_platform = platform.read_bytes().decode("latin1").replace("#include <combaseapi.h>", "")
+    # MiniBlink's resource helper expects uncompressed CSS strings.
+    styles = []
+    for resource, relative in (
+            ("THEME_CHROMIUM_LINUX", "html/resources/linux.css"),
+            ("CUSTOMIZABLE_SELECT_LINUX", "html/resources/customizable_select_linux.css"),
+            ("THEME_CHROMIUM_ANDROID", "html/resources/android.css"),
+            ("FULLSCREEN_ANDROID", "css/fullscreenAndroid.css")):
+        css = (root / "third_party/blink/renderer/core" / relative).read_text(encoding="utf-8-sig")
+        styles.append(f"    case IDR_UASTYLE_{resource}_CSS: return {json.dumps(css)};\n")
+    start = code_platform.index("    case IDR_UASTYLE_THEME_CHROMIUM_LINUX_CSS:")
+    end = code_platform.index("    case IDR_UASTYLE_MATHML_CSS:", start)
+    platform.write_bytes((code_platform[:start] + "".join(styles) + code_platform[end:]).encode("latin1"))
     code = code.replace("#if defined(USE_OZONE)\n#include <cairo.h>", "#if defined(MINI_GTK_HOST)\n#include <cairo.h>")
     code = code.replace("#else\n        if (IsLinuxOpenglDraw()", "#elif defined(MINI_GTK_HOST)\n        if (IsLinuxOpenglDraw()")
     start = code.index("#if 0 // defined(OS_WIN)\n    mbPaintBitUpdatedCallback")
@@ -219,7 +233,7 @@ def prepare_target(target):
         parse += ["--enable-feature", feature]
     subprocess.run([*parse, "--mojoms", interface + ".mojom", "mojo/public/mojom/base/shared_memory.mojom",
                     "mojo/public/mojom/base/unguessable_token.mojom"], cwd=root, check=True)
-    for suffix, options in [("", ["--generate_non_variant_code"]), ("", []),
+    for suffix, options in [("", ["--generate_non_variant_code"]), ("", ["--generate_non_variant_code", "--generate_message_ids"]), ("", []),
                             ("_blink", ["--variant", "blink", "--for_blink"])]:
         subprocess.run([sys.executable, generator, "-o", out, "generate", "-g", "c++",
                         "--bytecode_path", "templates", "--typemap", "gen/" + interface + suffix + "__type_mappings",
@@ -250,14 +264,14 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
     out = prepare_target(target)
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out]
     opts += ["-I" + item for item in includes]
-    opts += [f for f in flags if not f.startswith(("-DV8_OS_", "-DV8_TARGET_", "-DOS_LINUX", "-DUSE_GLIB",
-                                                  "-DUSE_AURA", "-DUSE_OZONE", "-DV8_ENABLE_ETW_"))]
+    opts += [f for f in flags if not f.startswith(("-DV8_", "-DCPPGC_", "-DBUILDING_V8_SHARED", "-DOS_LINUX",
+                                                  "-DUSE_GLIB", "-DUSE_AURA", "-DUSE_OZONE"))]
+    opts += ["-D" + flag for flag in v8_defines(target)]
     if target == "linux":
-        opts += ["-DV8_TARGET_ARCH_X64", "-DV8_TARGET_OS_LINUX", "-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
+        opts += ["-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
         if gtk:
             opts += ["-DMINI_GTK_HOST", "-DUSE_GLIB", *gtk]
     else:
-        opts += ["-DV8_TARGET_ARCH_ARM64", "-DV8_TARGET_OS_ANDROID", "-DANDROID"]
         try:
             android_interfaces(out)
         except subprocess.CalledProcessError as ex:
