@@ -6,7 +6,8 @@ std::thread transfer;
 std::string transferError;
 bool downloading;
 enum Action : UINT { saveHome = 200, resetHome, bookmark, zoomIn, zoomOut, zoomReset,
-                     importFile, exportFile, pull, push, clearBookmarks, firstLink = 1000 };
+                     importFile, exportFile, pull, push, clearBookmarks, clearRecent,
+                     firstLink = 1000, firstRecent = 2000 };
 
 std::wstring environment(const wchar_t* name) {
     DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
@@ -79,12 +80,13 @@ void applySettings() {
 void action(UINT id) {
     if (!id || transfer.joinable()) return;
     if (id>=firstLink && id-firstLink<settings.favorites.size()) {
-        mbLoadURL(view,settings.favorites[id-firstLink].c_str());
+        visit(settings.favorites[id-firstLink]);
         return;
     }
     auto updated=settings;
     switch (id) {
     case bookmark: case saveHome: {
+        if (nav.loading || !nav.error.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
         const char* value=mbGetUrl(view);
         auto url=mini::address(value ? value : "");
         if (url.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
@@ -93,6 +95,7 @@ void action(UINT id) {
         break;
     }
     case resetHome: updated.home.clear(); break;
+    case clearRecent: nav.recent.clear(); return;
     case clearBookmarks:
         if (!confirm(L"清空所有书签吗？")) return;
         updated.favorites.clear(); break;
@@ -130,6 +133,16 @@ void showMenu() {
     AppendMenuW(links,MF_SEPARATOR,0,nullptr);
     AppendMenuW(links,MF_STRING,clearBookmarks,L"清空书签…");
     AppendMenuW(menu,MF_POPUP|(settings.favorites.empty()?MF_GRAYED:0),reinterpret_cast<UINT_PTR>(links),L"我的书签");
+    const auto recent=nav.recent;
+    HMENU history=CreatePopupMenu();
+    for (UINT i=0;i<recent.size();++i) {
+        auto label=wide(recent[i].c_str()).substr(0,80);
+        for (std::size_t j=0;(j=label.find(L'&',j))!=label.npos;j+=2) label.insert(j,1,L'&');
+        AppendMenuW(history,MF_STRING,firstRecent+i,label.c_str());
+    }
+    AppendMenuW(history,MF_SEPARATOR,0,nullptr);
+    AppendMenuW(history,MF_STRING,clearRecent,L"清空列表");
+    AppendMenuW(menu,MF_POPUP|(recent.empty()?MF_GRAYED:0),reinterpret_cast<UINT_PTR>(history),L"最近访问 · 仅本次会话");
     AppendMenuW(menu,MF_STRING,saveHome,L"将当前页设为主页");
     AppendMenuW(menu,MF_STRING,resetHome,L"恢复内置主页");
     AppendMenuW(menu,MF_SEPARATOR,0,nullptr);
@@ -145,5 +158,6 @@ void showMenu() {
     GetWindowRect(buttons[5],&rect);
     UINT id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN|TPM_RIGHTBUTTON,rect.right,rect.bottom,0,window,nullptr);
     DestroyMenu(menu);
-    action(id);
+    if (id>=firstRecent && id-firstRecent<recent.size()) visit(recent[id-firstRecent]);
+    else action(id);
 }

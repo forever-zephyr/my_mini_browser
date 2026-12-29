@@ -14,7 +14,7 @@
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 namespace {
-HWND window, field, page, buttons[6];
+HWND window, field, page, retryButton, buttons[6];
 HFONT font, icons;
 mbWebView view;
 int dpi = 96;
@@ -26,7 +26,10 @@ const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974"
 constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
-constexpr UINT loadFailed = WM_APP + 4;
+constexpr UINT retryVisit = 110;
+mini::Navigation nav;
+std::string lastTitle;
+void visit(std::string url);
 
 int px(int n) { return MulDiv(n, dpi, 96); }
 std::wstring wide(const char* value) {
@@ -47,10 +50,16 @@ std::string typed() {
     if (bytes) WideCharToMultiByte(CP_UTF8, 0, value.data(), n, result.data(), bytes, nullptr, nullptr);
     return mini::address(result);
 }
-void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
+void refreshCaption() {
     auto caption = L"My Mini Browser  " + wide(mini::version);
-    if (text && *text) caption += L"    ·    " + wide(text).substr(0, 180);
+    if (!nav.error.empty()) caption += L"    ·    访问失败";
+    else if (nav.loading) caption += L"    ·    正在访问…";
+    else if (!lastTitle.empty()) caption += L"    ·    " + wide(lastTitle.c_str()).substr(0, 180);
     SetWindowTextW(window, caption.c_str());
+}
+void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
+    lastTitle = text ? std::string(text).substr(0, 768) : "";
+    refreshCaption();
     if (checking && text && std::string_view(text) == "Mini-42") {
         wchar_t value[256]{};
         GetWindowTextW(window, value, 256);
@@ -59,25 +68,46 @@ void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
         PostMessageW(window, WM_CLOSE, 0, 0);
     }
 }
+void reflectNavigation() {
+    bool failed=!nav.error.empty();
+    if (GetFocus()!=field) SetWindowTextW(field,wide(nav.display().c_str()).c_str());
+    EnableWindow(buttons[0],nav.back || failed);
+    EnableWindow(buttons[1],nav.forward && !failed);
+    ShowWindow(page,failed || nav.loading ? SW_HIDE : SW_SHOWNOACTIVATE);
+    ShowWindow(retryButton,failed && !nav.requested.empty() ? SW_SHOWNOACTIVATE : SW_HIDE);
+    refreshCaption();
+    InvalidateRect(window,nullptr,TRUE);
+}
+void visit(std::string url) {
+    if (url.empty()) return;
+    nav.begin(url);
+    reflectNavigation();
+    mbLoadURL(view,url.c_str());
+}
 void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL forward) {
-    if (url && GetFocus() != field)
-        SetWindowTextW(field, std::string_view(url) == "about:blank" ? L"" : wide(url).c_str());
-    EnableWindow(buttons[0], back);
-    EnableWindow(buttons[1], forward);
+    nav.commit(url,back,forward);
+    reflectNavigation();
 }
-void MB_CALL_TYPE finished(mbWebView,void*,mbWebFrameHandle,const char*,mbLoadingResult result,const char*) {
-    if (result==MB_LOADING_FAILED) PostMessageW(window,loadFailed,0,0);
-}
-void MB_CALL_TYPE failed(mbWebView,void*,const char*,void*) {
-    if (checking) std::fputs("Top-level navigation failed\n",stderr);
-    PostMessageW(window,loadFailed,0,mmbNavigationError());
+void MB_CALL_TYPE failed(mbWebView,void*,const char* url,void*) {
+    int reason=mmbNavigationError();
+    if (reason==-3) return;
+    nav.fail(url,reason);
+    reflectNavigation();
+    if (checking) {
+        if (reason==-207 && IsWindowVisible(retryButton) && !IsWindowVisible(page) &&
+            nav.requested==typed() && nav.recent.empty())
+            std::fputs("Certificate error panel and retry address verified\n",stderr);
+        PostMessageW(window,WM_CLOSE,0,0);
+    }
 }
 void home() {
     if (!settings.home.empty()) {
-        mbLoadURL(view,settings.home.c_str());
+        visit(settings.home);
         return;
     }
     SetWindowTextW(field, L"");
+    nav.dismiss();
+    reflectNavigation();
     mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><title>新标签页</title><style>
 body{margin:0;display:grid;place-content:center;height:100vh;background:#f8fafc;color:#162e37;
@@ -97,6 +127,7 @@ void layout() {
         MoveWindow(buttons[i], i>=4 ? w-px(i==4 ? 88 : 46) : px(8 + i*38), px(10), px(36), px(36), TRUE);
     MoveWindow(field, px(178), px(17), std::max(1,w-px(285)), px(24), TRUE);
     MoveWindow(page, 0, px(56), w, std::max(1,h-px(56)), TRUE);
+    MoveWindow(retryButton,(w-px(120))/2,h/2+px(46),px(120),px(36),TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
 LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
@@ -128,6 +159,14 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto brush=SelectObject(dc,GetStockObject(WHITE_BRUSH));
         RoundRect(dc,px(162),px(9),rc.right-px(96),px(47),px(25),px(25));
         SelectObject(dc,brush); SelectObject(dc,old); DeleteObject(pen);
+        if (nav.loading || !nav.error.empty()) {
+            auto message=nav.loading ? std::wstring(L"正在访问网页…") : wide(nav.error.c_str());
+            RECT area{px(16),px(56),rc.right-px(16),rc.bottom-px(42)};
+            auto previous=SelectObject(dc,font);
+            SetBkMode(dc,TRANSPARENT); SetTextColor(dc,RGB(32,60,72));
+            DrawTextW(dc,message.c_str(),-1,&area,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_END_ELLIPSIS);
+            SelectObject(dc,previous);
+        }
         EndPaint(h,&ps); return 0;
     }
     case WM_DRAWITEM: {
@@ -151,9 +190,16 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case WM_COMMAND:
         switch (LOWORD(w)) {
-        case commands: mbGoBack(view); return 0;
+        case commands:
+            if (nav.error.empty()) mbGoBack(view);
+            else { nav.dismiss(); reflectNavigation(); }
+            return 0;
         case commands+1: mbGoForward(view); return 0;
-        case commands+2: mbReload(view); return 0;
+        case retryVisit: visit(nav.requested); return 0;
+        case commands+2:
+            if (!nav.error.empty()) visit(nav.requested);
+            else mbReload(view);
+            return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
         case commands+5:
@@ -177,12 +223,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto url=typed();
         if (url.empty()) { MessageBeep(MB_ICONWARNING); SendMessageW(h,focusAddress,0,0); return 0; }
         SetFocus(page);
-        mbLoadURL(view,url.c_str()); return 0;
+        visit(url); return 0;
     }
-    case loadFailed:
-        if (checking) PostMessageW(h,WM_CLOSE,0,0);
-        else title(view,nullptr,mini::navigation_error(static_cast<int>(l)));
-        return 0;
     case WM_CLOSE: mbExitMessageLoop(); return 0;
     }
     return DefWindowProcW(h,m,w,l);
@@ -231,6 +273,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         buttons[i]=CreateWindowW(L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,
             window,reinterpret_cast<HMENU>(INT_PTR(commands+i)),instance,nullptr);
     EnableWindow(buttons[0],FALSE); EnableWindow(buttons[1],FALSE);
+    retryButton=CreateWindowW(L"BUTTON",L"重新访问",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,0,0,
+        window,reinterpret_cast<HMENU>(INT_PTR(retryVisit)),instance,nullptr);
+    if (!retryButton) return 7;
+    SendMessageW(retryButton,WM_SETFONT,(WPARAM)font,FALSE);
     field=CreateWindowW(L"EDIT",L"",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,0,0,0,0,window,nullptr,instance,nullptr);
     SendMessageW(field,WM_SETFONT,(WPARAM)font,FALSE);
     SendMessageW(field,EM_SETLIMITTEXT,8192,0);
@@ -243,7 +289,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!SetWindowSubclass(page,edit,1,0)) return 10;
     if (checking) std::fputs("Child window ready\n", stderr);
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
-    mbOnLoadingFinish(view,finished,nullptr);
     mbOnLoadUrlFail(view,failed,nullptr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {

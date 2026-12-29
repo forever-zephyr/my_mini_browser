@@ -89,6 +89,8 @@ def check(tls=None, ca=None, encoding=None):
                     assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
                                for reason in server.rejections), server.rejections
                     assert proc.returncode == (5 if windows else 2), proc.returncode
+                    if windows:
+                        assert "Certificate error panel and retry address verified" in Path("gui-check.log").read_text(errors="replace")
                     if not (windows or ndk):
                         assert b"Network error -207" in proc.stderr, proc.stderr
                         assert b"timed out" not in proc.stderr and not proc.stdout, proc
