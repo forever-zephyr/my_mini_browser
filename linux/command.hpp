@@ -13,4 +13,7 @@ struct Request {
 // Empty URL indicates a completed, non-navigation command.
 Request command(int argc, char** argv);
 void log_line(std::string_view message, bool detail = false);
+struct Diagnostics { int debug, color; };
+Diagnostics diagnostics();
+void diagnostics(Diagnostics flags);
 }

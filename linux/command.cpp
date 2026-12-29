@@ -56,6 +56,7 @@ constexpr auto usage=R"(用法  mmb [选项] [网址]
   -color                      在支持颜色的终端启用彩色日志，默认关闭
   -h, --help                  显示帮助，无参数时也显示帮助
   --version, --verison        显示版本
+  --page-worker               内部页面子进程，默认由加载命令自动启动，不能单独使用
 WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_PASSWORD
 用于可选认证。MMB_CA_FILE 可指定自定义 PEM 信任库。下载与导入互斥，下载与上传互斥。
 默认示例  mmb example.org
@@ -64,6 +65,12 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
 同步示例  mmb --pull --list
 附件示例  mmb --timeout 60 --download ./report.bin https://example.org/report.bin
 )";
+}
+
+Diagnostics diagnostics() { return {debug,color}; }
+void diagnostics(Diagnostics flags) {
+    debug=flags.debug!=0;
+    color=flags.color!=0 && isatty(STDERR_FILENO);
 }
 
 void log_line(std::string_view message,bool detail) {

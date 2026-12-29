@@ -1,4 +1,5 @@
 #include "command.hpp"
+#include "worker.hpp"
 #include "mbvip/core/mb.h"
 #include <atomic>
 #include <cstdio>
@@ -87,17 +88,13 @@ void MB_CALL_TYPE load(void* context,void* handle) {
     mbSetZoomFactor(view,page.request.zoom/100.f);
     mbLoadURL(view,page.request.url.c_str());
 }
-}
-int main(int argc,char** argv) try {
-    Page page{mini::command(argc,argv),false,{}};
-    if (page.request.url.empty()) return 0;
+int render() {
+    Page page{worker::receive(),false,{}};
     mini::log_line("Starting MiniBlink");
     mini::log_line("Offscreen viewport 1280 x 800",true);
     if(page.request.wait_ms) mini::log_line("Waiting after document ready (ms) "+std::to_string(page.request.wait_ms),true);
-    std::cout.flush();
     // Keep vendor diagnostics out of the machine-readable document stream.
-    int output=dup(STDOUT_FILENO);
-    if (output<0 || !std::freopen("/dev/null","w",stdout)) return 3;
+    if (!std::freopen("/dev/null","w",stdout)) return 3;
     mbInit(nullptr);
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");
@@ -129,26 +126,31 @@ int main(int argc,char** argv) try {
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
-    if (page.network_failed) {
-        close(output);
-        return 2;
-    }
+    if (page.network_failed) return 2;
     if (!page.done) throw std::runtime_error("Page timed out or extraction failed");
     if (!page.request.download.empty()) {
-        close(output);
         if (!page.file) throw std::runtime_error("The server returned a document instead of an attachment");
         if (page.file->error) throw std::runtime_error(page.file->error);
-        mini::save_attachment(page.request.download,page.file->data);
-        mini::log_line("Saved attachment ("+std::to_string(page.file->data.size())+" bytes)");
+        return worker::reply(page.file->data);
+    }
+    return worker::reply(page.result);
+}
+}
+int main(int argc,char** argv) try {
+    if (argc==2 && std::string_view(argv[1])=="--page-worker") return render();
+    auto request=mini::command(argc,argv);
+    if (request.url.empty()) return 0;
+    std::cout.flush();
+    std::string result;
+    if (int error=worker::run(request,result)) return error;
+    if (!request.download.empty()) {
+        mini::save_attachment(request.download,result);
+        mini::log_line("Saved attachment ("+std::to_string(result.size())+" bytes)");
         return 0;
     }
-    for (char& ch:page.result) if ((static_cast<unsigned char>(ch)<32 && ch!='\n' && ch!='\t') || ch==127) ch=' ';
-    FILE* stream=fdopen(output,"w");
-    if (!stream) return 4;
-    bool ok=std::fwrite(page.result.data(),1,page.result.size(),stream)==page.result.size();
-    ok=std::fputc('\n',stream)!=EOF && ok;
-    ok=std::fclose(stream)==0 && ok;
-    if (!ok) return 4;
+    for (char& ch:result) if ((static_cast<unsigned char>(ch)<32 && ch!='\n' && ch!='\t') || ch==127) ch=' ';
+    std::cout<<result<<'\n'<<std::flush;
+    if (!std::cout) return 4;
     mini::log_line("Document ready");
     return 0;
 } catch (const std::exception& e) {
