@@ -4,6 +4,10 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="Mini Browser Dev" android:allowBackup="false" android:extractNativeLibs="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <service android:name=".PageService" android:process=":page0" android:exported="false"/>
+        <service android:name=".PageService$Second" android:process=":page1" android:exported="false"/>
+        <service android:name=".PageService$Third" android:process=":page2" android:exported="false"/>
+        <service android:name=".PageService$Fourth" android:process=":page3" android:exported="false"/>
         <activity android:name=".Browser" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

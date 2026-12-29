@@ -50,7 +50,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify MiniBrowser-dev.apk
           if [[ "$MMB_UI_SUITE" == dav ]]; then
             revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .head_sha)
-            for file in android/Browser.java android/AndroidManifest.xml; do
+            for file in android/{Browser,Pages,PageService}.java android/AndroidManifest.xml; do
               gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$revision" \
                 -H 'Accept: application/vnd.github.raw+json' | cmp - "$file"
             done

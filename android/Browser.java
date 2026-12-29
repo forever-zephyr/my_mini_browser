@@ -22,17 +22,19 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
-    private static native void start(byte[] dir,byte[] cache);
-    private static native boolean dispatch(int kind,int x,int y,int arg,byte[] url,long target);
-    private static native boolean copy(Bitmap bitmap,boolean refresh,long target);
-    private static native byte[][] status(boolean refresh);
-    private static native byte[][] recent(boolean clear);
-    private static native boolean attachment(long token,int fd);
+    static native void start(byte[] dir,byte[] cache);
+    static native boolean dispatch(int kind,int x,int y,int arg,byte[] text);
+    static native int frame(int fd,int w,int h);
+    static native boolean copy(Bitmap bitmap);
+    static native byte[][] status();
+    static native byte[] address(byte[] text);
+    static native boolean attachment(long token,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
-    private static boolean opened;
+    private static volatile boolean rootsReady;
+    private static Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73;
     private long dialogOffer, pickerOffer;
@@ -83,7 +85,7 @@ public final class Browser extends Activity {
 
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
     private boolean command(int kind,int x,int y,int arg,byte[] text) {
-        return dispatch(kind,x,y,arg,text,kind==0 || kind==9 ? 0 : activeTab);
+        return pages.command(activeTab,kind,x,y,arg,text);
     }
     private static byte[] utf(String s) { return s.getBytes(UTF_8); }
     private void notice(String s) { Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
@@ -107,6 +109,7 @@ public final class Browser extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (pages==null) pages=new Pages(getApplicationContext());
         if (state!=null) pickerOffer=state.getLong("attachmentPicker",0);
         draft=(AddressDraft)getLastNonConfigurationInstance();
         dir=utf(getFilesDir().getAbsolutePath());
@@ -152,7 +155,7 @@ public final class Browser extends Activity {
         problem.setTextSize(17); problem.setTextColor(INK);
         problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         failure.addView(problem,-1,-2);
-        retry=action("重新访问","重新访问",()->navigate(current));
+        retry=action("重新访问","重新访问",this::retryPage);
         retry.setTextSize(16); failure.addView(retry,-1,dp(56));
         failure.setVisibility(View.GONE); content.addView(failure,-1,-1);
         LinearLayout bar=row();
@@ -161,17 +164,16 @@ public final class Browser extends Activity {
         tabButton.setTextSize(16);
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                action("↻","刷新",()->{ if (failed) navigate(current); else send(4); }),tabButton,action("⋯","菜单",this::menu)})
+                action("↻","刷新",()->{ if (failed) retryPage(); else send(4); }),tabButton,action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
         setContentView(root); page.requestFocus();
         if (started.compareAndSet(false,true)) {
             File folder=getFilesDir();
-            File cache=getCacheDir();
-            new Thread(null,()->{
-                try { exportRoots(folder); start(utf(folder.getAbsolutePath()),utf(cache.getAbsolutePath())); startupError="浏览器已停止"; }
+            files.execute(()->{
+                try { exportRoots(folder); rootsReady=true; }
                 catch(Exception e) { startupError="启动失败，请检查系统证书和应用存储"; }
-            },"MiniBlink",16*1024*1024).start();
+            });
         }
         update(0,null,null,null);
     }
@@ -194,66 +196,66 @@ public final class Browser extends Activity {
         Files.move(tmp.toPath(),new File(folder,"roots.pem").toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
-    @Override protected void onPause() { visible=false; ui.removeCallbacks(pump); super.onPause(); }
+    @Override protected void onPause() {
+        visible=attached=false;
+        ui.removeCallbacks(pump);
+        pages.pause();
+        super.onPause();
+    }
+    @Override protected void onDestroy() {
+        if (isFinishing()) pages.close();
+        super.onDestroy();
+    }
+    private void retryPage() {
+        if (current.isEmpty()) openHome();
+        else navigate(current);
+    }
     private final Runnable pump=new Runnable() {
         public void run() {
             if (!visible) return;
             if (startupError!=null) { heading.setText(brand+" · "+startupError); return; }
-            if (page.bitmap!=null && loaded) {
-                boolean first=!attached;
-                if (first && command(0,page.bitmap.getWidth(),page.bitmap.getHeight(),0,null)) {
-                    attached=true; command(9,0,0,zoom,null);
-                    if (!opened) { opened=true; openHome(); }
+            if (page.bitmap!=null && loaded && rootsReady) {
+                if (!attached) {
+                    pages.resume(page.bitmap.getWidth(),page.bitmap.getHeight(),zoom,home);
+                    attached=true;
                 }
-                if (attached) {
-                    byte[][] m=status(first);
-                    if (m!=null) {
-                        long id=Long.parseLong(new String(m[8],UTF_8));
-                        if (id!=activeTab) {
-                            activeTab=id;
-                            first=true;
-                            page.setKeyboardMode(0);
-                            page.bitmap.eraseColor(Color.WHITE);
-                            page.invalidate();
-                        }
-                        selectedTab=Integer.parseInt(new String(m[9],UTF_8));
-                        tabTitles=new String[m.length-10];
-                        for(int i=0;i<tabTitles.length;i++) {
-                            String name=new String(m[i+10],UTF_8).replace('\n',' ').replace('\r',' ');
-                            tabTitles[i]=(i+1)+"  ·  "+(name.isEmpty()?"新标签页":name);
-                        }
-                        tabButton.setText(Integer.toString(tabTitles.length));
-                        current=new String(m[1],UTF_8);
-                        if (draft!=null) restoreAddress();
-                        if (!address.hasFocus()) address.setText(current);
-                        int flags=m[2][0]-'0';
-                        loading=(flags&4)!=0; failed=m[3].length>0;
-                        heading.setText(brand+"  ·  "+(failed?"访问失败":loading?"正在访问…":new String(m[0],UTF_8)));
-                        progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
-                        failure.setVisibility(failed?View.VISIBLE:View.GONE);
-                        if ((failed || loading) && page.hasFocus()) content.requestFocus();
-                        page.setVisibility(failed || loading?View.INVISIBLE:View.VISIBLE);
-                        if (!failed && !loading && content.isFocused()) page.requestFocus();
-                        if (failed) {
-                            problem.setText(new String(m[3],UTF_8));
-                            retry.setEnabled(!current.isEmpty());
-                        }
-                        back.setEnabled((flags&1)!=0); next.setEnabled((flags&2)!=0);
-                        back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
-                        page.setKeyboardMode(failed || loading?0:m[4][0]-'0');
-                        if (m[5].length!=0) offerDownload(new String(m[5],UTF_8),
-                            Long.parseLong(new String(m[6],UTF_8)),new String(m[7],UTF_8));
-                    }
-                    if (first) page.needsFullCopy=true;
-                    if (copy(page.bitmap,page.needsFullCopy,activeTab)) {
-                        page.needsFullCopy=false;
-                        page.invalidate();
-                    }
-                }
+                Pages.Tab tab=pages.changed();
+                if (tab!=null) showPage(tab);
+                if (copy(page.bitmap)) page.invalidate();
             }
             ui.postDelayed(this,attached?32:100);
         }
     };
+    private void showPage(Pages.Tab tab) {
+        if (tab.id!=activeTab) {
+            activeTab=tab.id;
+            page.setKeyboardMode(0);
+            page.bitmap.eraseColor(Color.WHITE);
+            page.invalidate();
+        }
+        selectedTab=pages.index();
+        tabTitles=pages.labels();
+        tabButton.setText(Integer.toString(tabTitles.length));
+        current=tab.url;
+        if (draft!=null) restoreAddress();
+        if (!address.hasFocus()) address.setText(current);
+        loading=(tab.flags&4)!=0;
+        failed=!tab.error.isEmpty();
+        heading.setText(brand+"  ·  "+(tab.dead?"页面已退出":failed?"访问失败":loading?"正在访问…":tab.title));
+        progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
+        failure.setVisibility(failed?View.VISIBLE:View.GONE);
+        if ((failed || loading) && page.hasFocus()) content.requestFocus();
+        page.setVisibility(failed || loading?View.INVISIBLE:View.VISIBLE);
+        if (!failed && !loading && content.isFocused()) page.requestFocus();
+        if (failed) {
+            problem.setText(tab.error);
+            retry.setEnabled(tab.dead || !current.isEmpty());
+        }
+        back.setEnabled((tab.flags&1)!=0); next.setEnabled((tab.flags&2)!=0);
+        back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
+        page.setKeyboardMode(failed || loading?0:tab.keyboard);
+        if (!tab.download.isEmpty()) offerDownload(tab.download,tab.offer,tab.size);
+    }
     private void send(int op) { if (!command(op,0,0,0,null)) notice("内核正在启动"); }
     private void showTabs() {
         if (tabTitles.length==0) { notice("内核正在启动"); return; }
@@ -293,7 +295,6 @@ public final class Browser extends Activity {
 
     private class Page extends View {
         Bitmap bitmap;
-        boolean needsFullCopy=true;
         int keyboardMode;
         long lastTap=-10000;
         final GestureDetector gestures;
@@ -417,18 +418,16 @@ public final class Browser extends Activity {
                         .setNegativeButton("删除",(a,b)->update(7,utf(urls[k]),null,null)).show()).show();
                 break;
             case 2:
-                byte[][] visits=recent(false);
-                if (visits.length==0) {
+                if (pages.recent.isEmpty()) {
                     new AlertDialog.Builder(this).setMessage("本次会话暂无访问记录")
                         .setPositiveButton("关闭",null).show();
                     break;
                 }
-                String[] items=new String[visits.length];
-                for (int j=0;j<items.length;j++) items[j]=new String(visits[j],UTF_8);
+                String[] items=pages.recent.toArray(new String[0]);
                 new AlertDialog.Builder(this).setTitle("最近访问 · 仅本次会话")
                     .setItems(items,(d,k)->navigate(items[k]))
                     .setNegativeButton("关闭",null)
-                    .setNeutralButton("清空列表",(d,k)->recent(true)).show();
+                    .setNeutralButton("清空列表",(d,k)->pages.recent.clear()).show();
                 break;
             case 3:
                 String[] levels={"50","75","90","100","110","125","150","175","200","250","300"};
@@ -459,8 +458,8 @@ public final class Browser extends Activity {
         String source=uri.getScheme()+"://"+uri.getEncodedAuthority();
         new AlertDialog.Builder(this).setTitle("保存附件")
             .setMessage(source+"\n"+size+" 字节，保存后不会自动打开。")
-            .setNegativeButton("放弃",(d,i)->attachment(token,-1))
-            .setOnCancelListener(d->attachment(token,-1))
+            .setNegativeButton("放弃",(d,i)->pages.save(token,null))
+            .setOnCancelListener(d->pages.save(token,null))
             .setPositiveButton("选择保存位置",(d,i)->{
                 pickerOffer=token;
                 document(DOWNLOAD);
@@ -472,7 +471,7 @@ public final class Browser extends Activity {
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
         if (op==DOWNLOAD) intent.putExtra(Intent.EXTRA_TITLE,"download.bin");
         try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) {
-            if (op==DOWNLOAD) { attachment(pickerOffer,-1); pickerOffer=0; }
+            if (op==DOWNLOAD) { pages.save(pickerOffer,null); pickerOffer=0; }
             notice("系统没有文件选择器");
         }
     }
@@ -523,16 +522,16 @@ public final class Browser extends Activity {
             pickerOffer=0;
             Uri target=intent==null?null:intent.getData();
             if (result!=RESULT_OK || target==null || !"content".equals(target.getScheme())) {
-                attachment(token,-1); return;
+                pages.save(token,null); return;
             }
             files.execute(()->{
                 try {
                     try (ParcelFileDescriptor file=getContentResolver().openFileDescriptor(target,"wt")) {
-                        if (file==null || !attachment(token,file.getFd())) throw new IOException();
+                        if (file==null || !pages.save(token,file).get(45,TimeUnit.SECONDS)) throw new IOException();
                     }
                     ui.post(()->{ if(!isDestroyed()) notice("附件已保存"); });
                 } catch (Exception e) {
-                    attachment(token,-1);
+                    pages.save(token,null);
                     ui.post(()->{ if(!isDestroyed()) notice("附件保存失败，请检查可用空间和文件权限"); });
                 }
             });

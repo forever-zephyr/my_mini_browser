@@ -1,0 +1,242 @@
+package org.minibrowser.mmb.dev;
+
+import android.content.*;
+import android.os.*;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.minibrowser.mmb.dev.PageService.*;
+
+// All mutable state is confined to the Activity process's main thread.
+// Connections use the application context so rotation keeps the live tabs.
+final class Pages {
+    private static final Class<?>[] slots={PageService.class,Second.class,Third.class,Fourth.class};
+    private final Context context;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private final ArrayList<Tab> tabs=new ArrayList<>();
+    final ArrayList<String> recent=new ArrayList<>();
+    private long generation;
+    private Tab selected;
+    private int width,height,zoom=100;
+    private boolean dirty;
+    Pages(Context app) { context=app; }
+
+    final class Tab implements ServiceConnection {
+        final int slot;
+        final long id=++generation;
+        final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
+        final Runnable timeout=this::lost;
+        Messenger service;
+        boolean bound,ready,dead;
+        String title="",url="",error="",pending;
+        int flags=4,keyboard;
+        String download="",size="";
+        long offer;
+
+        Tab(int index,String target) {
+            slot=index;
+            pending=url=target;
+        }
+        void bind() {
+            Intent intent=new Intent(context,slots[slot]);
+            bound=context.bindService(intent,this,Context.BIND_AUTO_CREATE);
+            if (!bound) lost();
+            else ui.postDelayed(timeout,45000);
+        }
+        void release() {
+            ui.removeCallbacks(timeout);
+            if (bound) {
+                bound=false;
+                context.unbindService(this);
+            }
+            service=null;
+            ready=false;
+        }
+        void lost() {
+            if (dead || !tabs.contains(this)) return;
+            release();
+            dead=true;
+            if (this==selected) Browser.frame(-2,0,0);
+            title="页面已退出";
+            error="页面进程已退出，请重新访问。未保存的页面内容已丢失。";
+            flags=keyboard=0;
+            download="";
+            dirty=true;
+        }
+        @Override public void onServiceDisconnected(ComponentName name) { lost(); }
+        @Override public void onBindingDied(ComponentName name) { lost(); }
+        @Override public void onNullBinding(ComponentName name) { lost(); }
+        @Override public void onServiceConnected(ComponentName name,IBinder binder) {
+            if (!bound || dead) return;
+            service=new Messenger(binder);
+            Message hello=Message.obtain(null,HELLO);
+            hello.replyTo=inbox;
+            send(hello);
+        }
+        boolean send(Message msg) {
+            if (service==null) return false;
+            try { service.send(msg); return true; }
+            catch (RemoteException e) { lost(); return false; }
+        }
+        boolean command(int op,int x,int y,int value,byte[] text) {
+            Message msg=Message.obtain(null,op,x,y);
+            msg.getData().putInt("arg",value);
+            msg.getData().putByteArray("text",text);
+            return send(msg);
+        }
+        void attach() {
+            if (!ready || width<=0 || height<=0) return;
+            int fd=Browser.frame(-1,width,height);
+            if (fd<0) { lost(); return; }
+            try (ParcelFileDescriptor file=ParcelFileDescriptor.adoptFd(fd)) {
+                Message size=Message.obtain(null,FRAME,width,height);
+                size.getData().putParcelable("fd",file);
+                if (send(size)) command(9,0,0,zoom,null);
+            } catch (IOException e) { lost(); }
+        }
+        private boolean receive(Message msg) {
+            if (msg.sendingUid!=android.os.Process.myUid() || !bound || msg.what!=STATE ||
+                    msg.arg1<8 || msg.arg1>40) return true;
+            String[] values=new String[msg.arg1];
+            for (int i=0;i<values.length;i++) values[i]=new String(msg.getData().getByteArray("s"+i),UTF_8);
+            for (int i=8;i<values.length;i++) {
+                recent.remove(values[i]);
+                recent.add(0,values[i]);
+                if (recent.size()>32) recent.remove(32);
+            }
+            if (!ready) {
+                ui.removeCallbacks(timeout);
+                ready=true;
+                if (this==selected) attach();
+                if (pending.isEmpty()) command(10,0,0,0,null);
+                else command(1,0,0,0,pending.getBytes(UTF_8));
+                pending=null;
+                return true;
+            }
+            title=values[0];
+            url=values[1];
+            flags=Integer.parseInt(values[2]);
+            error=values[3];
+            keyboard=Integer.parseInt(values[4]);
+            download=values[5];
+            offer=(id<<32)|(Long.parseLong(values[6])&0xffffffffL);
+            size=values[7];
+            dirty=true;
+            return true;
+        }
+    }
+    private void select(Tab next) {
+        if (selected!=null && selected.ready) selected.send(Message.obtain(null,HIDE));
+        Browser.frame(-2,0,0);
+        selected=next;
+        dirty=true;
+        if (next.ready) next.attach();
+    }
+    private boolean add(String url) {
+        boolean[] used=new boolean[slots.length];
+        for (Tab tab:tabs) used[tab.slot]=true;
+        for (int i=0;i<slots.length;i++) if (!used[i]) {
+            Tab tab=new Tab(i,url);
+            tabs.add(tab);
+            select(tab);
+            tab.bind();
+            return true;
+        }
+        return false;
+    }
+    void resume(int w,int h,int factor,String home) {
+        width=w;
+        height=h;
+        zoom=factor;
+        if (selected==null) add(home);
+        else selected.attach();
+        dirty=true;
+    }
+    void pause() {
+        width=height=0;
+        if (selected!=null && selected.ready) selected.send(Message.obtain(null,HIDE));
+        Browser.frame(-2,0,0);
+    }
+    void close() {
+        for (Tab tab:tabs) tab.release();
+        tabs.clear();
+        recent.clear();
+        selected=null;
+    }
+    boolean command(long from,int op,int x,int y,int value,byte[] text) {
+        if (op==9) zoom=value;
+        Tab tab=selected;
+        if (tab==null || (op!=9 && from!=tab.id)) return false;
+        if (op==14) return add("");
+        if (op==15) {
+            if (value<0 || value>=tabs.size()) return false;
+            select(tabs.get(value));
+            return true;
+        }
+        if (op==16) {
+            if (tabs.size()<2) return false;
+            int index=tabs.indexOf(tab);
+            tabs.remove(index);
+            tab.release();
+            select(tabs.get(Math.min(index,tabs.size()-1)));
+            return true;
+        }
+        if (op==1 || op==10) {
+            String url="";
+            if (op==1) {
+                text=Browser.address(text);
+                if (text.length==0) throw new IllegalArgumentException();
+                url=new String(text,UTF_8);
+            }
+            if (tab.dead) {
+                Tab replacement=new Tab(tab.slot,url);
+                tabs.set(tabs.indexOf(tab),replacement);
+                select(replacement);
+                replacement.bind();
+                return true;
+            }
+            if (!tab.ready) { tab.pending=tab.url=url; dirty=true; return true; }
+            tab.url=url;
+        }
+        return tab.ready && tab.command(op,x,y,value,text);
+    }
+    Tab changed() {
+        if (!dirty) return null;
+        dirty=false;
+        return selected;
+    }
+    int index() { return tabs.indexOf(selected); }
+    String[] labels() {
+        String[] out=new String[tabs.size()];
+        for (int i=0;i<tabs.size();i++) {
+            Tab tab=tabs.get(i);
+            String name=tab.title.isEmpty()?tab.url:tab.title;
+            out[i]=(i+1)+"  ·  "+(name.isEmpty()?"新标签页":name.replace('\n',' ').replace('\r',' '));
+        }
+        return out;
+    }
+    // Only pass the system-selected file descriptor to the originating
+    // generation. Wait for its completion on the file worker, never the UI.
+    CompletableFuture<Boolean> save(long token,ParcelFileDescriptor file) {
+        CompletableFuture<Boolean> result=new CompletableFuture<>();
+        ui.post(()->{
+            for (Tab tab:tabs) if (tab.ready && token==tab.offer && !tab.download.isEmpty()) {
+                Message msg=Message.obtain(null,SAVE);
+                msg.getData().putLong("offer",token&0xffffffffL);
+                if (file!=null) {
+                    msg.getData().putParcelable("fd",file);
+                    msg.replyTo=new Messenger(new Handler(Looper.getMainLooper(),reply->{
+                        result.complete(reply.what==SAVED && reply.arg1==1);
+                        return true;
+                    }));
+                }
+                if (!tab.send(msg)) result.complete(false);
+                else if (file==null) result.complete(true);
+                return;
+            }
+            result.complete(false);
+        });
+        return result;
+    }
+}

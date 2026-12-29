@@ -5,8 +5,8 @@ cc="$ndk/aarch64-linux-android26-clang++"
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
 mkdir -p app/{classes,dex,jni,lib/arm64-v8a}
-javac --release 17 -encoding UTF-8 -classpath "$sdk" -h app/jni -d app/classes android/Browser.java
-printf 'Java_org_minibrowser_mmb_dev_Browser_%s\n' attachment copy dispatch recent settings start status version > app/expected-jni.txt
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -h app/jni -d app/classes android/{Browser,Pages,PageService}.java
+printf 'Java_org_minibrowser_mmb_dev_Browser_%s\n' address attachment copy dispatch frame settings start status version > app/expected-jni.txt
 grep -hoE 'Java_[A-Za-z0-9_]+' app/jni/*.h | sort | diff -u app/expected-jni.txt -
 "$bt/d8" --lib "$sdk" --min-api 26 --output app/dex app/classes/org/minibrowser/mmb/dev/*.class
 "$bt/aapt2" link -I "$sdk" --manifest android/AndroidManifest.xml -o app/base.apk
