@@ -1,5 +1,5 @@
 """UI smoke check on the fresh Actions AVD only. No device discovery."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from time import monotonic, sleep
 import os
@@ -30,6 +30,8 @@ def find(label, timeout=60):
             texts = [n.get('text') for n in nodes]
             for node in nodes:
                 if label in node.get('text', '') or label in (node.get('content-desc'), node.get('class')):
+                    if label.startswith('http') and node.get('class') == 'android.widget.EditText':
+                        continue  # The address field does not prove a bookmark exists.
                     return node
         sleep(1)
     raise RuntimeError((label, texts))
@@ -47,12 +49,23 @@ def tap(node):
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != '/page':
+        if self.path == '/page':
+            self.server.seen = True
+            body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
+                    b'<script>document.title="Android-"+(6*7);'
+                    b'document.onclick=()=>{document.title="Touch-"+(7*7)};'
+                    b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
+        elif self.path == '/form':
+            body = b'''<!doctype html><meta charset=utf-8><title>Form-ready</title>
+            <form action="/submit"><input name="q" id="field" autocomplete="off"
+            style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"
+            onfocus="document.title='Field-focused'"
+            oninput="document.title='Typed-'+this.value+'-end'"></form>'''
+        elif self.path == '/submit?q=mmb42':
+            self.server.submitted = True
+            body = '<!doctype html><meta charset=utf-8><title>已提交-42</title>'.encode()
+        else:
             return self.send_error(404)
-        self.server.seen = True
-        body = (b'<!doctype html><style>html{background:#008877}</style><p>Mobile</p>'
-                b'<script>document.title="Android-"+(6*7);'
-                b'document.onclick=()=>{document.title="Touch-"+(7*7)}</script>')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
@@ -71,8 +84,8 @@ def start():
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
 try:
-    with HTTPServer(('127.0.0.1', 0), Page) as server:
-        server.seen = False
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        server.seen = server.submitted = False
         Thread(target=server.serve_forever, daemon=True).start()
         adb('reverse', 'tcp:8765', f'tcp:{server.server_port}')
         start()
@@ -101,8 +114,33 @@ try:
         find('·  Mini Browser', 100)
         tap(find('菜单'))
         tap(find('打开或删除书签'))
-        find('http://127.0.0.1:8765/page')
+        saved = find('http://127.0.0.1:8765/page')
         print('Bookmark survived process restart', flush=True)
+        tap(saved)
+        tap(find('访问'))
+        find('Android-42')
+        left, footer = center(find('后退'))
+        right, top = center(find('访问'))
+        x, y = str((left+right)//2), str((top+footer)//2)
+        adb('shell', 'input', 'swipe', x, str((top+3*footer)//4), x, str((3*top+footer)//4), '450')
+        find('Scrolled-OK', 25)
+        print('Reopened bookmark and verified DOM scroll position', flush=True)
+        tap(find('android.widget.EditText'))
+        adb('shell', 'input', 'text', 'http://127.0.0.1:8765/form')
+        tap(find('访问'))
+        find('Form-ready')
+        adb('shell', 'input', 'tap', x, y)
+        find('Field-focused', 25)
+        adb('shell', 'input', 'text', 'mmb43')
+        find('Typed-mmb43-end', 20)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_DEL')
+        find('Typed-mmb4-end', 20)
+        adb('shell', 'input', 'text', '2')
+        find('Typed-mmb42-end', 20)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+        find('已提交-42', 25)
+        assert server.submitted
+        print('Editing, deletion, form submission and UTF-8 navigation passed', flush=True)
         server.shutdown()
 except Exception:
     for pid in pids:
