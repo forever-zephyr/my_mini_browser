@@ -77,6 +77,8 @@ def revise(root, target, units, *, android):
     from elf_system import services
     services(root, target, units, changed, patch)
     if android:
+        import android_teardown
+        android_teardown.apply(patch)
         editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
         patch("mbvip/core/mb.cpp", lambda s: s + "\n" + editing)
         # Android apps have no /dev/shm. Keep Chromium's private, unlinked

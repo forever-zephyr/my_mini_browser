@@ -11,6 +11,7 @@ namespace {
 bool title_ok, pixels_ok;
 bool editing;
 bool tabs;
+int cycles;
 mbWebView active;
 mbWebView second;
 int phase;
@@ -18,10 +19,44 @@ const char* network_url;
 void finish() {
     if (title_ok && pixels_ok) mbExitMessageLoop();
 }
+void openPaintedTab();
+void clickFirst(mbWebView, void*) {
+    mbSetFocus(active);
+    mbFireMouseEvent(active,MB_MSG_MOUSEMOVE,320,240,0);
+    mbFireMouseEvent(active,MB_MSG_LBUTTONDOWN,320,240,MB_LBUTTON);
+    mbFireMouseEvent(active,MB_MSG_LBUTTONUP,320,240,0);
+}
+void MB_CALL_TYPE paintedTab(mbWebView source, void*, const void* data, const mbRect*, int w, int h) {
+    if (source!=second || phase!=1 || !data || w!=640 || h!=480) return;
+    const auto* pixel=static_cast<const unsigned char*>(data)+(240*w+320)*4;
+    if (pixel[0]!=0 || pixel[1]!=255 || pixel[2]!=0 || pixel[3]!=255) return;
+    phase=2;
+    mbPostToUiThreadDelay([](mbWebView,void*) {
+        mbDestroyWebView(second);
+        second=0;
+        std::printf("Painted tab closed, %d left\n", --cycles);
+        if (cycles) openPaintedTab();
+        else mbPostToUiThreadDelay(clickFirst,nullptr,2600);
+    },nullptr,1 + (cycles%3)*25);
+}
+void openPaintedTab() {
+    phase=1;
+    second=mbCreateWebView();
+    if (!second || second==active) { mbExitMessageLoop(); return; }
+    mbOnPaintBitUpdated(second,paintedTab,nullptr);
+    mbCallUiThreadAsync([](void*,void*) {
+        mbResize(second,640,480);
+        mbLoadHtmlWithBaseUrl(second,"<!doctype html><script>"
+            "document.documentElement.style.background='#00ff00';"
+            "function draw(){document.title=String(performance.now());requestAnimationFrame(draw)}draw()"
+            "</script>","about:blank");
+    },nullptr,nullptr);
+}
 void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
     if (tabs && value) {
         std::printf("Tab %lld: %s\n",static_cast<long long>(source),value);
         if (phase==0 && source==active && !std::strcmp(value,"First")) {
+            if (cycles) { openPaintedTab(); return; }
             phase=1;
             second=mbCreateWebView();
             if (!second || second==active) { mbExitMessageLoop(); return; }
@@ -36,12 +71,7 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
                 mbDestroyWebView(second);
                 second=0;
                 // Exercise the first document again after deferred destruction.
-                mbPostToUiThreadDelay([](mbWebView,void*) {
-                    mbSetFocus(active);
-                    mbFireMouseEvent(active,MB_MSG_MOUSEMOVE,320,240,0);
-                    mbFireMouseEvent(active,MB_MSG_LBUTTONDOWN,320,240,MB_LBUTTON);
-                    mbFireMouseEvent(active,MB_MSG_LBUTTONUP,320,240,0);
-                },nullptr,2600);
+                mbPostToUiThreadDelay(clickFirst,nullptr,2600);
             },nullptr,350);
         } else if (phase==2 && source==active && !std::strcmp(value,"Retained-42")) {
             title_ok=true;
@@ -123,6 +153,7 @@ int main(int argc, char** argv) {
     else if (argc != 1) return 4;
     if (network_url && !std::strcmp(network_url,"--tabs")) { network_url=nullptr; tabs=true; }
 #if defined(__ANDROID__)
+    if (network_url && !std::strcmp(network_url,"--tab-cycles")) { network_url=nullptr; tabs=true; cycles=24; }
     if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
@@ -149,7 +180,7 @@ int main(int argc, char** argv) {
     }, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbCallUiThreadAsync(load, &view, nullptr);
-    mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
+    mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, cycles ? 45000 : 12000);
     std::puts("Running view loop");
     mbRunMessageLoop();
     if (second) mbDestroyWebView(second);
