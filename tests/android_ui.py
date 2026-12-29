@@ -35,9 +35,14 @@ def find(label, timeout=60):
     raise RuntimeError((label, texts))
 
 
-def tap(node):
+def center(node):
     x, y, r, b = map(int, re.findall(r'\d+', node.get('bounds')))
-    adb('shell', 'input', 'tap', str((x+r)//2), str((y+b)//2))
+    return (x+r)//2, (y+b)//2
+
+
+def tap(node):
+    x, y = center(node)
+    adb('shell', 'input', 'tap', str(x), str(y))
 
 
 class Page(BaseHTTPRequestHandler):
@@ -45,7 +50,9 @@ class Page(BaseHTTPRequestHandler):
         if self.path != '/page':
             return self.send_error(404)
         self.server.seen = True
-        body = b'<!doctype html><p>Mobile</p><script>document.title="Android-"+(6*7)</script>'
+        body = (b'<!doctype html><style>html{background:#008877}</style><p>Mobile</p>'
+                b'<script>document.title="Android-"+(6*7);'
+                b'document.onclick=()=>{document.title="Touch-"+(7*7)}</script>')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
@@ -77,9 +84,18 @@ try:
         find('Android-42')
         assert server.seen
         print('HTTP navigation and script title passed', flush=True)
+        # Compute the center of the content from visible controls, independent
+        # of screen density and status/navigation bar insets.
+        left, footer = center(find('后退'))
+        right, top = center(find('访问'))
+        adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
+        find('Touch-49', 25)
+        print('Touch reached Blink and updated the title', flush=True)
         tap(find('菜单'))
         tap(find('添加当前页到书签'))
-        sleep(2)
+        tap(find('菜单'))
+        tap(find('打开或删除书签'))
+        find('http://127.0.0.1:8765/page')
         adb('shell', 'am', 'force-stop', package)
         start()
         find('·  Mini Browser', 100)
