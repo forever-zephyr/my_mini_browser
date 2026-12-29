@@ -59,6 +59,7 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 | [MiniBlink 132 source probes](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/engine.yml) | 编译 Blink HTML 解析、文本、嵌入接口、渲染线程及 V8 工具的八个源文件 | 只验证编译，未链接浏览器 |
 | [ICU source data](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/icu.yml) | 使用 Unicode 项目源码生成小端资源包 | 检查 `entries.txt`、`SHA256SUMS`，记录本次运行 ID |
 | [V8 snapshot from MiniBlink 132](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/snapshot.yml) | 从 132 的 V8 源码编译 mksnapshot，生成快照和内嵌机器码 | 使用新资源独立执行 JavaScript 和中文数字格式化 |
+| [Windows x64 static network from source](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/windows-network.yml) | 从固定源码构建 curl、OpenSSL、zlib 和 Brotli，使用静态 MSVC 运行库 | 核对原生程序输出的版本、解码器和协议，保留 `net-windows-x64` 里的来源、许可和文件摘要 |
 | [MiniBlink 132 static kernel](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel.yml) | 直接静态链接其余内核源码与离线页面验证程序 | 检查导入表、DOM 计算的页面标题及进程退出码 |
 | [MiniBlink V8 for ELF](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/elf-v8.yml) | 分别编译 Linux 和 Android 的 V8，生成启动资源，合并为静态库并运行独立消费端 | `members.tsv` 对应源码和对象，`runtime.sha256` 校验库和清单，`SHA256SUMS` 校验生成资源 |
 | [Linux and Android source inputs](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/ports.yml) | 编译平台入口、HTML 解析、软件绘制、字体和消息循环，静态链接独立检查程序 | `inventory.json` 记录旧路径，`manifest-*.json` 记录候选源码和平台替换，`port-builds.json` 记录各编译单元的命令、返回码和诊断 |
@@ -67,11 +68,11 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 
 1. 在 `main` 运行 `Source dependencies` 和 `ICU source data`，分别记下运行页面 URL 末尾的数字。前者提供从源码编译的 YY-Thunks，后者提供 ICU 数据。`full` 是默认完整配置。`compact` 保留英文、中文和香港繁体数字规则依赖的粤语，去掉音译和字符名称数据，其他语言可能回退到默认格式。
 2. 运行 `V8 snapshot from MiniBlink 132`，填写 `icu_run`，留空 `parts_run`。12 组编译完成后，生成器构建 V8 启动数据。验证程序在独立目录运行，目录中没有外置的 ICU 文件和快照。
-3. 运行 `MiniBlink 132 static kernel`，依次填写 `snapshot_run`、`icu_run`、`deps_run`，留空 `kernel_run`。V8 和内核必须使用同一份 ICU 数据。仅在排查链接问题时填写可选的分片运行 ID。运行产物到期后请重新构建。
+3. 运行 `Windows x64 static network from source`。网络构建成功后运行 `MiniBlink 132 static kernel`，依次填写 `snapshot_run`、`icu_run`、`deps_run` 和 `network_run`，全量构建时留空 `kernel_run`。V8 和内核必须使用同一份 ICU 数据。此前使用内置网络库的分片不能混入新构建。运行产物到期后请重新构建。
 4. 核对 `link` 日志。离线测试通过 `mbLoadHtmlWithBaseUrl` 载入 HTML，脚本读出 DOM 中的 7 并乘以 6。程序必须收到 `Blink-42` 标题并正常退出。此测试不访问外部网站，也不能说明线上浏览安全。
 5. GUI 单独编译并自检。超过 20 MiB 时使用校验过 SHA-256 的 UPX 5.3.1 压缩，并在新目录中再次运行 GUI。UPX 只作为构建工具。只有两次运行和压缩完整性检查都通过时才上传短期构建产物。
 
-如需单独修复某个内核分片，可用 `kernel_run` 指定原运行、`repair` 指定 0 到 19 之间的分片号。留空 `repaired_run` 重新编译该分片，填写该字段则从指定的内核工作流取已修复的分片。更改公共头文件、依赖版本或全局宏后应更新缓存版本，重新运行所有分片。当前视图实现在第 17 号分片，链接阶段会检查该分片是否含有收紧默认权限的修订标记。
+如需单独修复某个内核分片，可用 `kernel_run` 指定原运行、`repair` 指定 0 到 19 之间的分片号。留空 `repaired_run` 重新编译该分片，填写该字段则从指定的内核工作流取已修复的分片。更改公共头文件、依赖版本或全局宏后应更新缓存版本，重新运行所有分片。链接阶段会检查视图所在分片的默认权限修订标记，并核对全部 20 个分片的网络输入摘要。复用分片时请使用原来的 `network_run`。
 
 ### 已有验证记录
 
@@ -129,7 +130,7 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 - 49 的 `orig_chrome/content/OrigChromeMgr.cpp` 同时引用 FFmpeg 导入库和动态加载路径。静态方案需要移除这两处，并重新链接消费端。MinGW 与 MSVC 的产物分开验证，不交叉替换。上游 FFmpeg 使用 LGPL，静态分发前须准备许可、对应源码和可重新链接的对象。
 - 49 的 `Debug|Win32` 显式引用 `InjectTool.lib`。参考树中只发现同名头文件和二进制，未找到实现。项目不使用该功能。CI 补丁移除该引用和 `/FORCE:UNRESOLVED`，不允许链接器忽略未解析符号。
 - 132 的 `maindll` 将 16 个源码工程的输出和两个预编译 YY-Thunks 对象混合链接。兼容层任务固定 [YY-Thunks](https://github.com/Chuyu-Team/YY-Thunks/tree/6214e558dcbd9f21c78b51e45787d290701aa4b8)、[LibMaker](https://github.com/Chuyu-Team/LibMaker/tree/a5c5d1966c515c3b0b6bed7ec79b687e7adad26b) 和 [CppHelper](https://github.com/Chuyu-Team/CppHelper/tree/1c5b169b7ad7823e81481b208119014418817e8a) 的源码，按新版构建方式将弱符号合入同一对象。三者为 MIT 许可。该对象已用于内核静态链接。
-- 132 的网络路径使用上游随附的 curl 8.5.0-DEV 和 OpenSSL 3.0.13+quic 源码。`ci/kernel.py` 在构建副本中恢复证书链与主机名检查、请求 Windows 根证书库，限制重定向协议。旧版依赖仍需更新。
+- Windows 的旧构建使用 132 随附的 curl 8.5.0-DEV 和 OpenSSL 3.0.13+quic。新的 `ci/kernel.py` 排除这两套旧实现，`ci/windows_kernel_network.py` 替换 curl 头文件，并让 OpenSSL 管理摘要与加解密上下文。Blink 保留其 C++ 兼容头。网页与 WebDAV 使用同一组网络静态库。默认请求 Windows 系统根证书，显式指定 `MMB_CA_FILE` 时读取该文件。证书链与主机名检查保持开启。
 - 132 的 V8 快照、嵌入机器码和 ICU 数据藏在 C++ 或汇编文件中。引擎验证排除这些文件。V8 构建仍使用仓库中可审阅的 Torque 生成 C++ 和头文件。ICU 采用标准 71.1 资源集，体积及内容与上游裁剪版有差异。
 - 目标是从源码构建应用依赖。系统编译器、操作系统 SDK 和 Windows 系统 API 仍然需要。Windows GUI 和 Android 应用仍要调用对应平台的系统库。
 
@@ -196,13 +197,19 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 ### 网页兼容性验证
 
-三端用 `tests/navigation.py` 验证可信 HTTPS 下的 gzip、deflate 和 Brotli 响应以及不受信任证书的拒绝行为。Linux 与 Android 的 curl 分别从源码静态链接 zlib 和 Brotli，独立前缀避免与内核其他版本混用。网络库来源见 [DEPENDENCIES.md](DEPENDENCIES.md)。诊断开关 `-d` 会额外输出网络错误码。
+三端的 `tests/navigation.py` 分别启动仅支持 TLS 1.2 或 TLS 1.3 的服务，核对实际协商版本，再检查 gzip、deflate、Brotli 内容以及未知证书和主机名不符时的拒绝行为。后两种情况下，服务端都不应收到 HTTP 请求。Linux 的 `-d` 会额外输出网络错误码。
+
+[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52572708523) 和 [Linux、Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52572701087) 的静态网络库独立测试均报告 `libcurl/8.24.0-DEV OpenSSL/3.5.10 zlib/1.4 brotli/1.2.1`，协议仅有 `http https ws wss`。`-DEV` 来自 curl 发布标签指向的源码头文件。网络解码器使用 `mmb_net_` 前缀，避免与内核其他版本混用。具体修订和许可见 [DEPENDENCIES.md](DEPENDENCIES.md)。[Linux 与 ARM64 独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573181179) 已用这组库完成 HTTPS WebDAV 条件读写。Android NDK 程序在 ARM64 Linux 运行器执行。
+
+网页的 `new WebSocket()` 使用 MiniBlink 的 `WebSocketChannelCurl`。在桌面或模拟器回归工作流中单独选 `suite=websocket`，运行 [中文消息测试](tests/realtime.py)。服务端检查来源、消息内容和关闭帧，页面核对回复、关闭原因和状态码 1000。桌面端测试 WS 和临时证书下的 WSS，Android 模拟器仅测试 WS。地址栏仍仅接受 HTTP(S)。
 
 在 [compatibility.yml](.github/workflows/compatibility.yml) 中选择平台，将对应构建的成功运行号填入 `build`。Linux 构建需提供 `linux-x64-development` 和 `cli-symbols`，Windows 构建需提供 `windows-x64-development`。Android 使用 [android-ui.yml](.github/workflows/android-ui.yml)，填写 APK 的构建号。勾选 `public_sites` 只访问下列两个公开页面。默认的 `suite=all` 在四台临时模拟器上分别运行浏览、配置恢复、生命周期和中文输入测试。可选 `browsing`、`profile`、`lifecycle`、`ime` 单独复测。`history` 可单独检查浏览测试中的单页应用导航。动态页面压力测试 `stability` 和 WebDAV 界面测试 `dav` 需单独选择。
 
 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559778193) 在新的配置目录下验证了 example.org 和 IANA 示例域名说明页的标题与正文，另有作业验证 Apache WebDAV 和附件边界。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52559605812) 核对主文档地址、窗口可见性、版本和标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565333275) 通过地址栏访问相同站点，核对显示地址和标题。
 
 [购物清单测试](tests/webapp.py)在运行器上启动独立 HTTP 服务。页面加载两级 JavaScript 模块，用 Fetch 读取中文 JSON，回读 Canvas 像素，通过 `history.pushState` 切换路径，再用 POST 提交首件商品的名称与清单总价。服务端核对商品“书”、金额 42 和一次提交，页面收到回执后显示标题 `Basket-42`。上述 Windows、Linux 运行和 [Android 浏览作业](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52565308339/job/162642895356)均已通过，Linux 还核对可见正文“合计 42 元”。这是受控应用测试，未覆盖外部购物网站或支付。
+
+自 `5a2a6ff` 起，购物清单页还会调用 WebCrypto，用不可导出的临时密钥分别验证 AES-CBC 和 AES-CTR 的加解密往返。页面计算提交正文的 SHA-256，服务器用收到的原始字节独立核对。密钥仅在网页内使用。此前的测试记录不含这一步。
 
 ### 单页应用的前进和后退
 
