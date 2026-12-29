@@ -312,11 +312,27 @@ def recovery(server):
     sleep(3)
     assert processes() == initial
     print('Android page exit, retained script and restart verified', current, recovered, flush=True)
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    # System Back may navigate history or put a root task in the background.
+    tap(find('菜单'))
+    tap(find('退出浏览器', button=True))
+    tap(find('取消', button=True))
+    find('·  Session-2')
+    assert processes() == initial
+    tap(find('菜单'))
+    tap(find('退出浏览器', button=True))
+    tap(find('退出', button=True))
     deadline = monotonic()+12
     while monotonic()<deadline:
-        if not any(name.startswith('page') for name in processes()):
-            print('Activity finish released all Android page processes', flush=True)
+        foreground = adb('shell', 'dumpsys', 'activity', 'activities')
+        resumed = [line for line in foreground.splitlines() if 'ResumedActivity' in line or 'topResumedActivity' in line]
+        if (not any(name.startswith('page') for name in processes()) and
+                resumed and all(package not in line for line in resumed)):
+            print('Cancel retained the page, explicit exit released all Android page processes', flush=True)
+            start()
+            find('0.1.0-dev  ·  Mini Browser', 100)
+            assert server.rotations == 1 and server.recoveries == 2
+            assert find('标签页').get('text') == '1'
+            print('Clean start with one tab after explicit exit verified', flush=True)
             return
         sleep(.5)
     raise RuntimeError(('Page left after finish', processes()))

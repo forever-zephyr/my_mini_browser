@@ -441,7 +441,14 @@ public final class Browser extends Activity {
             case 7: sync(3); break;
             case 8: page.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(page,0); break;
             }
-        }).show();
+        }).setNegativeButton("退出浏览器",(dialog,i)->
+            new AlertDialog.Builder(this).setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
+                .setNegativeButton("取消",null)
+                .setPositiveButton("退出",(d,k)->{
+                    ui.removeCallbacks(pump);
+                    pages.close();
+                    finishAndRemoveTask();
+                }).show()).show();
     }
     private void confirm(Runnable task) {
         new AlertDialog.Builder(this).setMessage("将替换本机主页、书签和缩放设置。继续吗？")
