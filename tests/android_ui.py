@@ -140,6 +140,33 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/moved':
             self.server.moved.set()
             body = b'ok'
+        elif self.path == '/scroll':
+            self.server.scroll_visits += 1
+            body = b'''<!doctype html><meta charset=utf-8>
+              <style>
+                body{margin:0;height:50000px;background:#008877}
+                #mark{position:absolute;top:65vh;height:40vh;width:100%;background:#df4422}
+                #box{position:fixed;inset:0 auto 0 0;width:44vw;overflow:auto;overscroll-behavior:contain}
+                #box div{width:8000px;height:50000px;background:repeating-linear-gradient(45deg,#abc,#abc 20px,#def 20px,#def 40px)}
+              </style><div id="mark"></div><div id="box"><div></div></div>
+              <script>
+                const pane=document.querySelector('#box');
+                let timer, start=0, span=0, hits=0, count=0;
+                function report(){
+                  document.title=['Still',innerWidth,innerHeight,scrollY,pane.scrollLeft,
+                    pane.scrollTop,hits,count,span].map(v=>typeof v==="number"?Math.round(v):v).join('-');
+                }
+                function moved(){
+                  const now=performance.now();
+                  if(!start){start=now;document.title='Moving'}
+                  span=now-start; ++count;
+                  clearTimeout(timer);timer=setTimeout(()=>{start=0;report()},300);
+                }
+                window.onscroll=pane.onscroll=moved;
+                document.onclick=()=>{++hits;report()};
+                window.onresize=report;
+                report();
+              </script>'''
         elif self.path == '/page':
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
@@ -334,6 +361,74 @@ def memory(label):
         print('AVD proportional swap unavailable', label, flush=True)
     print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
     return sum(samples.values())
+
+
+def scroll_page(server):
+    server.scroll_visits = 0
+    url = 'http://127.0.0.1:8765/scroll'
+    visit(url)
+
+    def read(label):
+        text = find('·  Still-', 35).get('text').split('Still-', 1)[1]
+        state = tuple(map(int, text.split('-')))
+        print(label, 'viewport width/height, page Y, pane X/Y, clicks, events, ms:', state, flush=True)
+        return state
+
+    initial = read('Initial')
+    width, height = initial[:2]
+    assert initial[2:7] == (0, 0, 0, 0, 0)
+    cx, cy = map(int, screen(False, painted=False))
+    # The offscreen bitmap is smaller than the display on high-density
+    # phones. Convert actual input pixels to CSS pixels using the viewport.
+    scale = width/(2*cx)
+    distance = round(height*.25/scale)
+    right, left = round(cx*1.52), round(cx*.46)
+    y0, y1 = cy+distance//2, cy-distance//2
+    def swipe(x, start, end, ms):
+        return f'input swipe {x} {start} {x} {end} {ms}'
+
+    adb('shell', swipe(right, y0, y1, 1100))
+    slow = read('Slow drag')
+    drag = (y0-y1)*scale
+    print('Expected drag in CSS pixels', drag, flush=True)
+    assert .78*drag <= slow[2] <= 1.28*drag and slow[3:6] == (0,0,0), slow
+    screen(False)  # The band below the center has actually moved into view.
+
+    adb('shell', swipe(left, y0, y1, 1100))
+    nested = read('Nested drag')
+    assert nested[2] == slow[2] and .78*drag <= nested[4] <= 1.28*drag, nested
+    x0, x1 = round(cx*.74), round(cx*.18)
+    adb('shell', f'input swipe {x0} {cy} {x1} {cy} 1000')
+    across = read('Horizontal pane')
+    assert .78*(x0-x1)*scale <= across[3] <= 1.28*(x0-x1)*scale, across
+    assert across[2] == slow[2] and across[4:6] == nested[4:6]
+
+    # Same gesture distance at higher speed must carry on after release.
+    fast = swipe(right, y0, y1, 95)
+    adb('shell', fast)
+    coast = read('Uninterrupted fling')
+    assert coast[2]-slow[2] > 1.35*drag and coast[7] > 200, coast
+    assert coast[3:6] == across[3:6]
+    adb('shell', fast+f'; input tap {right} {cy}')
+    stopped = read('Fling stopped by touch')
+    assert 0 < stopped[2]-coast[2] < coast[2]-slow[2], stopped
+    assert stopped[3:6] == coast[3:6], 'Stopping a fling must not click the document'
+    adb('shell', f'input tap {right} {cy}')
+    clicked = read('Next ordinary tap')
+    assert clicked[2:5] == stopped[2:5] and clicked[5] == 1
+
+    tabs = find('标签页')
+    tap(tabs)
+    tap(find('新建标签页'))
+    find('·  Mini Browser')
+    visit(url)
+    assert read('Second tab')[:7] == initial[:7]
+    tx, ty = center(tabs)
+    adb('shell', fast+f'; input tap {tx} {ty}')
+    tap(find('1  ·  Still-'))
+    assert read('Original tab')[:7] == clicked[:7]
+    assert server.scroll_visits == 2
+    print('Direct two-axis scrolling, fling, interruption and retained page verified', flush=True)
 
 
 def slow_start(server):
@@ -1101,6 +1196,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'scroll':
+            scroll_page(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('reopen', 'slowexit'):
             reopen_tab(server, os.environ['MMB_UI_SUITE'] == 'slowexit')
             server.shutdown()
