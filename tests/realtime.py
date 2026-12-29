@@ -1,0 +1,123 @@
+"""A single real WebSocket conversation between a browser page and a loopback server."""
+from base64 import b64decode, b64encode
+from contextlib import contextmanager
+from hashlib import sha1
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+import os
+import ssl
+import subprocess
+import sys
+
+
+page = """<!doctype html><meta charset="utf-8"><title>Connecting</title>
+<script>
+const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+const ws = new WebSocket(protocol + '//' + location.host + '/messages');
+let reply = false;
+ws.onopen = () => { document.title = 'Opened'; ws.send('合计 42 元'); };
+ws.onmessage = event => {
+  reply = event.data === '已收到 42';
+  document.title = reply ? 'Received' : 'Unexpected reply';
+  ws.close(1000, 'done');
+};
+ws.onerror = () => { document.title = 'Socket error'; };
+ws.onclose = event => {
+  document.title = reply && event.wasClean && event.code === 1000 && event.reason === 'done'
+    ? 'Mini-42' : 'Close-' + event.code + '-' + event.wasClean;
+};
+</script>""".encode()
+
+
+class Conversation(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
+    def client_frame(self, opcode, expected):
+        # This test uses only short, final, uncompressed client frames.
+        header = self.rfile.read(2)
+        assert header == bytes([0x80 | opcode, 0x80 | len(expected)]), header
+        mask = self.rfile.read(4)
+        payload = self.rfile.read(len(expected))
+        assert len(mask) == 4
+        assert bytes(value ^ mask[i % 4] for i, value in enumerate(payload)) == expected
+
+    def do_GET(self):
+        self.close_connection = True
+        if self.path == '/chat':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(page)))
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.wfile.write(page)
+            return
+        if self.path != '/messages':
+            return self.send_error(404)
+        assert self.headers['Origin'] == self.server.origin, self.headers['Origin']
+        assert self.headers['Upgrade'].lower() == 'websocket'
+        assert self.headers['Connection'].lower() == 'upgrade'
+        assert self.headers['Sec-WebSocket-Version'] == '13'
+        key = self.headers['Sec-WebSocket-Key'].encode('ascii')
+        assert len(b64decode(key, validate=True)) == 16
+        # RFC 6455 section 4.2.2 specifies this exact handshake value.
+        accept = b64encode(sha1(key + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
+        self.send_response(101)
+        self.send_header('Upgrade', 'websocket')
+        self.send_header('Connection', 'Upgrade')
+        self.send_header('Sec-WebSocket-Accept', accept.decode('ascii'))
+        self.end_headers()
+        self.client_frame(1, '合计 42 元'.encode())
+        reply = '已收到 42'.encode()
+        self.wfile.write(bytes([0x81, len(reply)]) + reply)
+        close = (1000).to_bytes(2, 'big') + b'done'
+        self.client_frame(8, close)
+        self.wfile.write(bytes([0x88, len(close)]) + close)
+        self.server.completed.set()
+
+
+class Loopback(ThreadingHTTPServer):
+    def get_request(self):
+        sock, addr = super().get_request()
+        sock.settimeout(8)
+        if self.tls:
+            sock = self.tls.wrap_socket(sock, server_side=True)
+        return sock, addr
+
+
+@contextmanager
+def site(tls=None, device_port=None):
+    with Loopback(('127.0.0.1', 0), Conversation) as server:
+        server.tls = tls
+        server.completed = Event()
+        scheme = 'https' if tls else 'http'
+        server.origin = f'{scheme}://127.0.0.1:{device_port or server.server_port}'
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield server.server_port, server.origin + '/chat'
+            assert server.completed.wait(2), 'Missing text or close frame'
+            print('WebSocket origin, UTF-8 exchange and normal close verified', scheme, flush=True)
+        finally:
+            server.shutdown()
+
+
+if __name__ == '__main__':
+    app = Path(sys.argv[1]).resolve()
+    windows = app.suffix.lower() == '.exe'
+    with TemporaryDirectory() as temp:
+        cert, key = Path(temp) / 'test.crt', Path(temp) / 'test.key'
+        subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key,
+                        '-out', cert, '-days', '1', '-subj', '/CN=localhost',
+                        '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, stderr=subprocess.PIPE)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(cert, key)
+        for context in (None, tls):
+            with site(context) as (_, url):
+                env = dict(os.environ, MMB_CA_FILE=str(cert), XDG_CONFIG_HOME=temp, LOCALAPPDATA=temp)
+                args = ['--check-http'] if windows else ['-d', '--title', '--timeout', '12', '--wait-ms', '3000']
+                result = subprocess.run([app, *args, url], cwd=temp, env=env, timeout=30,
+                                        stdout=subprocess.PIPE, text=True)
+                if windows:
+                    print((Path(temp) / 'gui-check.log').read_text(errors='replace')[-1500:])
+                assert result.returncode == 0 and (windows or result.stdout.strip() == 'Mini-42'), result

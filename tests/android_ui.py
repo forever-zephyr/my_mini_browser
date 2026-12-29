@@ -503,6 +503,15 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'websocket':
+            import realtime
+            with realtime.site(device_port=8767) as (port, url):
+                adb('reverse', 'tcp:8767', f'tcp:{port}')
+                visit(url)
+                find('·  Mini-42', 30)
+                assert find('android.widget.EditText').get('text') == url
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'history':
             history()
             server.shutdown()

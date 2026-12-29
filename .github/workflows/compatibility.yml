@@ -10,6 +10,11 @@ on:
         type: choice
         default: linux
         options: [linux, windows]
+      suite:
+        type: choice
+        description: Run regular browsing checks or the separate WS and WSS page
+        default: standard
+        options: [standard, websocket]
 permissions:
   actions: read
   contents: read
@@ -19,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [public, apache, attachments, webapp]
+        suite: ${{ fromJSON(inputs.suite == 'websocket' && '["websocket"]' || '["public","apache","attachments","webapp"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -53,6 +58,9 @@ jobs:
       - name: Render an application with modules, canvas, history and JSON requests
         if: matrix.suite == 'webapp'
         run: python3 tests/webapp.py ./mmb
+      - name: Exchange UTF-8 messages and close WS and WSS connections
+        if: matrix.suite == 'websocket'
+        run: python3 tests/realtime.py ./mmb
       - name: Check two clients against a TLS Apache DAV filesystem
         if: matrix.suite == 'apache'
         run: |
@@ -83,10 +91,14 @@ jobs:
             .head_repository.full_name==$repo and .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -R "$GITHUB_REPOSITORY" -n windows-x64-development
           sha256sum MyMiniBrowser.exe
+      - name: Exchange UTF-8 messages and close WS and WSS connections
+        if: inputs.suite == 'websocket'
+        run: python tests/realtime.py MyMiniBrowser.exe
       - name: Cancel and save a real attachment in the Windows file picker
+        if: inputs.suite != 'websocket'
         run: python tests/windows_ui.py MyMiniBrowser.exe
       - name: Read example.org and IANA using the GUI and Windows trust store
-        if: "!cancelled() && steps.package.outcome == 'success'"
+        if: "!cancelled() && steps.package.outcome == 'success' && inputs.suite != 'websocket'"
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
