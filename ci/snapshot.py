@@ -84,7 +84,7 @@ def compile_file(item):
 
 all_inputs = list(dict.fromkeys(inputs()))
 # Filter the language server after partitioning to preserve cache locality.
-units = [unit for unit in all_inputs[index::parts] if unit[1].name != "torque-language-server.cc"]
+units = [unit for unit in all_inputs[index::parts] if unit[1].name not in {"torque-language-server.cc", "mksnapshot.cc"}]
 print(f"Shard {index}: {len(units)} of {len(all_inputs)} inputs", flush=True)
 (out / f"part{index}.txt").write_text("".join(f"{p.as_posix()}\n" for _, p in units))
 with ThreadPoolExecutor(max_workers=4) as pool:
@@ -98,3 +98,19 @@ if None in results:
 rsp = Path("archive.rsp")
 rsp.write_text("\n".join(map(str, results)))
 subprocess.run(["lib.exe", "/nologo", "/out:out/part%d.lib" % index, "@archive.rsp"], check=True)
+
+# Keep executable entry points and the alternative runtime objects outside
+# archive selection. Each is emitted once, alongside its assigned shard.
+extras = [
+    Path("v8/src/snapshot/mksnapshot.cc"),
+    Path("v8/src/init/setup-isolate-deserialize.cc"),
+    Path("v8/src/snapshot/snapshot-external.cc"),
+    Path("ci/v8-check.cpp").resolve(),
+]
+if index < len(extras):
+    import shutil
+    src = extras[index]
+    obj = compile_file(("v8/v8_2", src))
+    if obj is None:
+        raise SystemExit("Could not compile " + str(src))
+    shutil.copyfile(obj, out / (src.stem + ".obj"))
