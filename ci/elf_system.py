@@ -23,6 +23,9 @@ def services(root, target, units, changed, patch):
     if target == "linux":
         for src in ("base/nix/xdg_util.cc", "base/nix/mime_util_xdg.cc", "base/third_party/xdg_user_dirs/xdg_user_dir_lookup.cc"):
             units.setdefault(src, "platform")
+    if target == "linux":
+        # dlsym(RTLD_NEXT, "close") cannot resolve in a static executable.
+        patch("base/files/scoped_file_linux.cc", lambda s: s[:s.index("#if !defined(COMPONENT_BUILD)\nusing LibcCloseFuncPtr")])
     def alloc(code):
         code = cut(code, "partition_alloc::internal::logging::SystemErrorCode ", "\n}")
         return cut(code.replace("\n}\n\n// partition_alloc::internal::base::ScopedClearLastError::ScopedClearLastError",
@@ -65,9 +68,13 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
         s = '#include "third_party/skia/include/ports/SkFontMgr_directory.h"\n#include <cstdlib>\n' + s
         i = s.index("#if BUILDFLAG(IS_ANDROID)", s.index("static sk_sp<SkFontMgr> fontmgr_factory()"))
         return s[:i] + """    const char* dir = std::getenv("MMB_FONT_DIR");
-    if (!dir || !*dir) dir = "%s";
+#if defined(__ANDROID__)
+    if (!dir || !*dir) dir = "/system/fonts";
+#else
+    if (!dir || !*dir) dir = "/usr/share/fonts";
+#endif
     return SkFontMgr_New_Custom_Directory(dir);
-""" % ("/system/fonts" if target == "android" else "/usr/share/fonts") + s[s.index("\n}", i):]
+""" + s[s.index("\n}", i):]
     patch("skia/ext/font_utils.cc", font_manager)
     patch("content/renderer/RenderThreadImpl.cpp", lambda s: cut(s,
           '#if BUILDFLAG(IS_ANDROID)\n    constexpr char directory[]', '    CHECK(fonts && fonts->countFamilies());',

@@ -25,10 +25,11 @@ opts = [v for v in opts if not v.startswith(("-std=", "-ferror-limit=", "-DBUILD
 opts += ["-fPIC", "-Oz", "-fdata-sections", "-ffunction-sections", "-ferror-limit=3",
          "-Igen/v8x64win", "-Ithird_party/icu/source/common", "-Ithird_party/icu/source/i18n",
          "-Ithird_party/skia", "-Ithird_party/harfbuzz-ng/src/src", "-Ithird_party/abseil-cpp"]
-units = json.loads(Path(f"manifest-{target}.json").read_text())["sources"]
+inventory = json.loads(Path(f"manifest-{target}.json").read_text())
+units = inventory["sources"]
 units["../ci/elf-page.cpp"] = "platform"
 from elf_revision import revise
-changed = revise(root, target, units)
+changed = revise(root, inventory.get("host", target), units)
 if repair:
     from elf_repair import select
     batch = select(units, changed)

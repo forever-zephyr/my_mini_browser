@@ -78,7 +78,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: host-${{ inputs.target }}
-      - run: chmod +x page-check && timeout 90 ./page-check
+      - run: chmod +x page-check && MMB_FONT_DIR=/usr/share/fonts timeout 90 ./page-check
       - if: inputs.target == 'linux'
         run: bash ci/cli-check.sh
       - if: inputs.target == 'linux'

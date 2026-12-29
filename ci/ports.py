@@ -301,21 +301,51 @@ patch_host()
 from elf_adapt import adapt
 adapt(root)
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
-    out = prepare_target(target)
+    full = os.environ.get("FULL_TARGET")
+    if full and target != full:
+        continue
+    # The application owns the Android UI. Use the same offscreen Chromium
+    # interfaces as the console host, without the Chrome Java app or its JNI
+    # bindings. The NDK, Bionic, V8, Skia and runtime target stay Android.
+    bitmap_android = full == "android"
+    platform = "linux" if bitmap_android else target
+    out = prepare_target(platform)
+    if bitmap_android:
+        config = (root / "build/build_config.h").read_text(encoding="utf-8-sig")
+        config = config.replace("#elif defined(ANDROID)\n#define OS_ANDROID 1",
+                                "#elif defined(ANDROID) && !defined(__BIONIC__)\n#define OS_ANDROID 1")
+        # Bionic's feature defines come from its system headers.
+        (root / out / "build/build_config.h").write_text("#include <sys/cdefs.h>\n" + config)
+        yuv = root / "third_party/libyuv/source/row_neon64.cc"
+        yuv.write_text(re.sub(r"\b(v\d+) \.8h", r"\1.8h", yuv.read_text(encoding="utf-8-sig")))
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=20", "-I" + out,
             "-I../ft-" + target + "/include", "-I../freetype/include"]
     opts += ["-I" + item for item in includes] + ["-I.."]
     opts += [f for f in flags if not f.startswith(("-DV8_", "-DCPPGC_", "-DBUILDING_V8_SHARED", "-DOS_LINUX",
                                                   "-DUSE_GLIB", "-DUSE_AURA", "-DUSE_OZONE"))]
     opts += ["-D" + flag for flag in v8_defines(target)]
-    if target == "linux":
+    if platform == "linux":
         opts += ["-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
         if gtk:
             opts += ["-DMINI_GTK_HOST", "-DUSE_GLIB", *gtk]
     if not os.environ.get("FULL_TARGET") or target == os.environ["FULL_TARGET"]:
-        platform_interfaces(out, target)
+        platform_interfaces(out, platform)
     try:
-        manifest(target)
+        manifest(platform)
+        if bitmap_android:
+            inventory = json.loads(Path("manifest-linux.json").read_text())
+            inventory["target"] = "android"
+            inventory["host"] = "linux"
+            sources = inventory["sources"]
+            for src in list(sources):
+                if "x86" in Path(src).parts or Path(src).stem.lower().endswith(
+                        ("_x86", "_sse2", "_ssse3", "_avx2", "_hsw", "_skx")):
+                    inventory["excluded_or_replaced"][src] = "ARM64"
+                    del sources[src]
+            sources["skia/ext/convolver_neon.cc"] = "platform"
+            uv = "third_party/libuv/src/unix/"
+            sources[uv + "no-proctitle.c"] = sources.pop(uv + "proctitle.c")
+            Path("manifest-android.json").write_text(json.dumps(inventory, sort_keys=True, indent=2))
     except (ValueError, FileNotFoundError) as ex:
         results[target + "-manifest"] = {"status": 1, "diagnostics": str(ex)}
         print(target, "manifest blocked", ex, flush=True)

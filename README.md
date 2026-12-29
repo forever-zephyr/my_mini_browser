@@ -145,3 +145,5 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 ### 真实导航验证
 
 [Windows 构建 52503116664](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503116664) 已在压缩前后通过本机 HTTP 服务加载页面，执行网页脚本并从标题确认结果。该历史构建仍含上游调试接口，请勿用于外部网页。后续源码移除了网页和 Worker 的 `mbConsoleLog` 调试入口，导航测试会在发现该入口时失败。Linux 参数与配置验证已通过 [52503101307](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503101307)，完整页面还需独立的静态链接及运行验证。
+
+Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52502659391](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52502659391) 有 59 个文件未通过。后续完整构建使用与 Linux 一致的 Chromium 离屏接口和 epoll，NDK 仍面向 Android API 26、ARM64、Bionic 及 Android V8。测试运行器可用 `MMB_FONT_DIR` 指定字体，设备默认读取 `/system/fonts`。独立平台探针继续检查上游的 Android 专用接口。
