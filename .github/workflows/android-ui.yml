@@ -10,16 +10,21 @@ on:
         description: Run only the two public HTTPS page checks
         type: boolean
         default: false
+      suite:
+        description: Local checks when public_sites is off
+        type: choice
+        options: [all, browsing, profile, lifecycle]
+        default: all
 permissions:
   actions: read
   contents: read
 jobs:
   activity:
-    name: ${{ matrix.suite == 'profile' && 'profile' || 'activity' }}
+    name: ${{ matrix.suite == 'browsing' && 'activity' || matrix.suite }}
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.public_sites && '["public"]' || '["browsing","profile"]') }}
+        suite: ${{ fromJSON(inputs.public_sites && '["public"]' || inputs.suite == 'all' && '["browsing","profile","lifecycle"]' || format('["{0}"]', inputs.suite)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

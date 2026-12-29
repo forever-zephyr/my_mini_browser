@@ -4,6 +4,7 @@ from threading import Thread
 from time import monotonic, sleep
 import os
 import re
+import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -58,7 +59,7 @@ def tap(node):
     adb('shell', 'input', 'tap', str(x), str(y))
 
 
-def visit(url):
+def type_address(url):
     field = 'android.widget.EditText'
     tap(find(field))
     assert find(field, 10).get('focused') == 'true', 'Address did not receive focus'
@@ -69,15 +70,25 @@ def visit(url):
         adb('shell', 'input', 'text', url)
         actual = find(field, 10).get('text')
         if actual == url:
-            tap(find('访问'))
             return
         print('AVD address injection mismatch', attempt+1, repr(actual), flush=True)
     raise RuntimeError(('Address input failed', url, actual))
 
 
+def visit(url):
+    type_address(url)
+    tap(find('访问'))
+
+
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == '/page':
+        if self.path == '/rotate':
+            self.server.rotations += 1
+            body = b'''<!doctype html><meta charset=utf-8><style>
+              html,body{margin:0;height:100%;background:#df4422}</style>
+              <script>let n=0; document.title='Session-0';
+              document.onclick=()=>document.title='Session-'+(++n);</script>'''
+        elif self.path == '/page':
             self.server.seen = True
             body = (b'<!doctype html><style>html{background:#008877}body{height:400vh}</style><p>Mobile</p>'
                     b'<script>document.title="Android-"+(6*7);'
@@ -177,6 +188,88 @@ def profile_round_trip():
     print('Imported profile survived restart and reopened the restored bookmark', flush=True)
 
 
+def screen(landscape, *, painted=True):
+    # Only this ephemeral Actions AVD is captured. Retain no image. Check the
+    # actual composited pixel independently of the browser's title callback.
+    end = monotonic() + 24
+    while monotonic() < end:
+        data = subprocess.run(['adb', '-s', 'emulator-5554', 'exec-out', 'screencap'],
+                              check=True, stdout=subprocess.PIPE, timeout=25).stdout
+        width, height, fmt = struct.unpack_from('<III', data)
+        header = len(data) - width*height*4
+        assert fmt in (1, 2) and header in (12, 16), (width, height, fmt, header)
+        x, y = width//2, height//2
+        rgb = struct.unpack_from('3B', data, header+4*(y*width+x))
+        if (width > height) == landscape and (not painted or
+                all(abs(a-b) <= 3 for a,b in zip(rgb, (223, 68, 34)))):
+            return str(x), str(y)
+        sleep(.45)
+    raise RuntimeError(('Screen did not match orientation and page color', width, height, rgb))
+
+
+def memory(label):
+    report = adb('shell', 'dumpsys', 'meminfo', package)
+    match = re.search(r'TOTAL PSS:\s*(\d+)', report)
+    assert match, 'Missing process memory snapshot'
+    print('AVD process PSS KiB', label, match[1], flush=True)
+
+
+def lifecycle(server):
+    pid = adb('shell', 'pidof', package)
+    server.rotations = 0
+    url = 'http://127.0.0.1:8765/rotate'
+    visit(url)
+    find('Session-0')
+    memory('one')
+    for count, landscape in enumerate((False, True, False), 1):
+        if count > 1:
+            adb('shell', 'wm', 'user-rotation', 'lock', '1' if landscape else '0')
+        x, y = screen(landscape)
+        find('Session-'+str(count-1))
+        adb('shell', 'input', 'tap', x, y)
+        find('Session-'+str(count), 20)
+        assert find('android.widget.EditText').get('text') == url
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    sleep(2)
+    focus = re.search(r'mCurrentFocus=Window\{([^}]+)\}', adb('shell', 'dumpsys', 'window'))
+    assert focus and package not in focus[1], 'App did not leave the foreground'
+    start()
+    find('Session-3', 30)
+    adb('shell', 'input', 'tap', *screen(False))
+    find('Session-4', 20)
+    assert adb('shell', 'pidof', package) == pid and server.rotations == 1
+    print('Page pixels, rotation, live script and background resume verified', flush=True)
+    for n in (2, 3, 4):
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser')
+        visit('http://127.0.0.1:8765/page')
+        find('Android-42')
+        assert find('标签页').get('text') == str(n)
+    memory('four')
+    for n in (3, 2, 1):
+        tap(find('标签页'))
+        tap(find('关闭当前页'))
+        assert find('标签页').get('text') == str(n)
+    find('Session-4')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('Session-5', 20)
+    sleep(3)
+    memory('after-close')
+    print('Four live tabs and retained first page verified', flush=True)
+    draft = 'https://example.org/unfinished'
+    type_address(draft)
+    adb('shell', 'wm', 'user-rotation', 'lock', '1')
+    screen(True, painted=False)
+    find('Session-5')
+    field = find('android.widget.EditText')
+    assert field.get('focused') == 'true' and field.get('text') == draft, field.attrib
+    adb('shell', 'input', 'text', '42')
+    assert find('android.widget.EditText').get('text') == draft+'42'
+    assert server.rotations == 1
+    print('Unsubmitted address and cursor survived rotation', flush=True)
+
+
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
 try:
@@ -198,6 +291,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'lifecycle':
+            lifecycle(server)
+            server.shutdown()
+            sys.exit(0)
         visit('http://127.0.0.1:8765/page')
         find('Android-42')
         assert server.seen
