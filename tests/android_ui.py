@@ -783,14 +783,21 @@ def reopen_tab(server, slow_exit):
     def since_close():
         events = adb('logcat', '-d', '--pid', first['host'], 'MiniBrowser:I', '*:S')
         _, closed, current = events.rpartition('Releasing page slot 1')
-        assert closed and current.count('Waiting for previous page in slot 1') == 1, events
+        assert closed, events
         return current
 
     def replace(old):
         tap(find('标签页'))
         close = find('关闭当前页')
         now = monotonic()
-        adb('shell', f'{press(close)}; sleep .30; {press(tabs)}; sleep .40; {press(add)}')
+        adb('shell', f'{press(close)}; sleep .30; {press(tabs)}; sleep .65; {press(add)}')
+        # A busy AVD may still be animating the dialog at the last tap.
+        # Only touch a still-open dialog if no tab launch was requested.
+        sleep(.3)
+        events = since_close()
+        if 'Binding page slot 1' not in events and 'Waiting for previous page in slot 1' not in events:
+            print('New-tab dialog still opening, locating its button', flush=True)
+            tap(find('新建标签页', 5))
         elapsed = monotonic()-now
         print('Close and reopen in', round(elapsed, 2), 'seconds, old PID', old, flush=True)
         if slow_exit:
@@ -813,7 +820,9 @@ def reopen_tab(server, slow_exit):
         assert server.recoveries == trial
         if slow_exit:
             assert 'Holding retired second page' in adb('logcat', '-d', '--pid', old, 'MiniBrowser:I', '*:S')
-            assert since_close().count('Binding page slot 1') == 1
+            events = since_close()
+            assert events.count('Waiting for previous page in slot 1') == 1, events
+            assert events.count('Binding page slot 1') == 1, events
         print('Reopened with a fresh second page', after, flush=True)
     visit('http://127.0.0.1:8765/recover')
     find('·  Visit-4')
@@ -831,7 +840,9 @@ def reopen_tab(server, slow_exit):
             assert monotonic() < deadline, processes()
             sleep(.4)
         assert find('标签页').get('text') == '1'
-        assert 'Binding page slot 1' not in since_close()
+        events = since_close()
+        assert events.count('Waiting for previous page in slot 1') == 1, events
+        assert 'Binding page slot 1' not in events, events
         after = first
         print('Closing the waiting tab cancelled its binding', flush=True)
     else:

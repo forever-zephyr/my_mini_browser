@@ -102,7 +102,11 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           image='system-images;android-34;google_apis;x86_64'
-          sdkmanager --install platform-tools emulator "$image" >/dev/null
+          if ! sdkmanager --install platform-tools emulator "$image" >/dev/null; then
+            echo "::warning::Emulator SDK installation failed, retrying once before boot"
+            sleep 5
+            sdkmanager --install platform-tools emulator "$image" >/dev/null
+          fi
           echo no | avdmanager create avd -n mini -k "$image" -p "$ANDROID_AVD_HOME/mini.avd" --device pixel_5
           avdmanager list avd
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x mini
