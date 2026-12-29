@@ -12,13 +12,15 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
 - **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源并验证 JavaScript 运算及中文数字格式。完整和精简数据集均通过，精简数据包为 12,425,296 字节。
 - **132 Windows x64 内核 · implemented**　`ci/kernel.py` 分组编译其余内核源码，`ci/link132.py` 直接链接，`ci/page-check.cpp` 已验证离线 DOM、标题回调和退出。应用不需要随附内核 DLL，仍依赖 Windows 系统 API。
-- **Win32 原型 · in progress**　`windows/main.cpp` 提供版本标题、地址栏和基本导航，已接入配置与后台同步，设置读写及 HTTPS 回归通过。接入设置后 UPX 压缩至 27,972,096 字节，压缩前后的离线窗口检查均通过。真实 HTTP 导航和移除调试函数后的回归检查已通过。下一步验证失败提示、权限和证书错误处理，复查上游依赖及隔离措施。
+- **Win32 原型 · in progress**　`windows/main.cpp` 提供版本标题、地址栏和基本导航，已接入配置与后台同步，设置读写及 HTTPS 回归通过。当前开发包 UPX 压缩至 27,951,616 字节，压缩前后的离线窗口检查均通过。真实 HTTP 导航和移除调试函数后的回归检查已通过。下一步验证失败提示、权限和证书错误处理，复查上游依赖及隔离措施。
 - **Linux 与 Android 的 V8 静态库 · implemented**　`ci/elf_v8.py`、`ci/elf-link.sh` 和 `ci/elf_archive.py` 为两个目标分别生成快照与内置代码，合并成 `libminiv8.a`。独立静态消费端已在 x64 和 ARM64 运行器通过 JavaScript 和中文格式化验证。Android 使用 NDK 静态 ELF，尚未在设备运行。
-- **FreeType 和位图传递 · implemented**　`ci/elf-fonts.sh` 从源码构建 FreeType 2.15.0。两端通过真实字形渲染测试。`core/frame.hpp` 复制、裁剪和合并 32 位像素更新，单帧上限 64 MiB。组件测试静态链接 MiniBlink 视图注册表，覆盖跨线程注销、旧编号、像素传递和缩放，仍需浏览器页面端到端验证。
-- **Linux 与 Android 页面内核 · in progress**　`ci/elf_manifest.py` 分别解析 7,461 和 7,445 个候选路径。`ci/ports.py` 复用 V8 编译宏，每端已编译 26 个关键文件，覆盖 Mojo、渲染、HTML 解析、软件合成、输入、Skia 字体和 epoll。Linux 已通过完整静态链接、页面与网络验证。Android 正在验证 Bionic 兼容性和应用链接。
+- **FreeType 和位图传递 · implemented**　`ci/elf-fonts.sh` 从源码构建 FreeType 2.15.0。两端通过真实字形渲染测试。`core/frame.hpp` 复制、裁剪和合并 32 位像素更新，单帧上限 64 MiB。组件测试静态链接 MiniBlink 视图注册表，覆盖跨线程注销、旧编号、像素传递和缩放，两个平台已验证页面脚本及绘制像素。
+- **Linux 与 Android 页面内核 · implemented**　`ci/elf_manifest.py` 分别解析 7,461 和 7,445 个候选路径。`ci/ports.py` 复用 V8 编译宏，每端已编译 26 个关键文件，覆盖 Mojo、渲染、HTML 解析、软件合成、输入、Skia 字体和 epoll。Linux 已通过完整静态链接、页面与网络验证。Android NDK 静态程序通过 ARM64 页面和网络检查，APK 已生成。
+
+- **Linux CLI · implemented**　支持正文、标题、配置、同步、`--version`、`--verison`、`-h`、`-d` 和 `-color`。已全量构建，UPX 后重测通过。
+- **Android 界面 · in progress**　原生 Activity、JNI、导航、键盘、文件导入导出和同步已接入。开发 APK 已签名，待系统界面和设备验收。
 
 ## 计划功能
-- **Android 界面与 Linux CLI · in progress**　Linux CLI 已通过静态链接和压缩后验证。Android 原生界面及 JNI 待完整链接和设备验证。CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
 - **分发 · in progress**　Linux 提供纯静态可执行文件，检查动态依赖。可由 UPX 处理的可执行文件超过 20 MiB 时压缩并再次测试。单独核对 Windows 系统 DLL 和 Android 平台依赖。
 - **macOS · deferred**　保留平台接口，暂缓界面和产物。
 
@@ -47,3 +49,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　Linux 52507037938 的完整静态链接、脚本标题及绿色像素验证均通过。HTTP 正文第一次返回空值，调整为加载回调后异步提取并区分初始空文档。Android 宿主源码 52507659468 编译通过。
 - 2026-12-29　Windows 52508253270 确认压缩前后受信任 HTTPS 可用且未知 CA 被拒绝。Linux 继续核对正文与标题。ARM64 静态检查程序加入 TLS 对齐约束，不改变 APK 共享库。
 - 2026-12-29　Linux 52509212342 通过 HTTP(S) 标题、正文、拒绝未知 CA 和压缩后回归。Android 增加 Bionic 进程名、Skia 标准错误输出与堆栈地址输出适配。全量和增量工作流共享应用验证。
+- 2026-12-29　Linux 全量运行 52510738891 通过，压缩至 34,061,552 字节。Android 52512668767 生成开发 APK，NDK 页面及 TLS 双向用例通过，补充模拟器验证。

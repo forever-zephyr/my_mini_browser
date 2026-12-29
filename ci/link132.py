@@ -7,6 +7,19 @@ import sys
 from embed132 import embed
 from generate import libraries, link, run, system
 
+
+def verify_imports(path):
+    # Direct imports measured on the native x64 builds. A new DLL needs
+    # review even if it happens to be installed on a hosted Windows image.
+    allowed = set(("kernel32 user32 advapi32 dbghelp ws2_32 shell32 ole32 psapi gdi32 winmm "
+                   "shlwapi imm32 comdlg32 usp10 crypt32 wldap32 comctl32").split())
+    report = subprocess.check_output(["dumpbin", "/dependents", str(path)], text=True, errors="replace")
+    imports = set(re.findall(r"^\s*([\w.\-]+)\.dll\s*$", report.lower(), re.MULTILINE))
+    print(path, "DLL imports:", sorted(imports), flush=True)
+    if not {"kernel32", "user32"} <= imports or imports - allowed:
+        sys.exit(f"Unexpected platform dependencies for {path}: {sorted(imports - allowed)}")
+
+
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
 if len(boundary) != 6:
@@ -27,7 +40,7 @@ Path("standalone").mkdir(exist_ok=True)
 exe = Path("standalone/page-check.exe")
 link(str(exe), "page-check.obj", *boundary, "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj")
-run("dumpbin", "/dependents", str(exe))
+verify_imports(exe)
 for line in Path(str(exe) + ".map").read_text(errors="replace").splitlines():
     if "?NativeTheme@LayoutTheme@blink@@" in line:
         print("Selected theme:", line, flush=True)
@@ -61,7 +74,7 @@ run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN
     "/DUNICODE", "/D_UNICODE", "/DENABLE_MB=1", "/I.", "/c", "../windows/main.cpp", "/Fobrowser.obj")
 link(str(app), "browser.obj", *boundary, "profile.obj", "webdav.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", "/manifest:embed", gui=True)
-run("dumpbin", "/dependents", str(app))
+verify_imports(app)
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
 subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
 subprocess.run([sys.executable, "../../tests/navigation.py", app.name], cwd=app.parent, check=True, timeout=135)

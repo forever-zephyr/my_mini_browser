@@ -1,12 +1,22 @@
 # My Mini Browser
 
-Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink 132，支持脚本和 HTTP(S) 页面。Android arm64 正在验证内核和 APK。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
+Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink 132，支持脚本和 HTTP(S) 页面。Android arm64 已从源码生成开发 APK，NDK 静态程序通过 ARM64 运行器的页面和网络验证。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
+
+## 0.1.0-dev 开发包
+
+| 平台 | 获取及启动 | 已验证范围 |
+| --- | --- | --- |
+| Windows x64 | [开发 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270/artifacts/18139805755)，解压运行 `MyMiniBrowser.exe` | Win32 窗口、脚本、HTTP(S)、证书拒绝、配置、WebDAV、UPX |
+| Linux x64 | [开发 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52510738891/artifacts/18140059102)，解压后 `chmod +x mmb` 和 `./mmb --version` | 纯静态 ELF、脚本标题与正文、HTTP(S)、证书拒绝、配置、WebDAV、UPX |
+| Android arm64 | [开发 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52512730515/artifacts/18141711487)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | Java 与 JNI 构建、系统库依赖、APK 签名和对齐、独立 NDK 页面与网络测试 |
+
+下载 Actions 产物需登录 GitHub，有效期为七天。开发签名每次构建都会变化，无法覆盖另一签名的开发包。需要保留设置时请先导出配置。macOS 暂留宿主目录。
 
 ## Windows 原型
 
 `windows/main.cpp` 使用 Win32 控件和 MiniBlink 子窗口。标题显示版本，工具栏依次提供后退、前进、刷新、主页和前往。按 `Ctrl+L` 聚焦地址栏，输入完整 HTTP 或 HTTPS 网址并回车。省略协议时默认使用 HTTPS。`core/browser.hpp` 负责版本和输入处理。地址栏的协议限制仅对用户输入生效，不能替代网页隔离。
 
-仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需完成网络与证书回归、进程隔离评估、依赖更新和完整许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
+仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需扩大网站兼容性测试、评估进程隔离、更新依赖和完成许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
 
 ## 上游版本
 
@@ -54,6 +64,9 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 - [更新后的 Windows 开发构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52471559990/job/162325080798)对应提交 `4481d5f`，以 `52463171756` 为基础重新编译第 17 号分片。通过 `ci/view_defaults.py` 关闭本地文件页面的宽松访问选项、脚本剪贴板访问、DOM 粘贴和脚本关闭窗口的默认许可。重新链接后离线测试通过，尚未单独验证权限行为。压缩后的程序为 27,948,032 字节。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52471559990/artifacts/18122654252)保留到北京时间 2027-01-05 15:21，ZIP 的 SHA-256 为 `78e7a078780f31c91d5fd6052ad94dcffe1e839d699842f86d19508801492549`。没有正式 Release。
 
 ### Linux 与 Android
+
+在 GitHub Actions 中从头构建时，先运行 **ICU source data**（选择 compact）和 **Static network from source**。将 ICU 运行号传给 **MiniBlink V8 for ELF** 的 `icu_run`，选择 `linux` 或 `android`，首次构建留空三个分片修复参数。随后运行 **Linux and Android source inputs**，`kernel` 选同一目标，`v8` 填该平台 V8 的运行号，`network` 填网络库运行号。所有中间静态库都来自本项目的 Actions 源码构建。构建缓存会比对编译器、参数、源文件和依赖头的摘要。
+
 
 #### 从源码重建 V8
 
@@ -161,3 +174,9 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [Windows 52508253270](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270)（`89d1e65`）通过真实 HTTP、可信 HTTPS、未知 CA 拒绝、页面原生接口隔离及配置回归。压缩前 70,265,856 字节，压缩后 27,951,616 字节，已在两种状态重复导航。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270/artifacts/18139805755) 的 ZIP SHA-256 为 `3564844ae6c04888a918ef2206b9823bc091f68f8d43c2e257dcc81aea313586`，保留至北京时间 2027-01-05 19:16。旧包仅用于追溯。Linux 的[静态离屏页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52507037938/job/162446595115)已通过真实脚本和绿色像素检查，同轮 CLI 正文未通过。
 
 [Linux 52509212342](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52509212342)（`23168f9`）的静态 CLI 通过脚本标题、绿色像素、正文、版本、帮助、终端颜色、配置、回环 HTTP 和 HTTPS 及拒绝未知 CA 的检查。UPX 压缩后重测通过，程序为 43,349,360 字节。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52509212342/artifacts/18139831477) ZIP 的 SHA-256 为 `400feb7b952c1c712c55751e5943d815289ca62c19e2d32f5267ee650bd1ab13`，保留至北京时间 2027-01-05 19:20。
+
+[Linux 全量 52510738891](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52510738891)（`9897c3a`）通过全部 24 项作业。移除无需分发的符号后为 90,218,824 字节，UPX 后为 34,061,552 字节。链接产物无 ELF 解释器或 NEEDED 项，压缩前后两轮功能回归通过。ZIP SHA-256 为 `6b7b523bbb3399c56002cb400c2ab157a00575d85ed47368e995d950af34da4a`。
+
+[Android 重链 52512668767](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52512668767)（`3a11be1`）链接了 `libmmb.so`，检查了六个 JNI 入口、系统库依赖、加载段地址与文件偏移、APK 对齐、签名及包名。APK SHA-256 为 `3b5d1216f2062ef1956eafe7b85d3a243d550b6ee04a25d08b9452f7446b7acb`，ZIP SHA-256 为 `9becd1ca35dd24577f1a5721a8856c8cfdb5093d9e785a18e12f204aea611038`。静态 NDK 程序在 ARM64 Linux 运行器通过离线标题与像素、HTTP、可信 HTTPS 及未知 CA 拒绝测试。独立的 `android-ui.yml` 使用临时 Android 模拟器，输入 `build` 为已通过的 APK 工作流运行号。此流程只操作 Actions 模拟器。
+
+[Android 全量 52512730515](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52512730515)（`3a11be1`）全部 24 项作业通过，含 20 个源码分片和 ARM64 静态页面验证。表格中的 APK SHA-256 为 `9398fd4e1de8307adcf58eb26791e813839b2319bedf4f17ebef1c46e00ca9e3`，ZIP SHA-256 为 `a25bf5b713511ba89a5aeb6fcf2156dab8388915961a90f2a41e523472b6148c`。
