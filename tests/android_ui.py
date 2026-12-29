@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import webapp
 
 if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('ANDROID_SERIAL') != 'emulator-5554':
     raise SystemExit('This check needs the disposable Actions emulator')
@@ -398,6 +399,10 @@ try:
         adb('shell','input','tap',x,y)
         find('Field-focused',20)
         print('Live tab state, switching, close and retained input verified',flush=True)
+        with webapp.site() as port:
+            adb('reverse', 'tcp:8767', f'tcp:{port}')
+            visit('http://127.0.0.1:8767/app')
+            find('·  '+webapp.title, 30)
         server.shutdown()
 except Exception:
     for pid in pids:
@@ -406,6 +411,7 @@ except Exception:
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
+    adb('reverse', '--remove', 'tcp:8767', check=False)
     adb('reverse', '--remove', 'tcp:8766', check=False)
     adb('reverse', '--remove', 'tcp:8765', check=False)
     adb('uninstall', package, check=False)

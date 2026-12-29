@@ -1,0 +1,102 @@
+"""Run a small shopping-list application on a real, isolated HTTP origin."""
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from subprocess import run
+from tempfile import TemporaryDirectory
+from threading import Thread
+import json
+import os
+import sys
+
+
+title = 'Basket-42'
+summary = '合计 42 元'
+assets = {
+    '/app': ('text/html', '''<!doctype html><meta charset="utf-8">
+      <title>Loading basket</title><main>Loading</main>
+      <script type="module" src="/basket.mjs"></script>'''),
+    '/price.mjs': ('text/javascript', '''
+      export const total = items => items.reduce((sum, item) => sum + item.price * item.count, 0);
+    '''),
+    '/basket.mjs': ('text/javascript', '''
+      import {total} from './price.mjs';
+      const result = document.querySelector('main');
+      async function load() {
+        document.title = 'Fetching';
+        const response = await fetch('/items.json');
+        const items = await response.json();
+        if (!response.ok || items[0].name !== '书') throw Error('items');
+        const amount = total(items);
+        document.title = 'Canvas';
+        const ctx = document.createElement('canvas').getContext('2d');
+        ctx.fillStyle = '#c54a17';
+        ctx.fillRect(1, 1, 3, 3);
+        if (ctx.getImageData(2, 2, 1, 1).data.join() !== '197,74,23,255') throw Error('pixels');
+        document.title = 'History';
+        history.pushState({amount}, '', '/basket/' + amount);
+        if (history.state.amount !== amount || location.pathname !== '/basket/42') throw Error('route');
+        document.title = 'Saving';
+        const saved = await fetch('/save', {method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({item:items[0].name, amount:history.state.amount})});
+        if (!saved.ok) throw Error('save');
+        const receipt = await saved.json();
+        result.textContent = receipt.text;
+        document.title = 'Basket-' + receipt.amount;
+      }
+      load().catch(error => { result.textContent = document.title += '-' + error.message; });
+    '''),
+    '/items.json': ('application/json', '[{"name":"书","price":12,"count":3},{"name":"笔","price":6,"count":1}]'),
+}
+
+
+class Basket(BaseHTTPRequestHandler):
+    def reply(self, mime, text):
+        body = text.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', mime+'; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path not in assets:
+            return self.send_error(404)
+        self.server.loaded.add(self.path)
+        self.reply(*assets[self.path])
+
+    def do_POST(self):
+        n = int(self.headers.get('Content-Length', '0'))
+        if self.path != '/save' or not 0 < n <= 1024 or self.headers.get_content_type() != 'application/json':
+            return self.send_error(400)
+        data = json.loads(self.rfile.read(n))
+        if data != {'item': '书', 'amount': 42}:
+            return self.send_error(422)
+        self.server.receipts.append(data)
+        self.reply('application/json', json.dumps(dict(text=summary, amount=data['amount']), ensure_ascii=False))
+
+
+@contextmanager
+def site():
+    with ThreadingHTTPServer(('127.0.0.1', 0), Basket) as server:
+        server.loaded, server.receipts = set(), []
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield server.server_port
+            assert server.loaded == set(assets) and len(server.receipts) == 1, (server.loaded, server.receipts)
+            print('Module import, Fetch, canvas, history and UTF-8 JSON POST verified', flush=True)
+        finally:
+            server.shutdown()
+
+
+if __name__ == '__main__':
+    app = Path(sys.argv[1]).resolve()
+    with TemporaryDirectory() as root:
+        for args, expected in [(['--title'], title), ([], summary)]:
+            with site() as port:
+                result = run([app, '-d', '--wait-ms', '1800', '--timeout', '15', *args,
+                              f'http://127.0.0.1:{port}/app'], cwd=root,
+                             env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
+                             timeout=30, stdout=-1, text=True)
+                assert result.returncode == 0 and result.stdout.strip() == expected, result

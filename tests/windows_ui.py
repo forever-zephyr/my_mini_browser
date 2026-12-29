@@ -9,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
+import webapp
 
 if sys.platform != 'win32' or os.getenv('GITHUB_ACTIONS') != 'true':
     raise SystemExit('Requires a disposable Windows Actions runner')
@@ -161,6 +162,11 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) a
                 assert target.read_bytes() == payload
         assert server.requests == ['/cancel', '/save'], server.requests
         assert not (Path(temp) / 'from-server.bin').exists()
+        with webapp.site() as port:
+            url = f'http://127.0.0.1:{port}/app'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            wait('application title', lambda: webapp.title in text(main))
         post(main, WM_CLOSE)
         assert app.wait(timeout=15) == 0
         print('Win32 address bar, cancel, Save As, Unicode path, 131072 bytes and clean exit verified')
