@@ -2,7 +2,7 @@
 from pathlib import Path
 
 
-def revise(root, target, units):
+def revise(root, target, units, *, android):
     changed = set()
 
     def patch(name, transform):
@@ -47,5 +47,12 @@ def revise(root, target, units):
         patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
     from elf_system import services
     services(root, target, units, changed, patch)
+    if android:
+        patch("base/synchronization/lock_impl_posix.cc", lambda s: s.replace(
+            "#if BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)",
+            "#if defined(__BIONIC__) || BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)"))
+        patch("ipc_lite/ipc_message_utils.cc", lambda s: s.replace("WriteParam(m, p[i]);", "WriteParam(m, static_cast<bool>(p[i]));"))
+        patch("mojo/public/cpp/mojo_empty.cc", lambda s: s[:s.index("bool viz::mojom::DisplayPrivate::DisableSwapUntilResize(")] +
+              s[s.index("mojo::native::NativeStruct::~NativeStruct"):])
     changed.add("../ci/elf-page.cpp")
     return changed

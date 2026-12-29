@@ -29,7 +29,7 @@ inventory = json.loads(Path(f"manifest-{target}.json").read_text())
 units = inventory["sources"]
 units["../ci/elf-page.cpp"] = "platform"
 from elf_revision import revise
-changed = revise(root, inventory.get("host", target), units)
+changed = revise(root, inventory.get("host", target), units, android=target == "android")
 if repair:
     from elf_repair import select
     batch = select(units, changed)

@@ -2,6 +2,7 @@
 #include "mbvip/core/mb.h"
 #include <cstdio>
 #include <iostream>
+#include <memory>
 #include <unistd.h>
 
 namespace {
@@ -12,19 +13,33 @@ struct Page {
 };
 void MB_CALL_TYPE extracted(mbWebView,void* data,mbJsExecState state,mbJsValue value) {
     auto& page=*static_cast<Page*>(data);
-    auto* result=mbJsToString(state,value);
-    if (result) {
-        page.result=result;
-        page.done=true;
+    const auto type=mbGetJsValueType(state,value);
+    if (type!=kMbJsTypeString) {
+        mini::log_line("Document script returned type "+std::to_string(type));
+        return;
     }
+    const char* result=mbJsToString(state,value);
+    if (!result || !std::string_view(result).starts_with("MMB:")) {
+        mini::log_line("Waiting for the first network document",true);
+        return;
+    }
+    page.result=result+4;
+    page.done=true;
     mbExitMessageLoop();
+}
+struct Document { mbWebView view; mbWebFrameHandle frame; Page* page; };
+void MB_CALL_TYPE extract(void* context,void*) {
+    std::unique_ptr<Document> doc(static_cast<Document*>(context));
+    // A new view can emit a load callback for its initial blank document.
+    // Enter V8 in a new task, after Blink finishes processing the load event.
+    const char* script=doc->page->request.title ?
+        "/^https?:$/.test(location.protocol) ? 'MMB:'+document.title : ''" :
+        "/^https?:$/.test(location.protocol) ? 'MMB:'+(document.body ? document.body.innerText : document.documentElement.textContent) : ''";
+    mbRunJs(doc->view,doc->frame,script,FALSE,extracted,doc->page,nullptr);
 }
 void MB_CALL_TYPE ready(mbWebView view,void* data,mbWebFrameHandle frame) {
     if (!mbIsMainFrame(view,frame)) return;
-    auto& page=*static_cast<Page*>(data);
-    const char* script=page.request.title ? "String(document.title)" :
-        "String(document.body ? document.body.innerText : document.documentElement.textContent)";
-    mbRunJs(view,frame,script,FALSE,extracted,data,nullptr);
+    mbCallUiThreadAsync(extract,new Document{view,frame,static_cast<Page*>(data)},nullptr);
 }
 void MB_CALL_TYPE load(void* context,void* handle) {
     auto& page=*static_cast<Page*>(context);
