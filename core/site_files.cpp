@@ -88,8 +88,14 @@ struct Directory {
         }
     }
     std::uint64_t inspect(const std::string& name,bool remove) {
+        // CreateFileW can deny a directory open before we get a handle.
+        // Filter those entries first, then recheck the actual opened file.
+        const auto path=root/name;
+        const auto attrs=GetFileAttributesW(path.c_str());
+        constexpr DWORD skip=FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT;
+        if (attrs!=INVALID_FILE_ATTRIBUTES && (attrs&skip)) return 0;
         // Delete through the same handle that supplied the type and marker.
-        Handle file{CreateFileW((root/name).c_str(),GENERIC_READ|(remove?DELETE:0),
+        Handle file{CreateFileW(path.c_str(),GENERIC_READ|(remove?DELETE:0),
                     FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
                     FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
         BY_HANDLE_FILE_INFORMATION info{};
@@ -98,7 +104,7 @@ struct Directory {
             return 0;
         }
         if (!GetFileInformationByHandle(file.value,&info)) throw std::runtime_error(busy);
-        if ((info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)) ||
+        if ((info.dwFileAttributes&skip) ||
                 info.nNumberOfLinks!=1 || info.nFileSizeHigh) return 0;
         auto match=[&](DWORD pos,std::string_view marker) {
             char buf[16]; DWORD got=0;
