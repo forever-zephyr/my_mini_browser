@@ -35,11 +35,11 @@ for name in ("miniblink108/mb_platform", "miniblink108/miniblink108", "chromium/
         units.setdefault(path, name)
 print("Additional translation units:", len(units))
 batch = [(name, path) for path, name in units.items()][index::parts]
+# Both implementations define LayoutTheme::NativeTheme. This target is Windows.
+batch = [item for item in batch if item[1].name != "layout_theme_android.cc"]
 # Additional definitions referenced by the static consumer but absent from
 # the vendor's DLL manifests. Keep them together for incremental rebuilds.
 if index == 2:
-    batch.append(("miniblink108/mb_platform",
-                  Path("third_party/blink/renderer/core/layout/layout_theme_mobile.cc")))
     for source in ("skottie/src/SlotManager.cpp", "skresources/src/SkAnimCodecPlayer.cpp",
                    "skshaper/src/SkShaper.cpp", "skshaper/src/SkShaper_factory.cpp",
                    "skshaper/src/SkShaper_primitive.cpp"):

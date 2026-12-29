@@ -7,7 +7,10 @@ import sys
 from embed132 import embed
 from generate import libraries, link, run, system
 
-libraries.extend(f"kernel{i}.lib" for i in range(20))
+archives = [f"kernel{i}.lib" for i in range(20)]
+# Older archives also contained the Android definition of NativeTheme.
+windows, = [a for a in archives if "/layout_theme_win.cc" in Path(a).with_suffix(".txt").read_text()]
+libraries.extend([windows, *(a for a in archives if a != windows)])
 system.extend("setupapi crypt32 usp10 imm32 wldap32 dwmapi shcore mincore powrprof propsys gdi32 oleaut32 uuid comdlg32 winspool odbc32 odbccp32".split())
 embed(Path("."))
 run("clang", "-c", "embedded.S", "-o", "embedded.obj")
@@ -18,6 +21,11 @@ exe = Path("standalone/page-check.exe")
 link(str(exe), "page-check.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj")
 run("dumpbin", "/dependents", str(exe))
+for line in Path(str(exe) + ".map").read_text(errors="replace").splitlines():
+    if "?NativeTheme@LayoutTheme@blink@@" in line:
+        print("Selected theme:", line, flush=True)
+        if Path(windows).stem + ":" not in line:
+            sys.exit("Unexpected Blink theme implementation")
 print("Kernel check bytes:", exe.stat().st_size, flush=True)
 proc = subprocess.run([str(exe.resolve())], cwd=exe.parent, capture_output=True, timeout=90)
 print((proc.stdout + proc.stderr).decode("utf-8", "replace")[-6000:])
