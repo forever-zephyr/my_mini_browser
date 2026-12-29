@@ -70,7 +70,9 @@ def manifest(target):
                 removed[path] = "use freshly generated resources"
             elif path in {"ui/gfx/gdi_util.cc", "ui/gfx/icon_util.cc", "linux/linuxgdi.cpp", "linux/linuxgl.cpp",
                           "content/renderer/ClipboardHostImpl.cpp", "content/ui/ClipboardUtil.cpp",
-                          "base/profiler/win32_stack_frame_unwinder.cc"} or "_win_partition." in path:
+                          "base/profiler/win32_stack_frame_unwinder.cc"} or "_win_partition." in path or "_win_allocator." in path or path in {
+                              "ui/gfx/sys_color_change_listener.cc", "components/viz/host/layered_window_updater_impl.cc",
+                              "components/viz/common/display/use_layered_window.cc"}:
                 removed[path] = "desktop platform only, offscreen view has no native clipboard"
             elif path.startswith("third_party/dav1d/") and ("x86" in src.parts or "_init_tmpl" in src.name):
                 removed[path] = "no-assembly dav1d uses portable implementations"
@@ -105,6 +107,10 @@ def manifest(target):
                 "modules/skresources/src/SkAnimCodecPlayer.cpp", "modules/skshaper/src/SkShaper.cpp",
                 "modules/skshaper/src/SkShaper_factory.cpp", "modules/skshaper/src/SkShaper_primitive.cpp"):
         add(Path("third_party/skia") / src, "skia/skia")
+    allocator = Path("base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base")
+    for src in ("threading/platform_thread_posix.cc", "debug/stack_trace_posix.cc",
+                "time/time_now_posix.cc", "time/time_conversion_posix.cc"):
+        add(allocator / src, "platform")
     uv = Path("third_party/libuv/src")
     for src in sorted((root / uv).glob("*.c")):
         add(src.relative_to(root), "platform")

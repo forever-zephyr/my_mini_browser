@@ -51,7 +51,7 @@ jobs:
           # Match gen/base/version_info/version_info_values.h (132.0.6834.111).
           chromium=c252d6a429e2ccfd21d062e643983b145e8bf0a7
           mkdir -p tools/diagnosis third_party/jni_zero
-          for file in tools/diagnosis/crbug_1001171.py mojo/public/cpp/bindings/urgent_message_scope.h third_party/jni_zero/{LICENSE,common_apis.h,default_conversions.h,java_refs.h,jni_export.h,jni_methods.h,jni_wrappers.h,jni_zero.h,jni_zero_internal.h,logging.h,type_conversions.h}; do
+          for file in mojo/public/mojom/base/file.mojom tools/diagnosis/crbug_1001171.py mojo/public/cpp/bindings/urgent_message_scope.h third_party/jni_zero/{LICENSE,common_apis.h,default_conversions.h,java_refs.h,jni_export.h,jni_methods.h,jni_wrappers.h,jni_zero.h,jni_zero_internal.h,logging.h,type_conversions.h}; do
             curl -fsSL --retry 3 --max-time 45 -o "$file" "https://raw.githubusercontent.com/chromium/chromium/$chromium/$file"
           done
       - name: Link the MiniBlink view registry and shared C++ checks

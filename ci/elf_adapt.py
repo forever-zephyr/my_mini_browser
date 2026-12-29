@@ -117,3 +117,23 @@ def adapt(root):
     put(name, "#include <cstdlib>\n" + get(name))
     from tls_defaults import secure_sources
     secure_sources(root, windows=False)
+    name = "base/process/process_metrics_linux.cc"
+    put(name, get(name).replace("ParseTotalCPUTimeFromStats(proc_stats)",
+        "ParseTotalCPUTimeFromStats(base::span<const std::string>(proc_stats.data(), proc_stats.size()))"))
+    name = "ipc_lite/ipc_channel_posix.h"
+    change(name, '#include "base/message_loop/message_pump_glib.h"', "")
+    change(name, "base::MessagePumpGlib::FdWatcher", "base::MessagePumpForIO::FdWatcher")
+    name = "gen/third_party/blink/renderer/bindings/modules/v8/v8_window_modules.cc"
+    put(name, "#include <windows.h>\n" + get(name))
+    name = "content/browser/RenderWidgetHostImpl.cpp"
+    change(name, '#include "ui/display/screen_fake.h"', '#include "ui/display/display.h"')
+    cut(name, "display::Screen* getScreenOrCreate()", "void RenderWidgetHostImpl::initVisualProperties()")
+    cut(name, "    display::Screen* screen = getScreenOrCreate();", "    m_visualProperties.display_mode",
+        """    const gfx::Rect viewportRect(0, 0, 960, 480);
+    display::Display output(1, viewportRect);
+    display::ScreenInfo info;
+    display::DisplayUtil::DisplayToScreenInfo(&info, output);
+    m_visualProperties.screen_infos.screen_infos.clear();
+    m_visualProperties.screen_infos.screen_infos.push_back(info);
+    m_visualProperties.screen_infos.current_display_id = output.id();
+""")
