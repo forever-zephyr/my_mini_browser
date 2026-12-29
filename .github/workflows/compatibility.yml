@@ -34,6 +34,9 @@ jobs:
               .head_branch=="main" and .head_repository.full_name==$repo and
               .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -n linux-x64-development
+          if [[ "${{ matrix.suite }}" == public ]]; then
+            gh run download "$BUILD" -n cli-symbols
+          fi
           chmod +x mmb
           sha256sum mmb
       - name: Check example sites from an empty browser profile

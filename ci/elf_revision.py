@@ -50,6 +50,23 @@ def revise(root, target, units, *, android):
     if android:
         editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
         patch("mbvip/core/mb.cpp", lambda s: s + "\n" + editing)
+        # Only record layout facts for the opt-in ARM64 form fixture.
+        def selection(code):
+            start = code.index("    PlainTextRange selection_range = GetSelectionOffsets();",
+                               code.index("bool InputMethodController::InsertTextAndMoveCaret("))
+            return '#include "third_party/blink/renderer/core/editing/visible_units.h"\n' + code[:start] + r"""
+    if (getenv("MMB_CHECK_INPUT")) {
+        auto& selection = GetFrame().Selection();
+        auto anchor = selection.GetSelectionInDOMTree().Anchor();
+        auto* node = anchor.AnchorNode();
+        auto* layout = node ? node->GetLayoutObject() : nullptr;
+        fprintf(stderr, "IME layout=%s selectable=%d candidate=%d editable=%d visible=%d can_edit=%d\n",
+            layout ? layout->GetName() : "none", layout && layout->IsSelectable(),
+            node && IsVisuallyEquivalentCandidate(anchor), node && IsEditable(*node),
+            !selection.ComputeVisibleSelectionInDOMTree().IsNone(), GetEditor().CanEdit());
+    }
+""" + code[start:]
+        patch("third_party/blink/renderer/core/editing/ime/input_method_controller.cc", selection)
         # Android apps have no /dev/shm. Keep Chromium's private, unlinked
         # files and read-only descriptor checks in the app's cache directory.
         patch("base/files/file_util_posix.cc", lambda s: s.replace(

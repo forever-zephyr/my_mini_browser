@@ -55,6 +55,8 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
                     cursor = std::clamp(cursor, 0, length);
                     ime->SetComposition(string, spans, blink::WebRange(), cursor, cursor);
                 } else {
+                    if (getenv("MMB_CHECK_INPUT"))
+                        fprintf(stderr, "IME offsets available=%d\n", !ime->GetSelectionOffsets().IsNull());
                     bool accepted = ime->CommitText(string, spans, blink::WebRange(), cursor - length);
                     if (getenv("MMB_CHECK_INPUT")) fprintf(stderr, "IME commit accepted=%d\n", accepted);
                 }

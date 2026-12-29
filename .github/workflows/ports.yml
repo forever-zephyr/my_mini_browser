@@ -228,6 +228,12 @@ jobs:
       - run: bash ci/elf-page.sh
       - if: inputs.kernel == 'linux'
         run: bash ci/cli-link.sh
+      - if: inputs.kernel == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-symbols
+          path: linux-symbols.txt
+          retention-days: 7
       - if: inputs.kernel == 'android'
         uses: actions/setup-java@v4
         with:

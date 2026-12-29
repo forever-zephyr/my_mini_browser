@@ -81,6 +81,12 @@ jobs:
           retention-days: 3
       - if: inputs.target == 'linux'
         run: bash ci/cli-link.sh
+      - if: inputs.target == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-symbols
+          path: linux-symbols.txt
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: host-${{ inputs.target }}
