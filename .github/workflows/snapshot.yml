@@ -1,0 +1,79 @@
+name: V8 snapshot from MiniBlink 132
+on:
+  workflow_dispatch:
+    inputs:
+      icu_run:
+        description: Successful ICU source data run ID in this repository
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir upstream
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fsSL --retry 3 "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev" |
+            tar -xz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.dat' --exclude='*.bin' --exclude='*/content/resources/*' --exclude='*/gen/v8x64win/embedded.*'
+      - uses: actions/cache/restore@v4
+        with:
+          path: objects
+          key: v8-191f82c-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: v8-191f82c-v1-${{ matrix.part }}-
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\snapshot.py ${{ matrix.part }}
+      - uses: actions/cache/save@v4
+        if: "!cancelled()"
+        with:
+          path: objects
+          key: v8-191f82c-v1-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: v8-part-${{ matrix.part }}
+          path: out/
+          retention-days: 2
+  generate:
+    needs: compile
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: v8-part-*
+          merge-multiple: true
+          path: combined
+      - uses: actions/download-artifact@v4
+        with:
+          name: icu71-data
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.icu_run }}
+          path: combined
+      - shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          call ci\snapshot.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v8-snapshot-x64
+          path: |
+            combined/snapshot_blob.bin
+            combined/embedded.S
+          retention-days: 5

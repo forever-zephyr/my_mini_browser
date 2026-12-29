@@ -9,7 +9,7 @@ cd icu/source
 chmod +x configure runConfigureICU
 CFLAGS='-O1' CXXFLAGS='-O1' ./runConfigureICU Linux --disable-tests --disable-samples --with-data-packaging=archive
 make -j4 > "$RUNNER_TEMP/icu.log" 2>&1 || { tail -80 "$RUNNER_TEMP/icu.log"; exit 1; }
-export LD_LIBRARY_PATH="$PWD/lib:$PWD/tools/ctestfw:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="$PWD/lib:$PWD/stubdata:$PWD/tools/ctestfw:${LD_LIBRARY_PATH:-}"
 cp data/out/icudt71l.dat ../../out/icudtl.dat
 cp ../LICENSE ../../out/LICENSE.icu
 bin/icupkg -l data/out/icudt71l.dat > ../../out/entries.txt
