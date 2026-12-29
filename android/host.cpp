@@ -144,7 +144,16 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     case 14: mbKillFocus(view); break;
     case 15: mbExitMessageLoop(); break;
     case 10:
-        beginNavigation("");
+        // An initial about:blank and the built-in start page can have the
+        // same URL. There is no network request to wait on for this document.
+        {
+            std::lock_guard guard(metadata);
+            page.nav.dismiss();
+            page.nav.current.clear();
+            page.title.clear();
+            page.keyboardMode=0;
+            dirty=true;
+        }
         mbLoadHtmlWithBaseUrl(view, "<!doctype html><meta charset=utf-8><title>Mini Browser</title>"
             "<style>body{font:16px sans-serif;margin:15vh 8%;color:#163939}h1{color:#007969}p{line-height:1.65}</style>"
             "<h1>Mini Browser</h1><p>输入网址，或从菜单打开书签。</p>"

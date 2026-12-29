@@ -40,6 +40,7 @@ final class Pages {
         }
         void bind() {
             Intent intent=new Intent(context,slots[slot]);
+            android.util.Log.i("MiniBrowser","Binding page slot "+slot);
             bound=context.bindService(intent,this,Context.BIND_AUTO_CREATE);
             if (!bound) lost();
             else ui.postDelayed(timeout,45000);
@@ -47,6 +48,7 @@ final class Pages {
         void release() {
             ui.removeCallbacks(timeout);
             if (bound) {
+                android.util.Log.i("MiniBrowser","Releasing page slot "+slot);
                 bound=false;
                 context.unbindService(this);
             }
@@ -106,16 +108,20 @@ final class Pages {
                 if (recent.size()>32) recent.remove(32);
             }
             if (!ready) {
-                ui.removeCallbacks(timeout);
                 ready=true;
+                android.util.Log.i("MiniBrowser","Engine ready in slot "+slot);
                 if (this==selected) attach();
                 if (pending.isEmpty()) command(10,0,0,0,null);
-                else command(1,0,0,0,pending.getBytes(UTF_8));
+                else {
+                    ui.removeCallbacks(timeout);
+                    command(1,0,0,0,pending.getBytes(UTF_8));
+                }
                 pending=null;
                 return true;
             }
             title=values[0];
             url=values[1];
+            if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
             error=values[3];
             keyboard=Integer.parseInt(values[4]);

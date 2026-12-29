@@ -333,7 +333,12 @@ def recovery(server):
             find('0.1.0-dev  ·  Mini Browser', 100)
             assert server.rotations == 1 and server.recoveries == 2
             assert find('标签页').get('text') == '1'
-            print('Clean start with one tab after explicit exit verified', flush=True)
+            visit('http://127.0.0.1:8765/rotate')
+            find('Session-0')
+            assert server.rotations == 2
+            adb('shell', 'input', 'tap', *screen(False))
+            find('Session-1')
+            print('One new tab, script, pixels and input after explicit exit verified', flush=True)
             return
         sleep(.5)
     raise RuntimeError(('Page left after finish', processes()))
@@ -760,7 +765,7 @@ except Exception:
     print('App processes at failure', processes(), flush=True)
     for pid in pids:
         print(adb('logcat', '--pid', pid, '-d', '-t', '180', check=False))
-    print(adb('logcat', '-d', 'MiniBrowser:E', '*:S', check=False))
+    print(adb('logcat', '-d', 'MiniBrowser:I', '*:S', check=False))
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:

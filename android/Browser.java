@@ -34,7 +34,7 @@ public final class Browser extends Activity {
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
     private static volatile boolean rootsReady;
-    private static Pages pages;
+    private Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73;
     private long dialogOffer, pickerOffer;
@@ -69,10 +69,17 @@ public final class Browser extends Activity {
         }
     }
     private AddressDraft draft;
+    private static final class Retained {
+        final Pages pages;
+        final AddressDraft draft;
+        Retained(Pages pages,AddressDraft draft) {
+            this.pages=pages;
+            this.draft=draft;
+        }
+    }
 
     @Override public Object onRetainNonConfigurationInstance() {
-        if (address.hasFocus()) return new AddressDraft(activeTab,address);
-        return draft;
+        return new Retained(pages,address.hasFocus()?new AddressDraft(activeTab,address):draft);
     }
 
     private void restoreAddress() {
@@ -109,9 +116,12 @@ public final class Browser extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        if (pages==null) pages=new Pages(getApplicationContext());
+        // Only a configuration change inherits the old session. A finishing
+        // Activity must never unbind pages belonging to the next launch.
+        Retained retained=(Retained)getLastNonConfigurationInstance();
+        pages=retained==null?new Pages(getApplicationContext()):retained.pages;
+        draft=retained==null?null:retained.draft;
         if (state!=null) pickerOffer=state.getLong("attachmentPicker",0);
-        draft=(AddressDraft)getLastNonConfigurationInstance();
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
@@ -203,7 +213,7 @@ public final class Browser extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
-        if (isFinishing()) pages.close();
+        if (!isChangingConfigurations()) pages.close();
         super.onDestroy();
     }
     private void retryPage() {
