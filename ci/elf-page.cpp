@@ -2,6 +2,7 @@
 #include "../core/attachment.hpp"
 #include <cstdio>
 #include <cstring>
+#include "pipe-wait.inc"
 
 #if defined(__ANDROID__)
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
@@ -10,6 +11,7 @@ extern "C" void mmbKeyboardMode(mbWebView,int mode) { std::printf("Keyboard mode
 namespace {
 bool title_ok, pixels_ok;
 bool editing;
+bool pipe_check;
 bool tabs;
 int cycles;
 mbWebView active;
@@ -152,6 +154,7 @@ int main(int argc, char** argv) {
     if (argc == 2) network_url = argv[1];
     else if (argc != 1) return 4;
     if (network_url && !std::strcmp(network_url,"--tabs")) { network_url=nullptr; tabs=true; }
+    if (network_url && !std::strcmp(network_url,"--pipe-wait")) { network_url=nullptr; pipe_check=true; }
 #if defined(__ANDROID__)
     if (network_url && !std::strcmp(network_url,"--tab-cycles")) { network_url=nullptr; tabs=true; cycles=24; }
     if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
@@ -164,7 +167,12 @@ int main(int argc, char** argv) {
     auto view = mbCreateWebView();
     active = view;
     if (!view) return 1;
-    mbOnTitleChanged(view, title, nullptr);
+    if (pipe_check) {
+        mbOnDocumentReadyInBlinkThread(view, [](mbWebView,void*,mbWebFrameHandle) {
+            title_ok=checkPipeWait();
+            mbExitMessageLoop();
+        },nullptr);
+    } else mbOnTitleChanged(view, title, nullptr);
     mini::Attachments attachments;
     attachments.listen(view, [](mini::Attachment file,void*) {
         bool ok=!file.error && file.data.size()==131072;
@@ -186,7 +194,7 @@ int main(int argc, char** argv) {
     if (second) mbDestroyWebView(second);
     mbDestroyWebView(view);
     mbUninit();
-    if (editing || tabs) return title_ok ? 0 : 2;
+    if (editing || tabs || pipe_check) return title_ok ? 0 : 2;
     std::printf("DOM title %d, green center %d\n", title_ok, pixels_ok);
     return title_ok && pixels_ok ? 0 : 2;
 }

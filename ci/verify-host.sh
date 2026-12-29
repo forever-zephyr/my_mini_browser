@@ -8,6 +8,7 @@ timeout 90 ./page-check || {
 }
 python3 tests/attachments.py ./page-check
 timeout 30 ./page-check --tabs
+timeout -k 3 25 ./page-check --pipe-wait
 if [[ "$TARGET" == linux ]]; then
   bash ci/cli-check.sh
 else
