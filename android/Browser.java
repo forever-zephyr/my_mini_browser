@@ -30,6 +30,7 @@ public final class Browser extends Activity {
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
+    private static native byte[] siteData(byte[] dir,byte[] origin);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
@@ -478,7 +479,8 @@ public final class Browser extends Activity {
             case 7: sync(3); break;
             case 8: page.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(page,0); break;
             }
-        }).setNegativeButton("退出浏览器",(dialog,i)->
+        }).setNeutralButton("网站数据",(dialog,i)->websiteData(null))
+          .setNegativeButton("退出浏览器",(dialog,i)->
             new AlertDialog.Builder(this).setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
                 .setNegativeButton("取消",null)
                 .setPositiveButton("退出",(d,k)->{
@@ -486,6 +488,44 @@ public final class Browser extends Activity {
                     pages.close();
                     finishAndRemoveTask();
                 }).show()).show();
+    }
+    private void websiteData(String remove) {
+        files.execute(()->{
+            try {
+                if (remove!=null) {
+                    siteData(dir,utf(remove));
+                    // A rotation can replace the Activity while the same pages survive.
+                    ui.post(()->pages.storageCleared(remove));
+                }
+                String summary=new String(siteData(dir,null),UTF_8);
+                ui.post(()->{
+                    if (isDestroyed() || isFinishing()) return;
+                    AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("网站数据 · 本机存储")
+                        .setNegativeButton("关闭",null);
+                    if (summary.isEmpty()) dialog.setMessage("暂无网站本地存储数据");
+                    else {
+                        String[] rows=summary.split("\n");
+                        String[] origins=new String[rows.length];
+                        for (int i=0;i<rows.length;i++) {
+                            int split=rows[i].indexOf('\t');
+                            origins[i]=rows[i].substring(0,split);
+                            rows[i]=origins[i]+"  ·  "+rows[i].substring(split+1)+" 字节";
+                        }
+                        dialog.setItems(rows,(d,k)->new AlertDialog.Builder(this)
+                            .setTitle("清除此网站的本地存储？")
+                            .setMessage(origins[k]+"\n\n此来源各分区的 localStorage（包括已保存的草稿）将被删除。"
+                                +"书签和当前会话不受影响。打开的页面可以再次保存数据。")
+                            .setNegativeButton("取消",null)
+                            .setPositiveButton("清除数据",(a,b)->websiteData(origins[k])).show());
+                    }
+                    dialog.show();
+                });
+            } catch (Exception e) {
+                ui.post(()->{
+                    if (!isDestroyed()) notice("网站数据可能正在使用或已变更，请重新查看");
+                });
+            }
+        });
     }
     private void confirm(Runnable task) {
         new AlertDialog.Builder(this).setMessage("将替换本机主页、书签和缩放设置。继续吗？")

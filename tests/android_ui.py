@@ -580,6 +580,42 @@ def storage():
         load('empty')
         assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear', 'empty']
 
+        def manager():
+            tap(find('菜单'))
+            tap(find('网站数据', button=True))
+            find('网站数据 · 本机存储')
+
+        manager()
+        find('暂无网站本地存储数据')
+        tap(find('关闭', button=True))
+        with site_data.site() as foreign:
+            adb('reverse', 'tcp:8766', f'tcp:{foreign.server_port}')
+            load('write', 8766)
+            load('manage')
+            current = new_tab()
+            load('observe')
+            for action in ('取消', '清除数据'):
+                manager()
+                find('http://127.0.0.1:8766  ·  ')
+                item = find('http://127.0.0.1:8767  ·  ')
+                assert re.search(r'[1-9]\d* 字节$', item.get('text'))
+                tap(item)
+                find('清除此网站的本地存储')
+                find('http://127.0.0.1:8767')
+                tap(find(action, button=True))
+                if action == '取消':
+                    find('·  Storage-observe', stop='Storage-error-')
+            find('http://127.0.0.1:8766  ·  ')
+            tap(find('关闭', button=True))
+            find('·  Storage-clean-observe', stop='Storage-error-')
+            switch_and_check(1, 'clean-manage')
+            reopen()
+            load('empty')
+            load('read', 8766)
+            assert foreign.visits == ['write', 'read']
+            assert store.visits[-3:] == ['manage', 'observe', 'empty']
+            print('Android site manager cancel, clear, two live tabs, restart and separate port verified', flush=True)
+
 
 def history():
     with webapp.site() as port:

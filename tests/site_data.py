@@ -27,14 +27,26 @@ try {
       document.title = ok ? "Storage-"+title : "Storage-error-event-"+key;
     });
   }
-  if (stage === "write" || stage === "empty") {
+  if (stage === "write" || stage === "empty" || stage === "manage") {
     check(local.length === 0, "not-empty");
   } else {
     check(local.getItem("草稿") === text, "draft");
     check(local.getItem("blank") === "", "blank");
     check(local.getItem("discard") === null, "removed");
   }
-  if (stage === "write") {
+  if (stage === "manage" || stage === "observe") {
+    if (stage === "manage") {
+      local.setItem("草稿", text);
+      local.setItem("blank", "");
+    }
+    session.setItem("keep", stage);
+    addEventListener("storage", e => {
+      const ok = e.storageArea === local && e.url === location.origin + "/" &&
+        e.key === null && e.oldValue === null && e.newValue === null &&
+        local.length === 0 && session.getItem("keep") === stage;
+      document.title = ok ? "Storage-clean-"+stage : "Storage-error-management";
+    });
+  } else if (stage === "write") {
     local.setItem("草稿", "first");
     local.setItem("草稿", text);
     local.setItem("blank", "");
@@ -97,7 +109,7 @@ class Site(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if self.path not in ('/write', '/seed', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
-                             '/left', '/right', '/both', '/special', '/remove'):
+                             '/left', '/right', '/both', '/special', '/remove', '/manage', '/observe'):
             return self.send_error(404)
         stage = self.path[1:]
         if stage == 'seed':

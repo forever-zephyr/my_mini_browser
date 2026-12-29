@@ -304,6 +304,11 @@ final class Pages {
         }
     }
     SleepPlan planSleep() { return new SleepPlan(); }
+    void storageCleared(String site) {
+        byte[] signal=("-"+site+"/").getBytes(UTF_8);
+        for (Tab tab:tabs) if (tab.ready && site.equals(origin(tab.url)))
+            tab.command(16,0,0,0,signal);
+    }
     String[] labels() {
         String[] out=new String[tabs.size()];
         for (int i=0;i<tabs.size();i++) {

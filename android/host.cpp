@@ -5,6 +5,7 @@
 #include "../core/frame.hpp"
 #include "../core/navigation.hpp"
 #include "../core/site_updates.hpp"
+#include "../core/site_files.hpp"
 #include "../core/webdav.hpp"
 #include <atomic>
 #include <cerrno>
@@ -262,6 +263,16 @@ API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
     return true;
 }
 #include "shared-frame.inc"
+
+API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyteArray origin) try {
+    const auto path=mini::fs::path(from(env,folder));
+    if (!path.is_absolute()) throw std::runtime_error("Storage unavailable");
+    std::string rows;
+    if (origin) mini::sites::erase(path,from(env,origin));
+    else for (const auto& [site,size]:mini::sites::list(path))
+        rows+=site+'\t'+std::to_string(size)+'\n';
+    return bytes(env,rows);
+} catch (const std::exception& ex) { fail(env,ex); return nullptr; }
 
 API jbyteArray JNICALL NAME(settings)(JNIEnv* env, jclass, jbyteArray folder, jint op, jbyteArray input,
                                                jbyteArray user, jbyteArray password) try {
