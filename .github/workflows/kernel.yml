@@ -94,6 +94,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir combined
+          mkdir upstream
+          rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+          curl -fsSL --retry 3 --max-time 240 -o source.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
+          tar -xzf source.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.bin' --exclude='*.dat' --exclude='*/content/resources/*'
           fetch() {
             [[ "$1" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
@@ -132,6 +136,7 @@ jobs:
       - shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\bridge.py || exit /b 1
           cd combined || exit /b 1
           python ..\ci\link132.py
       - name: Compress applications over 20 MiB and repeat the GUI check

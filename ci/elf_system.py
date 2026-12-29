@@ -91,7 +91,7 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
     if target == "linux":
         units[prefix + "memory_usage_monitor_linux.mojom-blink.cc"] = "generated"
     patch("content/viz/OffscreenDisplayClient.cpp", lambda s:
-          re.sub(r"m_isLayeredWnd = \(WS_EX_LAYERED .*?;", "m_isLayeredWnd = false;", s))
+          re.sub(r"m_isLayeredWnd = m_hwnd && \(WS_EX_LAYERED .*?;", "m_isLayeredWnd = false;", s))
     def view(s):
         s = cut(s, "    clearUiHwnd(m_hWnd,", "    CHECK(ThreadCall::isBlinkThread());")
         s = cut(s, "    ::RevokeDragDrop(m_hWnd);", "    return true;")

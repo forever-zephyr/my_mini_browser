@@ -22,7 +22,7 @@ run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/DWIN32", "/DENABLE_MB=1
     "/I.", "/c", "../ci/page-check.cpp", "/Fopage-check.obj")
 Path("standalone").mkdir(exist_ok=True)
 exe = Path("standalone/page-check.exe")
-link(str(exe), "page-check.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
+link(str(exe), "page-check.obj", "bridge.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj")
 run("dumpbin", "/dependents", str(exe))
 for line in Path(str(exe) + ".map").read_text(errors="replace").splitlines():
@@ -56,7 +56,7 @@ subprocess.run([sys.executable, "../tests/dav_server.py", "profile-test.exe"], c
 app = Path("standalone/MyMiniBrowser.exe")
 run("clang-cl", "/nologo", "/MT", "/O1", "/std:c++20", "/utf-8", "/EHsc", "/DWIN32",
     "/DUNICODE", "/D_UNICODE", "/DENABLE_MB=1", "/I.", "/c", "../windows/main.cpp", "/Fobrowser.obj")
-link(str(app), "browser.obj", "profile.obj", "webdav.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
+link(str(app), "browser.obj", "bridge.obj", "profile.obj", "webdav.obj", "v8-memory.obj", "setup-isolate-deserialize.obj", "snapshot-external.obj",
      "embedded.obj", "resources.obj", "YY_Thunks_x64.obj", "comctl32.lib", "/manifest:embed", gui=True)
 run("dumpbin", "/dependents", str(app))
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
