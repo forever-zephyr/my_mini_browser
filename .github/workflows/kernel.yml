@@ -10,6 +10,10 @@ on:
         description: Optional archive index to rebuild (0-19) when reusing a run
         required: false
         type: string
+      repaired_run:
+        description: Optional previous run supplying a repaired archive for relinking
+        required: false
+        type: string
       snapshot_run:
         description: Successful V8 run with all 12 archives and generated snapshot
         type: string
@@ -27,7 +31,7 @@ permissions:
   actions: read
 jobs:
   compile:
-    if: inputs.kernel_run == '' || inputs.repair != ''
+    if: inputs.kernel_run == '' || (inputs.repair != '' && inputs.repaired_run == '')
     runs-on: windows-2022
     timeout-minutes: 135
     strategy:
@@ -86,6 +90,7 @@ jobs:
           ICU: ${{ inputs.icu_run }}
           DEPS: ${{ inputs.deps_run }}
           REPAIR: ${{ inputs.repair }}
+          PATCH_RUN: ${{ inputs.repaired_run || github.run_id }}
         run: |
           set -euo pipefail
           mkdir combined
@@ -98,14 +103,16 @@ jobs:
           fetch "$KERNEL" kernel 'kernel-part-*'
           if [[ -n "$REPAIR" ]]; then
             [[ "$REPAIR" =~ ^[0-9]$|^1[0-9]$ ]]
-            gh run download "$GITHUB_RUN_ID" -n "kernel-part-$REPAIR" -D replacement
-            mkdir -p "fetched/kernel-part-$REPAIR"
-            cp "replacement/kernel$REPAIR.lib" "fetched/kernel-part-$REPAIR/"
+            [[ "$PATCH_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PATCH_RUN" |
+              jq -e --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/kernel.yml" and .head_repository.full_name == $repo and .head_branch == "main" and .event == "workflow_dispatch"'
+            gh run download "$PATCH_RUN" -n "kernel-part-$REPAIR" -D replacement
           fi
           fetch "$V8" snapshot 'v8-*'
           fetch "$ICU" icu icu71-data
           fetch "$DEPS" source mb132-thunks-x64
           find fetched -type f \( -name '*.lib' -o -name '*.obj' -o -name 'embedded.S' -o -name 'icudtl.dat' -o -name 'snapshot_blob.bin' \) -exec cp {} combined/ \;
+          if [[ -n "$REPAIR" ]]; then cp "replacement/kernel$REPAIR.lib" combined/; fi
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
           curl -fsSL --retry 3 -o combined/mb.h "https://raw.githubusercontent.com/weolar/miniblink132/$rev/mbvip/core/mb.h"
       - shell: cmd
