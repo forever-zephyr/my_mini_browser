@@ -37,3 +37,5 @@ for name in [*libs, "maindll"]:
     report["projects"][name] = dict(units=selected, missing=missing, generated=generated)
     print(name, selected, "missing:", len(missing), missing[:4], "generated:", generated)
 Path("out/inputs.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+if any(info["missing"] for info in report["projects"].values()):
+    raise SystemExit("Missing Release x64 sources. See inputs.json.")

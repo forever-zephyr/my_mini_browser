@@ -11,3 +11,5 @@ cl /nologo /MT /O1 /DCURL_STATICLIB /Iupstream\third_party\libcurl\include tests
 curl-check.exe || exit /b 1
 dumpbin /dependents curl-check.exe > out\imports.txt
 type out\imports.txt
+findstr /i "libcurl.dll libcrypto.dll libssl.dll zlib1.dll" out\imports.txt >nul && exit /b 1
+exit /b 0

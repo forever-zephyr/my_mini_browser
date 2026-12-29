@@ -20,7 +20,7 @@ def compile_unit(item):
     xml = ET.parse(root / 'build' / (project + '.vcxproj'))
     opts = next(e.find(ns + 'ClCompile') for e in xml.iter(ns + 'ItemDefinitionGroup')
                 if 'Release|x64' in e.get('Condition', ''))
-    args = ['clang-cl', '/nologo', '/c', '/std:c++20', '/MT', '/bigobj', '/O1', '/Gy', '/w', '-mno-avx']
+    args = ['clang-cl', '/nologo', '/c', '/std:c++20', '/MT', '/DUNICODE', '/D_UNICODE', '/bigobj', '/O1', '/Gy', '/w', '-mno-avx']
     for value in opts.findtext(ns + 'PreprocessorDefinitions').split(';'):
         if value and not value.startswith('%'):
             args.append('/D' + value)
