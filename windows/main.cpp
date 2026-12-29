@@ -423,7 +423,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!InitCommonControlsEx(&controls)) return 6;
     constexpr std::wstring_view prefix=L"--renderer ";
     if (parameters.starts_with(prefix)) return renderer::run(parameters.substr(prefix.size()));
-    if (!createPageJob()) return 16;
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
     c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -502,7 +501,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     }
     if (transfer.joinable()) transfer.join();
     if (checking) std::fputs("Exiting GUI\n", stderr);
-    CloseHandle(pageJob);
     DestroyWindow(window);
     DeleteObject(icons); DeleteObject(font);
     return checking && !verified ? 5 : 0;

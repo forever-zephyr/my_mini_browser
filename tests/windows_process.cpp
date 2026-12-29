@@ -1,0 +1,100 @@
+// Use the browser's launcher with this small test program in place of Blink.
+// No process launch command or permission probe is exposed to a web page.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <cassert>
+#include <cstdio>
+#include <vector>
+#include "../windows/channel.hpp"
+constexpr bool checking=true;
+#include "../windows/process.inc"
+
+DWORD startControl() {
+    wchar_t exe[32768]{};
+    const DWORD n=GetModuleFileNameW(nullptr,exe,32768);
+    assert(n && n<32768);
+    auto command=L"\""+std::wstring(exe)+L"\" --control";
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(exe,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child))
+        return GetLastError();
+    CloseHandle(child.hThread);
+    DWORD status=0;
+    assert(WaitForSingleObject(child.hProcess,10000)==WAIT_OBJECT_0);
+    assert(GetExitCodeProcess(child.hProcess,&status) && status==42);
+    CloseHandle(child.hProcess);
+    return ERROR_SUCCESS;
+}
+
+int checkPage(const wchar_t* number) {
+    HANDLE mapping=reinterpret_cast<HANDLE>(_wcstoui64(number,nullptr,10));
+    auto* shared=ipc::map(mapping);
+    if (!shared || !shared->host || shared->host==GetCurrentProcessId()) return 11;
+    CloseHandle(mapping);
+    alignas(DWORD) BYTE admin[SECURITY_MAX_SID_SIZE];
+    DWORD size=sizeof(admin);
+    BOOL enabled=TRUE;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size) ||
+        !CheckTokenMembership(nullptr,admin,&enabled) || enabled) return 12;
+    PageHandle token;
+    LUID traverse{};
+    if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token.value) ||
+        !LookupPrivilegeValueW(nullptr,L"SeChangeNotifyPrivilege",&traverse)) return 13;
+    size=0;
+    GetTokenInformation(token.value,TokenPrivileges,nullptr,0,&size);
+    std::vector<BYTE> buffer(size);
+    if (!GetTokenInformation(token.value,TokenPrivileges,buffer.data(),size,&size)) return 14;
+    auto* rights=reinterpret_cast<TOKEN_PRIVILEGES*>(buffer.data());
+    for (DWORD i=0;i<rights->PrivilegeCount;++i) {
+        const auto& item=rights->Privileges[i];
+        if ((item.Attributes&SE_PRIVILEGE_ENABLED) &&
+            (item.Luid.HighPart!=traverse.HighPart || item.Luid.LowPart!=traverse.LowPart)) return 15;
+    }
+    const DWORD denied=startControl();
+    if (denied!=ERROR_ACCESS_DENIED && denied!=ERROR_NOT_ENOUGH_QUOTA) return 16;
+    if (!shared->events.push(ipc::Op::ready,{},LONG(denied))) return 17;
+    while (!ipc::read(shared->stopping)) Sleep(10);
+    UnmapViewOfFile(shared);
+    return 0;
+}
+
+int wmain(int argc,wchar_t** argv) {
+    if (argc==2 && std::wstring_view(argv[1])==L"--control") return 42;
+    if (argc==3 && std::wstring_view(argv[1])==L"--renderer") return checkPage(argv[2]);
+    assert(argc==1 && startControl()==ERROR_SUCCESS);
+    PageProcess first,second;
+    for (auto* page:{&first,&second}) {
+        assert(page->start(nullptr));
+        BOOL member=FALSE;
+        assert(IsProcessInJob(page->process,page->job.value,&member) && member);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        assert(QueryInformationJobObject(page->job.value,JobObjectExtendedLimitInformation,
+                                         &limits,sizeof(limits),nullptr));
+        const auto& basic=limits.BasicLimitInformation;
+        assert((basic.LimitFlags&JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE) &&
+               (basic.LimitFlags&JOB_OBJECT_LIMIT_ACTIVE_PROCESS) && basic.ActiveProcessLimit==1);
+        const auto end=GetTickCount64()+15000;
+        ipc::Packet result{};
+        while (!page->link->events.pop(result)) {
+            DWORD code=0;
+            if (!GetExitCodeProcess(page->process,&code) || code!=STILL_ACTIVE || GetTickCount64()>=end) {
+                std::fprintf(stderr,"Page policy probe failed, exit %lu\n",code);
+                return 1;
+            }
+            Sleep(10);
+        }
+        assert(result.op==ipc::Op::ready && result.argument);
+        std::printf("Restricted page %lu, administrator grant disabled, child creation denied %ld\n",
+                    GetProcessId(page->process),result.argument);
+    }
+    first.job.reset();
+    assert(WaitForSingleObject(first.process,5000)==WAIT_OBJECT_0);
+    assert(WaitForSingleObject(second.process,0)==WAIT_TIMEOUT);
+    second.stop();
+    DWORD status=1;
+    assert(WaitForSingleObject(second.process,5000)==WAIT_OBJECT_0 &&
+           GetExitCodeProcess(second.process,&status) && !status);
+    assert(startControl()==ERROR_SUCCESS);
+    std::puts("Host launches retained, two independent single-process jobs and cleanup verified");
+}

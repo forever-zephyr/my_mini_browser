@@ -1,11 +1,24 @@
-// One process per live tab. Only the tab's mapping is inheritable. Assign
-// the Job at creation so even a host exit during startup cannot orphan it.
-HANDLE pageJob;
-bool createPageJob() {
-    pageJob=CreateJobObjectW(nullptr,nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    return pageJob && SetInformationJobObject(pageJob,JobObjectExtendedLimitInformation,&limits,sizeof(limits));
+// Create a restricted copy of the host's own primary token. Keep the logon
+// session for the native window, but do not grant access via Administrators.
+struct PageHandle {
+    HANDLE value{};
+    PageHandle()=default;
+    PageHandle(const PageHandle&)=delete;
+    ~PageHandle() { reset(); }
+    void reset() {
+        if (value) CloseHandle(value);
+        value=nullptr;
+    }
+};
+bool pageToken(PageHandle& token) {
+    PageHandle current;
+    alignas(DWORD) BYTE admin[SECURITY_MAX_SID_SIZE];
+    DWORD size=sizeof(admin);
+    SID_AND_ATTRIBUTES disabled{admin,0};
+    return OpenProcessToken(GetCurrentProcess(),TOKEN_DUPLICATE|TOKEN_QUERY,&current.value)
+        && CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)
+        && CreateRestrictedToken(current.value,DISABLE_MAX_PRIVILEGE,1,&disabled,
+                                  0,nullptr,0,nullptr,&token.value);
 }
 
 std::vector<wchar_t> pageEnvironment() {
@@ -27,7 +40,19 @@ std::vector<wchar_t> pageEnvironment() {
     return block;
 }
 
-HANDLE spawnPage(HANDLE mapping) {
+HANDLE spawnPage(HANDLE mapping,PageHandle& job) {
+    // Never allow the renderer to run outside its own one-process job.
+    // Only the host holds the job handle, including during tab recovery.
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE|JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    limits.BasicLimitInformation.ActiveProcessLimit=1;
+    PageHandle token;
+    job.value=CreateJobObjectW(nullptr,nullptr);
+    if (!job.value || !SetInformationJobObject(job.value,JobObjectExtendedLimitInformation,&limits,sizeof(limits))
+        || !pageToken(token)) {
+        if (checking) std::fprintf(stderr,"Cannot restrict renderer: %lu\n",GetLastError());
+        return nullptr;
+    }
     std::wstring exe(32768,0);
     DWORD length=GetModuleFileNameW(nullptr,exe.data(),DWORD(exe.size()));
     if (!length || length>=exe.size()) return nullptr;
@@ -44,8 +69,8 @@ HANDLE spawnPage(HANDLE mapping) {
     start.lpAttributeList=list;
     PROCESS_INFORMATION info{};
     BOOL ok=UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,&mapping,sizeof(mapping),nullptr,nullptr)
-        && UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,&pageJob,sizeof(pageJob),nullptr,nullptr)
-        && CreateProcessW(exe.c_str(),args.data(),nullptr,nullptr,TRUE,
+        && UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,&job.value,sizeof(job.value),nullptr,nullptr)
+        && CreateProcessAsUserW(token.value,exe.c_str(),args.data(),nullptr,nullptr,TRUE,
             EXTENDED_STARTUPINFO_PRESENT|CREATE_UNICODE_ENVIRONMENT,env.data(),nullptr,&start.StartupInfo,&info);
     DWORD error=GetLastError();
     DeleteProcThreadAttributeList(list);
@@ -59,6 +84,7 @@ HANDLE spawnPage(HANDLE mapping) {
 
 struct PageProcess {
     HANDLE process{};
+    PageHandle job;
     ipc::Channel* link{};
     bool ready{};
     bool shown=true;
@@ -70,6 +96,7 @@ struct PageProcess {
     void release() {
         if (link) UnmapViewOfFile(link);
         if (process) CloseHandle(process);
+        job.reset();
         process=nullptr;
         link=nullptr;
         ready=false;
@@ -84,7 +111,7 @@ struct PageProcess {
         if (link) {
             link->container=reinterpret_cast<UINT_PTR>(container);
             link->host=GetCurrentProcessId();
-            process=spawnPage(mapping);
+            process=spawnPage(mapping,job);
         }
         CloseHandle(mapping);
         if (!process) { release(); return false; }
