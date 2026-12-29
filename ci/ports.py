@@ -62,6 +62,14 @@ def patch_host():
     data = renderer.read_bytes()
     data = data.replace(b'//size_t font_cache_limit;', b'size_t font_cache_limit;')
     renderer.write_bytes(b'#include "base/system/sys_info.h"\n' + data)
+    # The compatibility header has START (0x010d) and COMPOSITION (0x010f)
+    # but omits the corresponding end event.
+    compat = root / "linux/windows.h"
+    with compat.open("ab") as stream:
+        stream.write(b"\n#ifndef WM_IME_ENDCOMPOSITION\n#define WM_IME_ENDCOMPOSITION 0x010e\n#endif\n")
+    # Chromium's non-owning callback type checks require the full loop type.
+    dispatcher = root / "content/common/ThreadCall.cpp"
+    dispatcher.write_bytes(b'#include "third_party/libuv/include/uv.h"\n' + dispatcher.read_bytes())
 
 
 def android_interfaces(out):
@@ -134,7 +142,7 @@ flags = re.findall(r'^\s*"(-D[^"]+)"', cfg.split('"cmd":[')[-1], re.M)
 paths = re.findall(r'^\s*"\$\{srcPath\}/([^"$]*)"', cfg.split("...constVal.includePaths,")[-1].split("],")[0], re.M)
 includes = list(dict.fromkeys([".", "linux", "gen", "v8", "v8/include", "third_party/fp16/src/include",
                                "base/allocator/partition_allocator/src", "gen/base/allocator/partition_allocator/src",
-                               "third_party/zlib", "third_party/boringssl/src/include", *paths]))
+                               "third_party/zlib", "third_party/boringssl/src/include", "third_party/libuv/include", *paths]))
 ndk = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
 gtk = []
 if os.environ.get("WITH_GTK") == "true":
