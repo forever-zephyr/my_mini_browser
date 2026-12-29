@@ -68,7 +68,8 @@ def digest(path):
 def compile_one(src):
     args = [cc, "-std=gnu11"] if src.endswith(".c") else [cc + "++", "-std=c++20"]
     args += opts + project_flags(units[src])
-    if src.endswith(("/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc")):
+    if src.endswith(("/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc",
+                     "/v8_script_value_deserializer_for_modules.cc", "/v8_script_value_serializer_for_modules.cc")):
         args.append("-fno-rtti")
     if src.startswith("third_party/libwebp/"):
         args.insert(2, "-Ithird_party/libwebp/src")

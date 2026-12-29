@@ -36,6 +36,17 @@ def services(root, target, units, changed, patch):
                    "void partition_alloc::internal::logging::RawLog(", "void allocator_shim::ConfigurePartitions")
     patch("base/allocator/partition_alloc_support.cc", alloc)
     patch("base/strings/utf_string_conversions.cc", lambda s: "#define WCHAR_T_IS_32_BIT 1\nstatic_assert(sizeof(wchar_t)==4);\n" + s)
+    patch("base/strings/string_util.cc", lambda s: "#define WCHAR_T_IS_32_BIT 1\nstatic_assert(sizeof(wchar_t)==4);\n" + s)
+    patch("base/time/time_exploded_icu.cc", lambda s: s.replace("#if BUILDFLAG(IS_FUCHSIA)", "#if BUILDFLAG(IS_POSIX)"))
+    units[base + "debug/stack_trace_linux.cc"] = "platform"
+    patch("mbvip/core/mb.cpp", lambda s: s.replace("::PostMessageW(webview->getHostWnd(), WM_CLOSE, 0, 0);", ""))
+    patch("components/viz/host/renderer_settings_creation.cc", lambda s:
+          cut(s, "#if BUILDFLAG(IS_OZONE)\n    if (command_line->HasSwitch(switches::kEnableHardwareOverlays))",
+              "#endif", "#if BUILDFLAG(IS_OZONE)\n    renderer_settings.overlay_strategies.clear();\n"))
+    if target == "linux":
+        patch("third_party/blink/renderer/platform/fonts/skia/font_cache_skia.cc", lambda s:
+              cut(s, "        if (Platform::Current()->GetSandboxSupport()) {",
+                  "        return SkTypeface_Factory::FromFilenameAndTtcIndex("))
     patch("gin/v8_platform.cc", lambda s: re.sub(r"if \(!data\)\s+return nodePlatform\w+\(isolate\);", "CHECK(data);", s))
     patch("mbnet/websocket/SocketStreamHandleCurl.cpp", lambda s: s.replace(
           "MB_InterlockedDecrement((long volatile*)(&m_readDataTaskCount))", "__atomic_sub_fetch(&m_readDataTaskCount, 1, __ATOMIC_SEQ_CST)").replace(
@@ -64,7 +75,8 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
 """))
     changed.update(src for src in units if src.endswith(("/crypto_digestor.cc", "/algorithms/ecdsa.cc",
         "/algorithms/rsa_sign.cc", "/algorithms/sha.cc", "/algorithms/ed25519.cc",
-        "/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc")))
+        "/v8_script_value_deserializer.cc", "/v8_script_value_serializer.cc", "/v8_initializer.cc",
+        "/v8_script_value_deserializer_for_modules.cc", "/v8_script_value_serializer_for_modules.cc")))
     patch("components/viz/service/main/viz_compositor_thread_runner_impl.cc", lambda s:
           cut(s, "#if BUILDFLAG(IS_OZONE)\n    auto* platform", "    if (!thread)"))
     def font_manager(s):
