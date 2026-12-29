@@ -83,7 +83,8 @@ def compile_file(item):
     return obj
 
 all_inputs = list(dict.fromkeys(inputs()))
-units = all_inputs[index::parts]
+# Filter the language server after partitioning to preserve cache locality.
+units = [unit for unit in all_inputs[index::parts] if unit[1].name != "torque-language-server.cc"]
 print(f"Shard {index}: {len(units)} of {len(all_inputs)} inputs", flush=True)
 (out / f"part{index}.txt").write_text("".join(f"{p.as_posix()}\n" for _, p in units))
 with ThreadPoolExecutor(max_workers=4) as pool:

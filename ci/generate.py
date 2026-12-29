@@ -23,7 +23,18 @@ def link(output, *objects):
 if __name__ == "__main__":
     for name in [*libraries, "icudtl.dat"]:
         print(name, Path(name).stat().st_size)
+    # Earlier shards also contain the Torque language server's main.
+    # Select the archive containing mksnapshot before resolving the entry point.
+    owners = [lib for lib in libraries if "v8/src/snapshot/mksnapshot.cc" in
+              Path(lib).with_suffix(".txt").read_text().splitlines()]
+    if len(owners) != 1:
+        sys.exit("Expected one V8 snapshot entry point")
+    libraries.remove(owners[0])
+    libraries.insert(0, owners[0])
     link("mksnapshot.exe")
+    for line in Path("mksnapshot.exe.map").read_text(errors="replace").splitlines():
+        if " main " in line:
+            print("Linked entry:", line)
     run(str(Path("mksnapshot.exe").resolve()), "--startup-blob=snapshot_blob.bin", "--embedded-src=embedded.S",
         "--embedded-variant=Default", "--profile-deserialization", "--target-arch=x64", "--target-os=win")
     for path in ["snapshot_blob.bin", "embedded.S"]:
