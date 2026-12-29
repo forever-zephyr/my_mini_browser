@@ -7,8 +7,18 @@ def prepare_browser_sources(root, *, gui=True):
     from pipe_wait import prepare as prepare_pipe_wait
     from site_data import prepare as prepare_site_data
     files = remove_debug_bridge(root)
+    view = root / "content/browser/MbWebview.cpp"
+    # The pinned fork uses the profile factor for both layout and visual
+    # magnification. At 125% this displays 156.25%. Only layout zoom is
+    # propagated on navigation. Leave visual scaling to the viewport.
+    src = view.read_bytes()
+    zoom = (b"    webWiew->SetInitialPageScaleOverride(factor);\n"
+            b"    webWiew->SetZoomFactorForDeviceScaleFactor(factor);\n"
+            b"    webWiew->SetPageScaleFactor(factor);")
+    if src.count(zoom) != 1:
+        raise ValueError("Review the upstream page zoom implementation")
+    view.write_bytes(src.replace(zoom, b"    webWiew->SetZoomFactorForDeviceScaleFactor(factor);"))
     if gui:
-        view = root / "content/browser/MbWebview.cpp"
         bridge = Path(__file__).with_name("page-visibility.inc").read_bytes()
         with view.open("ab") as stream:
             stream.write(b"\n" + bridge)

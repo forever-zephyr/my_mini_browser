@@ -13,6 +13,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import webapp
+import viewport
 
 if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('ANDROID_SERIAL') != 'emulator-5554':
     raise SystemExit('This check needs the disposable Actions emulator')
@@ -437,7 +438,8 @@ def scroll_page(server):
     tap(find('缩放 · 100%'))
     tap(find('125'))
     zoomed = read('Zoomed viewport')
-    assert 0 < zoomed[0] < width and zoomed[5] == 1, zoomed
+    viewport.check_zoom(initial[:2], zoomed[:2], 125)
+    assert zoomed[5] == 1, zoomed
     adb('shell', swipe(right, y0, y1, 1100))
     shifted = read('Zoomed drag')
     target = (y0-y1)*zoomed[0]/(2*cx)
@@ -448,6 +450,13 @@ def scroll_page(server):
     adb('shell', swipe(right, y0, y1, 0))
     sparse = read('Down and up without intermediate moves')
     assert sparse[2]-shifted[2] >= .9*target and sparse[3:6] == shifted[3:6], sparse
+    for old, new in ((125, 75), (75, 100)):
+        tap(find('菜单'))
+        tap(find(f'缩放 · {old}%'))
+        tap(find(str(new)))
+        restored = read(f'Scale {new}%')
+        viewport.check_zoom(initial[:2], restored[:2], new)
+        assert restored[5] == 1, restored
     assert server.scroll_visits == 2
     print('Two-axis scrolling, fling, interruption, tab switch, reverse and zoom verified', flush=True)
 

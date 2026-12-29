@@ -5,6 +5,7 @@ verify_cli() {
   python3 tests/command.py ./mmb
   python3 tests/navigation.py ./mmb
   python3 tests/documents.py ./mmb
+  python3 tests/viewport.py ./mmb
   python3 tests/attachments.py ./mmb
   python3 tests/linux_worker.py ./mmb
   python3 tests/linux_network.py ./mmb

@@ -11,6 +11,7 @@ from page_directory import page_directory
 from threading import Thread
 from time import monotonic, sleep
 import webapp
+import viewport
 
 if sys.platform != 'win32' or os.getenv('GITHUB_ACTIONS') != 'true':
     raise SystemExit('Requires a disposable Windows Actions runner')
@@ -401,6 +402,28 @@ if sys.argv[2:] == ['storage']:
         assert kept.visits == ['write', 'read']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
     sys.exit(0)
+
+
+with page_directory() as temp, viewport.site() as url:
+    profile = Path(temp)/'MyMiniBrowser'/'settings.mmb'
+    profile.parent.mkdir()
+    original = None
+    for percent in viewport.levels:
+        profile.write_bytes(f'MMB/1\nhome={url}\nzoom={percent}\n'.encode())
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                               env=dict(os.environ, LOCALAPPDATA=temp))
+        try:
+            main = find(None, 'MiniBrowserHost', 'Viewport-')
+            size = viewport.dimensions(text(main))
+            if original is None:
+                original = size
+            viewport.check_zoom(original, size, percent)
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait(timeout=10)
 
 
 with page_directory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Page) as server, ExitStack() as handles:
