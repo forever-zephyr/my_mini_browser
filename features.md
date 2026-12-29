@@ -6,6 +6,13 @@
 ## 状态规则
 implemented 表示该项的指定验证已通过。in progress 表示尚缺验证或实现。planned 表示未开始。deferred 表示暂缓。
 
+## 最近的兼容性验证
+
+- **动态文档 · implemented**　Linux CLI 的 `--wait-ms` 在总时限内等待页面脚本，主文档变化时忽略旧回调。回环 HTTP 已通过跳转、外部脚本、样式、图像和 UTF-8 内容验证。
+- **HTTPS 和 WebDAV · implemented**　Linux CLI 的两个配置目录已与真实 Apache mod_dav_fs 完成条件读写和冲突恢复。短时弱 ETag 只在重读取得相同内容和强 ETag 后才能用于后续更新。
+- **公网兼容性 · in progress**　三端已验证 gzip、deflate 和 Brotli。Linux 可读取 example.org，仍需定位 IANA 页面的异常退出。
+- **Android 网页输入 · in progress**　普通点击和滚动已在模拟器生效。物理键和输入法共享 Blink 编辑入口，独立 ARM64 中文写入及模拟器表单提交仍待通过。
+
 ## 当前能力
 - **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子导入导出。HTTPS WebDAV 支持条件创建和强 ETag 更新，两端静态程序已通过真实 TLS 文件读写与冲突验证。Win32 已接入，Android 正在验证。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
@@ -21,6 +28,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 界面 · in progress**　原生 Activity、JNI、导航、键盘、文件导入导出和同步已接入。开发 APK 已签名，待系统界面和设备验收。
 
 ## 计划功能
+- **浏览体验 · planned**　完善主文档的加载和失败提示、重试、历史清理、下载和多标签。用真实页面验证状态切换。
+- **发布准备 · planned**　复核依赖版本和再分发许可，验证渲染进程隔离、真机稳定性、内存及安装体积。完成前仅供开发验证。
 - **分发 · in progress**　Linux 提供纯静态可执行文件，检查动态依赖。可由 UPX 处理的可执行文件超过 20 MiB 时压缩并再次测试。单独核对 Windows 系统 DLL 和 Android 平台依赖。
 - **macOS · deferred**　保留平台接口，暂缓界面和产物。
 
@@ -31,6 +40,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 先验证内核依赖及启动，再开发多端最小可用浏览器，随后接入同步、打包和发布测试。
 
 ## 变更记录
+- 2026-12-29　Windows 52533270041、Linux 52533247426 通过压缩响应和 TLS 回归。Android 52533197225 的导航已通过，中文输入尚未通过。公网及 Apache 结果分别记录在 52533841947 的两个作业中。
 - 2026-12-29　建立依赖验证工作流，核查两个上游源码树，记录多端交付条件。
 - 2026-12-29　完成两种工具链的媒体静态验证和 V8 源码快照运行验证，加入 132 静态内核工作流。
 - 2026-12-29　完成 Windows x64 静态内核和 Win32 原型的离线验证，修正主题选择与压缩后的 V8 数据保护，开始核对 Linux 和 Android 移植条件。

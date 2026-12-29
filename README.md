@@ -134,6 +134,10 @@ bookmark=https://example.org/docs
 
 [加入设置的 Windows 开发构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52501289325)使用提交 `56b72c7`。共享配置和 HTTPS 测试通过，窗口检查包括保存、重新载入缩放和离线 DOM 标题。GUI 从 70,450,176 字节压至 27,972,096 字节。[临时 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52501289325/artifacts/18136891322) 保留到北京时间 2027-01-05 18:32，SHA-256 为 `786b3c447124d5a78cd743b708c7d6b4f9ea61db54869b4f0709aabf10d9a488`。尚未验证公网导航。
 
+### 同步兼容性
+
+两个独立的 Linux 配置目录已在 [Apache mod_dav_fs 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)中通过 HTTPS 和 Basic 认证完成创建、拉取、更新、拒绝过期写入和重新拉取。Apache 在文件刚修改时可能暂时返回弱 ETag。客户端等待 1.1 秒后只重读一次，只有文件内容完全相同且取得强 ETag 时才保存可用于覆盖的版本。持续返回弱 ETag 时无法安全覆盖。自建 HTTPS 测试还覆盖了证书拒绝和读取期间内容变化。
+
 ## Linux CLI 开发入口
 
 `linux/command.cpp` 解析参数，读取本地配置并执行同步。默认路径是 `$XDG_CONFIG_HOME/my-mini-browser/settings.mmb`，未定义时使用 `$HOME/.config/my-mini-browser/settings.mmb`。`linux/main.cpp` 用离屏 MiniBlink 获取主文档的正文或标题，页面输出到 stdout，带时间戳的日志输出到 stderr。解压开发包后先执行 `chmod +x mmb`。正文模式优先读取 innerText，布局尚未就绪时遍历可见文本节点。
@@ -143,6 +147,7 @@ mmb --version
 mmb --verison
 mmb -h
 mmb example.org
+mmb --timeout 20 --wait-ms 1500 --title example.org
 mmb --home example.org --zoom 115 --bookmark example.org/docs --export settings.mmb
 mmb -d -color --title --timeout 45 --open-home
 mmb --import settings.mmb --list
@@ -151,6 +156,8 @@ mmb --pull
 ```
 
 WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定。详细日志开关 `-d`、`-debug`、`--debug`、`-v` 互为别名。只有指定 `-color` 且标准错误连接到支持颜色的终端时才启用颜色。`NO_COLOR` 可禁止着色。
+
+动态页面可以用 `--wait-ms` 在主文档就绪后等待脚本更新。默认 0 毫秒，最多 60000 毫秒，且必须小于 `--timeout` 的总时限。发生新导航时丢弃旧文档的提取结果。固定等待不保证所有后台请求都已结束。[页面回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533247426)使用回环服务器验证 302 跳转、外部 CSS、PNG 解码、延迟脚本和中文输出，压缩后重复执行。
 
 ### ELF 增量验证
 
@@ -162,7 +169,15 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 
 Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52502659391](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52502659391) 有 59 个文件未通过。后续完整构建使用与 Linux 一致的 Chromium 离屏接口和 epoll，NDK 仍面向 Android API 26、ARM64、Bionic 及 Android V8。测试运行器可用 `MMB_FONT_DIR` 指定字体，设备默认读取 `/system/fonts`。独立平台探针继续检查上游的 Android 专用接口。
 
+### 网页兼容性验证
+
+三端用 `tests/navigation.py` 验证可信 HTTPS 下的 gzip、deflate 和 Brotli 响应以及不受信任证书的拒绝行为。Linux 与 Android 的 curl 分别从源码静态链接 zlib 和 Brotli，独立前缀避免与内核其他版本混用。网络库来源见 [DEPENDENCIES.md](DEPENDENCIES.md)。诊断开关 `-d` 会额外输出网络错误码。
+
+在 [compatibility.yml](.github/workflows/compatibility.yml) 中填写成功的 Linux 构建运行号，可分别执行公开站点和 Apache WebDAV 检查。公网检查在新的临时配置目录执行，不带入同步环境变量。符号表单独作为 `cli-symbols` 产物保存。2026-12-29 的[首次解码复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)已读到 example.org 的标题和正文，IANA 的示例域名说明页仍触发进程退出。
+
 ### Android ARM64 开发端
+
+早期的 `ffa6575` 开发包可启动，但点击普通网页文字可能使进程退出。离屏视图现已取消桌面输入法专用的光标矩形计算。[模拟器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52528390402)已确认点击生效及重启后读取书签。[后续用例](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52530212473)通过页面滚动和输入框聚焦，尚未通过表单提交。独立 ARM64 检查还会通过 Blink 输入法接口写入中文，要求网页实际触发输入事件。
 
 `android/Browser.java` 使用系统控件和位图视图。地址栏访问 HTTP(S)，底栏支持前进、后退、主页、刷新和菜单。长按网页输入位置可调出键盘。菜单可管理书签、主页和缩放，通过系统文件选择器导入导出，或使用 HTTPS WebDAV 文件地址同步。同步只替换配置，不传输网站数据和密码。应用只使用 AndroidCAStore 的系统信任根，启动时在私有目录原子更新证书文件。系统证书不可用时会停止启动。
 
