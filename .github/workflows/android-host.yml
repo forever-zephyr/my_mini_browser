@@ -20,7 +20,7 @@ jobs:
           java-version: '17'
       - env:
           TARGET: android
-          RUN: '52532530728'
+          RUN: '52572701087'
           GH_TOKEN: ${{ github.token }}
         run: bash ci/get-network.sh
       - run: bash ci/android-input.sh
