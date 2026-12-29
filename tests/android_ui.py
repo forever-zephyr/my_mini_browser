@@ -113,6 +113,57 @@ def start():
     pids.update(adb('shell', 'pidof', package, check=False).split())
 
 
+def verify_saved_file(name, expected):
+    for _ in range(15):
+        saved = subprocess.run(['adb', '-s', 'emulator-5554', 'exec-out', 'cat',
+                                '/sdcard/Download/' + name], capture_output=True, timeout=15)
+        if saved.returncode == 0 and saved.stdout == expected:
+            return
+        sleep(1)
+    raise RuntimeError(('File picker did not write expected bytes', name, len(saved.stdout)))
+
+
+def profile_round_trip():
+    adb('shell', 'am', 'force-stop', package)
+    start()
+    find('·  Mini Browser', 100)
+    tap(find('菜单'))
+    tap(find('缩放 · 100%'))
+    tap(find('125'))
+    tap(find('菜单'))
+    find('缩放 · 125%')
+    tap(find('导出配置到文件'))
+    find('profile.mmb', 30, picker=True)
+    tap(find('Save', 25, picker=True))
+    find('菜单', 25)
+    verify_saved_file('profile.mmb', b'MMB/1\nhome=\nzoom=125\nbookmark=http://127.0.0.1:8765/page\n')
+    print('Android system picker exported the exact bookmark and zoom profile', flush=True)
+
+    # This workflow installed the app on a fresh, dedicated Actions AVD.
+    # Leave the user-selected document in Downloads and remove app-private data.
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    assert adb('shell', 'pm', 'clear', package) == 'Success'
+    start()
+    find('·  Mini Browser', 100)
+    tap(find('菜单'))
+    find('缩放 · 100%')
+    tap(find('从文件导入配置'))
+    tap(find('继续'))
+    tap(find('profile.mmb', 30, picker=True))
+    tap(find('菜单', 30))
+    find('缩放 · 125%')
+    adb('shell', 'am', 'force-stop', package)
+    start()
+    find('·  Mini Browser', 100)
+    tap(find('菜单'))
+    find('缩放 · 125%')
+    tap(find('打开或删除书签'))
+    tap(find('http://127.0.0.1:8765/page'))
+    tap(find('访问'))
+    find('Android-42')
+    print('Imported profile survived restart and reopened the restored bookmark', flush=True)
+
+
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
 try:
@@ -210,14 +261,7 @@ try:
         find('download.bin', 30, picker=True)
         tap(find('Save', 25, picker=True))
         find('菜单', 25)
-        for _ in range(15):
-            saved = subprocess.run(['adb','-s','emulator-5554','exec-out','cat','/sdcard/Download/download.bin'],
-                                   capture_output=True,timeout=15)
-            if saved.stdout == bytes(range(256))*512:
-                break
-            sleep(1)
-        else:
-            raise RuntimeError(('File picker did not write expected bytes', len(saved.stdout)))
+        verify_saved_file('download.bin', bytes(range(256))*512)
         print('Android system picker saved and verified all 131072 bytes', flush=True)
         visit('http://127.0.0.1:8765/page')
         find('Android-42')
@@ -240,6 +284,7 @@ try:
         adb('shell','input','tap',x,y)
         find('Field-focused',20)
         print('Live tab state, switching, close and retained input verified',flush=True)
+        profile_round_trip()
         server.shutdown()
 except Exception:
     for pid in pids:
