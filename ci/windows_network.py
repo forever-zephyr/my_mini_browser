@@ -102,7 +102,9 @@ inc = (net / "include").as_posix()
 lib = (net / "lib").as_posix()
 curl = build("curl", ["libcurl_static"], "-DBUILD_STATIC_LIBS=ON", "-DCURL_STATIC_CRT=ON",
              "-DBUILD_CURL_EXE=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF", "-DBUILD_LIBCURL_DOCS=OFF",
-             "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF", "-DCURL_USE_PKGCONFIG=OFF", "-DHTTP_ONLY=ON",
+             "-DBUILD_MISC_DOCS=OFF", "-DENABLE_CURL_MANUAL=OFF", "-DCURL_USE_PKGCONFIG=OFF",
+             *("-DCURL_DISABLE_" + name + "=ON" for name in
+               "DICT FILE FTP GOPHER IMAP IPFS LDAP LDAPS MQTT POP3 RTSP SMTP TELNET TFTP".split()),
              "-DCURL_USE_OPENSSL=ON", "-DCURL_USE_SCHANNEL=OFF", "-DOPENSSL_USE_STATIC_LIBS=TRUE",
              f"-DOPENSSL_ROOT_DIR={net.as_posix()}", f"-DOPENSSL_INCLUDE_DIR={inc}",
              f"-DOPENSSL_SSL_LIBRARY={lib}/libssl.lib", f"-DOPENSSL_CRYPTO_LIBRARY={lib}/libcrypto.lib",
