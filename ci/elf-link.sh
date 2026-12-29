@@ -42,7 +42,10 @@ SnapshotBlobBinX64Size:
 .long MiniV8SnapshotEnd - MiniV8Snapshot
 ASM
   "$cc" -c data.s -o data.o
-  inputs=(v8-check.o setup-isolate-deserialize.o snapshot-external.o embedded.o data.o)
+  python3 ../ci/elf_archive.py
+  inputs=(v8-check.o)
+  archives=(libminiv8.a)
+  sha256sum libminiv8.a members.tsv | tee runtime.sha256
 fi
 "${cc}++" -static -fuse-ld=lld -Wl,--gc-sections,--error-limit=50,-z,noexecstack -o "$app" "${inputs[@]}" -Wl,--start-group "${archives[@]}" -Wl,--end-group "${runtime[@]}" -pthread -ldl -lm
 readelf -h "$app" | grep -F "$arch"

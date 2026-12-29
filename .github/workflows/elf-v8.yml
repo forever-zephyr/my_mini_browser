@@ -178,6 +178,15 @@ jobs:
       - run: bash ci/elf-link.sh verify
       - uses: actions/upload-artifact@v4
         with:
+          name: libminiv8-${{ inputs.target }}
+          path: |
+            combined/libminiv8.a
+            combined/members.tsv
+            combined/runtime.sha256
+            combined/SHA256SUMS
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
           name: check-${{ inputs.target }}
           path: combined/v8-check
           retention-days: 3
