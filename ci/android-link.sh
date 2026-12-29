@@ -9,7 +9,18 @@ echo '{ global: Java_org_minibrowser_mmb_dev_Browser_*; local: *; };' > app/jni.
   net/lib/lib{curl,ssl,crypto}.a -Wl,--end-group -ljnigraphics -llog -landroid -ldl -lm 2>&1 | tee android-link.log
 "$ndk/llvm-readelf" -d "$so" | tee app/dependencies.txt
 if grep 'NEEDED' app/dependencies.txt | grep -vE '\[(libc|libm|libdl|liblog|libandroid|libjnigraphics)\.so\]'; then exit 1; fi
-"$ndk/llvm-readelf" -lW "$so" | awk '$1=="LOAD" {n++;if ($NF!="0x4000") exit 1} END {if(n==0)exit 1}'
+"$ndk/llvm-readelf" -lW "$so" | tee app/segments.txt
+python3 - <<'PY'
+from pathlib import Path
+segments = [line.split() for line in Path("app/segments.txt").read_text().splitlines() if line.lstrip().startswith("LOAD ")]
+if not segments:
+    raise SystemExit("Missing ELF load segments")
+for fields in segments:
+    offset, address, alignment = (int(fields[i], 0) for i in (1, 2, -1))
+    # V8 can require alignment larger than the Android 16 KiB page size.
+    if alignment < 16384 or alignment & (alignment - 1) or (address - offset) % alignment:
+        raise SystemExit(f"Invalid LOAD alignment: {fields}")
+PY
 "$ndk/llvm-strip" --strip-unneeded "$so"
 "$ndk/llvm-nm" -D --defined-only "$so" | awk '{print $NF}' | sort > app/exports.txt
 printf 'Java_org_minibrowser_mmb_dev_Browser_%s\n' command copy settings start status version | diff -u - app/exports.txt
