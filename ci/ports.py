@@ -34,6 +34,69 @@ import mojom_bindings_generator as bindings
 bindings.template_expander.PrecompileTemplates(bindings.LoadGenerators("c++"), str(root / "templates"))
 
 
+def patch_host():
+    # Leave the native RunLoop, navigation, view creation and rendering in place.
+    # A headless view has no GTK handle or debug windows.
+    source = root / "mbvip/core/mb.cpp"
+    text = source.read_bytes().decode("latin1").replace("\r\n", "\n")
+    replacements = [
+        ('#include "ui/display/win/screen_win.h"', ""),
+        ('#include <gtk/gtk.h>\n#include <gdk/gdkkeysyms-compat.h>',
+         '#if defined(MINI_GTK_HOST)\n#include <gtk/gtk.h>\n#include <gdk/gdkkeysyms-compat.h>\n#endif'),
+        ('#if !defined(WIN32)\n    checkThreadCallIsValid', '#if defined(MINI_GTK_HOST)\n    checkThreadCallIsValid'),
+        ('#ifdef OS_LINUX\n    return HwndToGtkWindow(handle);\n#else\n    return handle;',
+         '#ifdef MINI_GTK_HOST\n    return HwndToGtkWindow(handle);\n#else\n    return nullptr;'),
+        ('#else\n    gtk_init(', '#elif defined(MINI_GTK_HOST)\n    gtk_init('),
+        ('#if OS_LINUX\nstatic gboolean', '#if defined(MINI_GTK_HOST)\nstatic gboolean'),
+        ('#if OS_LINUX\n        g_timeout_add', '#if defined(MINI_GTK_HOST)\n        g_timeout_add'),
+        ('base::StringPiece(param)', 'std::string_view(param)'),
+    ]
+    for begin in ("    GtkDialogFlags", "static void onGtkActivate", "    GtkWidget* window;"):
+        replacements.append(("#if !defined(OS_WIN)\n" + begin, "#if defined(MINI_GTK_HOST)\n" + begin))
+    for before, after in replacements:
+        if text.count(before) != 1:
+            raise RuntimeError("Review host adaptation: " + before)
+        text = text.replace(before, after)
+    source.write_bytes(text.encode("latin1"))
+    renderer = root / "content/renderer/RenderThreadImpl.cpp"
+    data = renderer.read_bytes()
+    data = data.replace(b'//size_t font_cache_limit;', b'size_t font_cache_limit;')
+    renderer.write_bytes(b'#include "base/system/sys_info.h"\n' + data)
+
+
+def android_interfaces(out):
+    viz = "services/viz/privileged/mojom/compositing/"
+    blink = "third_party/blink/public/mojom/"
+    modules = {viz + "frame_sink_manager": viz + "compositing",
+               blink + "loader/resource_load_info_notifier": blink + "mojom_platform"}
+    pending = [name + ".mojom" for name in modules]
+    inputs = set()
+    while pending:
+        name = pending.pop()
+        if name in inputs:
+            continue
+        if not re.fullmatch(r"[\w/-]+\.mojom", name) or name.startswith("/"):
+            raise ValueError(name)
+        path = root / name
+        if not path.exists():
+            rev = "c252d6a429e2ccfd21d062e643983b145e8bf0a7"
+            print("Supplementing IDL from Chromium", rev, name, flush=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["curl", "-fsSL", "--retry", "2", "--max-time", "30", "-o", str(path),
+                            f"https://raw.githubusercontent.com/chromium/chromium/{rev}/{name}"], check=True)
+        inputs.add(name)
+        pending.extend(re.findall(r'^\s*(?:\[[^\]]+\]\s*)?import\s+"([^"]+)"', path.read_text(), re.M))
+    subprocess.run([sys.executable, "mojo/public/tools/mojom/mojom_parser.py", "--input-root", ".",
+                    "--output-root", out, "--enable-feature", "is_android", "--enable-feature", "is_posix",
+                    "--mojoms", *sorted(inputs)], check=True, cwd=root)
+    for name, mapping in modules.items():
+        for options in (["--generate_non_variant_code"], ["--generate_non_variant_code", "--generate_message_ids"], []):
+            subprocess.run([sys.executable, generator, "-o", out, "generate", "-g", "c++",
+                            "--bytecode_path", "templates", "--typemap", "gen/" + mapping + "__type_mappings",
+                            *options, "./" + name + ".mojom"], cwd=root, check=True)
+    print("Android callback bindings regenerated from", len(inputs), "IDL sources", flush=True)
+
+
 def prepare_target(target):
     out = "gen-" + target
     (root / out / "build").mkdir(parents=True, exist_ok=True)
@@ -77,6 +140,7 @@ gtk = []
 if os.environ.get("WITH_GTK") == "true":
     gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
 results = {}
+patch_host()
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
     out = prepare_target(target)
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=4", "-I" + out]
@@ -86,11 +150,17 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
     if target == "linux":
         opts += ["-DV8_TARGET_ARCH_X64", "-DV8_TARGET_OS_LINUX", "-DOS_LINUX_FOR_WIN", "-DUSE_AURA", "-DUSE_OZONE"]
         if gtk:
-            opts += ["-DUSE_GLIB", *gtk]
+            opts += ["-DMINI_GTK_HOST", "-DUSE_GLIB", *gtk]
     else:
         opts += ["-DV8_TARGET_ARCH_ARM64", "-DV8_TARGET_OS_ANDROID", "-DANDROID"]
+        try:
+            android_interfaces(out)
+        except subprocess.CalledProcessError as ex:
+            results["android-bindings"] = {"status": ex.returncode, "command": ex.cmd}
+            print("Android IDL generation failed", ex.returncode, flush=True)
     for unit in ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
-                 "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp"):
+                 "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp",
+                 "content/common/ThreadCall.cpp", "content/browser/MbWebview.cpp"):
         name = target + "-" + Path(unit).stem
         argv = [compiler, *opts, "-c", unit, "-o", "../" + name + ".o"]
         proc = subprocess.run(argv, cwd=root, capture_output=True, text=True, errors="replace")
