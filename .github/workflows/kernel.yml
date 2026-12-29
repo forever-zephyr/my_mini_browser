@@ -122,6 +122,13 @@ jobs:
           if [[ -n "$REPAIR" ]]; then cp "replacement/kernel$REPAIR.txt" combined/; fi
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
           curl -fsSL --retry 3 -o combined/mb.h "https://raw.githubusercontent.com/weolar/miniblink132/$rev/mbvip/core/mb.h"
+          mkdir combined/curl
+          for name in curl curlver easy header mprintf multi options stdcheaders system typecheck-gcc urlapi websockets; do
+            curl -fsSL --retry 3 -o "combined/curl/$name.h" "https://raw.githubusercontent.com/weolar/miniblink132/$rev/third_party/libcurl/include/curl/$name.h"
+          done
+          cd combined
+          openssl req -x509 -nodes -newkey rsa:2048 -keyout test.key -out test.crt -days 1 \
+            -subj '//CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
       - shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1

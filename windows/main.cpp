@@ -2,24 +2,26 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
+#include <commdlg.h>
+#include <thread>
 #include <string>
 #include <string_view>
 #include <cstdio>
 #include "mb.h"
-#include "../core/browser.hpp"
+#include "../core/webdav.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 namespace {
-HWND window, field, page, buttons[5];
+HWND window, field, page, buttons[6];
 HFONT font, icons;
 mbWebView view;
 int dpi = 96;
 bool checking, verified;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
-const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往"};
-const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974"};
+const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往", L"书签与设置"};
+const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974", L"\uE712"};
 constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
@@ -34,6 +36,7 @@ std::wstring wide(const char* value) {
     result.pop_back();
     return result;
 }
+#include "settings.inc"
 std::string typed() {
     std::wstring value(GetWindowTextLengthW(field) + 1, 0);
     int n = GetWindowTextW(field, value.data(), static_cast<int>(value.size()));
@@ -61,6 +64,10 @@ void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL for
     EnableWindow(buttons[1], forward);
 }
 void home() {
+    if (!settings.home.empty()) {
+        mbLoadURL(view,settings.home.c_str());
+        return;
+    }
     SetWindowTextW(field, L"");
     mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><title>新标签页</title><style>
@@ -77,9 +84,9 @@ void layout() {
     RECT rc{};
     GetClientRect(window, &rc);
     int w = rc.right, h = rc.bottom;
-    for (int i=0; i<5; ++i)
-        MoveWindow(buttons[i], i==4 ? w-px(50) : px(8 + i*38), px(10), px(36), px(36), TRUE);
-    MoveWindow(field, px(178), px(17), std::max(1,w-px(247)), px(24), TRUE);
+    for (int i=0; i<6; ++i)
+        MoveWindow(buttons[i], i>=4 ? w-px(i==4 ? 88 : 46) : px(8 + i*38), px(10), px(36), px(36), TRUE);
+    MoveWindow(field, px(178), px(17), std::max(1,w-px(285)), px(24), TRUE);
     MoveWindow(page, 0, px(56), w, std::max(1,h-px(56)), TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
@@ -110,14 +117,14 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto pen=CreatePen(PS_SOLID,1,RGB(207,220,227));
         auto old=SelectObject(dc,pen);
         auto brush=SelectObject(dc,GetStockObject(WHITE_BRUSH));
-        RoundRect(dc,px(162),px(9),rc.right-px(58),px(47),px(25),px(25));
+        RoundRect(dc,px(162),px(9),rc.right-px(96),px(47),px(25),px(25));
         SelectObject(dc,brush); SelectObject(dc,old); DeleteObject(pen);
         EndPaint(h,&ps); return 0;
     }
     case WM_DRAWITEM: {
         auto* item=reinterpret_cast<DRAWITEMSTRUCT*>(l);
         int i=int(item->CtlID)-commands;
-        if (i<0 || i>=5) break;
+        if (i<0 || i>=6) break;
         HDC dc=item->hDC; RECT r=item->rcItem;
         int saved=SaveDC(dc);
         SetDCBrushColor(dc,background);
@@ -140,8 +147,21 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case commands+2: mbReload(view); return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
+        case commands+5:
+            try { showMenu(); } catch (const std::exception& e) { report(e.what()); }
+            return 0;
         }
         break;
+    case syncDone:
+        if (!transfer.joinable()) return 0;
+        transfer.join();
+        EnableWindow(buttons[5],TRUE);
+        if (!transferError.empty()) report(transferError.c_str());
+        else try {
+            if (downloading) applySettings();
+            MessageBoxW(h,downloading ? L"配置已下载" : L"配置已上传",L"WebDAV",MB_OK);
+        } catch (const std::exception& e) { report(e.what()); }
+        return 0;
     case focusAddress:
         SetFocus(field); SendMessageW(field,EM_SETSEL,0,-1); return 0;
     case navigate: {
@@ -183,7 +203,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     title(0,nullptr,nullptr);
     font=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     icons=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe MDL2 Assets");
-    for (int i=0;i<5;++i)
+    for (int i=0;i<6;++i)
         buttons[i]=CreateWindowW(L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,
             window,reinterpret_cast<HMENU>(INT_PTR(commands+i)),instance,nullptr);
     EnableWindow(buttons[0],FALSE); EnableWindow(buttons[1],FALSE);
@@ -204,8 +224,28 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
         mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
-    } else home();
+        try {
+            auto checkDir=mini::fs::temp_directory_path()/(L"mmb-check-"+std::to_wstring(GetCurrentProcessId()));
+            if (!mini::fs::create_directory(checkDir)) return 13;
+            config=checkDir/L"profile.mmb";
+            action(zoomIn);
+            applySettings();
+            if (settings.zoom!=110) return 13;
+            action(zoomReset);
+            mini::fs::remove(config);
+            mini::fs::remove(checkDir);
+        } catch (const std::exception& e) { std::fprintf(stderr,"%s\n",e.what()); return 14; }
+    } else {
+        try {
+            auto folder=environment(L"LOCALAPPDATA");
+            if (folder.empty()) throw std::runtime_error("LOCALAPPDATA unavailable");
+            config=mini::fs::path(folder)/L"MyMiniBrowser"/L"settings.mmb";
+            applySettings();
+        } catch (const std::exception& e) { report(e.what()); }
+        home();
+    }
     mbRunMessageLoop();
+    if (transfer.joinable()) transfer.join();
     if (checking) std::fputs("Exiting GUI\n", stderr);
     RemoveWindowSubclass(page,edit,1);
     mbDestroyWebView(view); DestroyWindow(window); mbUninit();
