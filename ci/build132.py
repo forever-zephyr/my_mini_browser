@@ -70,6 +70,12 @@ def compile_file(item):
     if path.name == "push_registers_asm_x64.cc":
         # This file uses %register operands. clang-cl 19 defaults to Intel syntax.
         args.append("/clang:-masm=att")
+    if name == "skia/skia" and "opts_" in path.name.lower():
+        # Parse both declarations of _xend before Skia's target pragma.
+        args.append("/FIintrin.h")
+    if path == Path("ui/gfx/font_util.cc"):
+        # DirectWrite's header uses std::string but includes only string_view.
+        args.append("/FIstring")
     key = sha256(version + repr((args, path.as_posix())).encode() + (root / path).read_bytes()).hexdigest()
     obj = cache / (key[:20] + ".obj")
     if obj.exists():
