@@ -34,9 +34,30 @@ with (root/"comparison.tsv").open() as f:
     compared = list(csv.DictReader(f, delimiter="\t"))
 assert len(compared) > 900
 assert {row["component"] for row in compared} == {"v8", "third_party/libuv", "third_party/abseil-cpp"}
+headers = set()
+covered = set()
 for item in compared:
     a, b = item["miniblink_sha256"], item["reference_sha256"]
     assert item["result"] == ("missing" if not a or not b else "identical" if a == b else "different")
+    h, k = item["miniblink_header"], item["reference_header"]
+    assert item["header_result"] == ("not_collected" if not h else "no_reference_notice" if not k
+                                     else "identical" if h == k else "different")
+    if h:
+        assert a
+        covered.add(item["component"])
+    if k:
+        assert b
+    if a and a == b:
+        assert h == k
+    headers.update({h, k} - {""})
+assert covered == {row["component"] for row in compared}
+assert {p.name for p in (root/"headers").iterdir()} == {key+".txt" for key in headers}
+for key in headers:
+    data = (root/"headers"/(key+".txt")).read_bytes()
+    assert sha256(data).hexdigest() == key
+    assert (data.startswith(b"/*") and data.endswith(b"*/")) or all(
+        line.lstrip().startswith(b"//") for line in data.splitlines())
+print("Verified opening notice excerpts", len(headers))
 for name in ("LICENSE", "third_party/blink/LICENSE_FOR_ABOUT_CREDITS", "third_party/icu/LICENSE",
              "third_party/skia/LICENSE", "third_party/libuv/include/uv/version.h", "v8/include/v8-version.h"):
     assert root/"texts/weolar/miniblink132"/name in seen, name

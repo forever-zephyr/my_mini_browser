@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52586073629, "cb521b6", "windows-x64-development"),
-    "linux": (52589184878, "80625d3", "linux-x64-development"),
-    "android": (52591607065, "17932f6", "android-arm64-development"),
+    "windows": (52597959702, "68e6c1c", "windows-x64-development"),
+    "linux": (52597506283, "8de7d69", "linux-x64-development"),
+    "android": (52597492209, "8de7d69", "android-arm64-development"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -140,12 +140,29 @@ def sources(inventory, target):
     return result
 
 
+def source_evidence(data):
+    # Keep only the opening comment if it contains a notice. Never bundle a
+    # full implementation file. Hash the unmodified source separately.
+    head = data.removeprefix(b"\xef\xbb\xbf").lstrip()
+    match = re.match(rb"(?:[ \t]*//[^\n]*(?:\n|$))+|/\*.*?\*/", head, re.S)
+    excerpt = match[0] if match else b""
+    key = ""
+    if re.search(rb"copyright|licen[cs]e|permission is hereby granted", excerpt, re.I):
+        key = sha256(excerpt).hexdigest()
+        dest = out/"headers"/(key+".txt")
+        dest.parent.mkdir(exist_ok=True)
+        if not dest.exists():
+            dest.write_bytes(excerpt)
+    return sha256(data).hexdigest(), key
+
+
 def compare(rows, paths, embedded):
     # Comparisons are by original bytes, before platform-specific patches.
     # Matching a version number or a notice filename is not sufficient.
     with (out/"comparison.tsv").open("w", newline="") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
-        writer.writerow(["component", "path", "reference", "miniblink_sha256", "reference_sha256", "result"])
+        writer.writerow(["component", "path", "reference", "miniblink_sha256", "reference_sha256", "result",
+                         "miniblink_header", "reference_header", "header_result"])
         for prefix, (repo, rev) in references.items():
             selected = {p for p in paths if component(p) == prefix}
             other = {}
@@ -159,14 +176,20 @@ def compare(rows, paths, embedded):
                         record(rows, repo, rev, name, tree.extractfile(entry).read())
                         rows[-1]["comparison_only"] = True
                     elif prefix+"/"+name in selected:
-                        other[prefix+"/"+name] = sha256(tree.extractfile(entry).read()).hexdigest()
+                        other[prefix+"/"+name] = source_evidence(tree.extractfile(entry).read())
             count = Counter()
+            headers = Counter()
             for path in sorted(selected):
-                a, b = embedded.get(path), other.get(path)
+                a, h = embedded.get(path, ("", ""))
+                b, k = other.get(path, ("", ""))
                 label = "missing" if not a or not b else "identical" if a == b else "different"
+                header = ("not_collected" if not h else "no_reference_notice" if not k
+                          else "identical" if h == k else "different")
+                headers[header] += 1
                 count[label] += 1
-                writer.writerow([prefix, path, repo+"@"+rev, a, b, label])
+                writer.writerow([prefix, path, repo+"@"+rev, a, b, label, h, k, header])
             print("Comparison", prefix, dict(count), flush=True)
+            print("Opening notices", prefix, dict(headers), flush=True)
 
 
 def notices():
@@ -189,7 +212,7 @@ def notices():
                 continue
             name = "/".join(path.parts[1:])
             if name in paths and component(name) in references:
-                embedded[name] = sha256(tree.extractfile(entry).read()).hexdigest()
+                embedded[name] = source_evidence(tree.extractfile(entry).read())
                 continue
             if not pattern.fullmatch(path.name):
                 if name not in ("third_party/libuv/include/uv/version.h", "v8/include/v8-version.h"):
@@ -231,6 +254,8 @@ provenance.json 记录开发包及源码清单的构建来源。inputs 保存内
 notices.json 记录固定来源、修订和文本摘要。texts 保存候选许可文件和标明来源的文件头摘录，包括未启用的上游组件。外部网络库、FreeType、ICU、Chromium 补充源码、YY-Thunks 的文本单列。FreeType 的声明见项目 DEPENDENCIES.md。
 
 comparison.tsv 对照 MiniBlink 源码与 Chromium 132 所指 V8、Abseil 以及 libuv 1.50.0，比较应用补丁前的同路径原始文件。只要有一侧缺失就标记为 missing。comparison_only 标记的文本只供参考，不能直接认定适用于内含版本。
+
+headers 按原始字节摘要保存上述三组源文件开头的许可或版权注释。comparison.tsv 的 miniblink_header 和 reference_header 对应 headers/<摘要>.txt。header_result 为 not_collected 表示没取到内含声明，no_reference_notice 表示只取到内含声明。只比较首段注释，不覆盖后文、其他文件或全部权利人。声明相同不表示实现相同。
 
 清单不能判断最终链接成员、头文件、运行库和生成数据的全部义务。发布前仍需复核嵌套依赖、修改记录、对应源码和必要的重新链接材料。
 """)
