@@ -6,7 +6,7 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 
 `windows/main.cpp` 使用 Win32 控件和 MiniBlink 子窗口。标题显示版本，工具栏依次提供后退、前进、刷新、主页和前往。按 `Ctrl+L` 聚焦地址栏，输入完整 HTTP 或 HTTPS 网址并回车。省略协议时默认使用 HTTPS。`core/browser.hpp` 负责版本和输入处理。地址栏的协议限制仅对用户输入生效，不能替代网页隔离。
 
-仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需完成网络与证书回归、进程隔离评估、依赖更新和完整许可复核。配置同步和导入导出尚未实现。
+仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需完成网络与证书回归、进程隔离评估、依赖更新和完整许可复核。共享配置模块正在验证，尚未接入窗口。
 
 ## 上游版本
 
@@ -100,3 +100,20 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 - 目标是从源码构建应用依赖。系统编译器、操作系统 SDK 和 Windows 系统 API 仍然需要。Windows GUI 和 Android 应用仍要调用对应平台的系统库。
 
 后续能力和验收条件见 [features.md](features.md)。
+
+## 配置与同步
+
+`core/profile.cpp` 读写 UTF-8 文本，示例如下。
+
+```text
+MMB/1
+home=https://example.org/
+zoom=100
+bookmark=https://example.org/docs
+```
+
+主页留空表示内置页，缩放为 50 到 300 的整数百分比，最多 256 个去重书签。导入先完整解析，再将同目录临时文件原子替换到目标路径。上限为 256 KiB。导出文件只含上面这些设置。网址可能含个人信息，分享前请检查。
+
+`core/webdav.cpp` 使用 HTTPS 文件 URL 和可选的 Basic 认证，不跟随重定向。下载会替换本地配置，建议先导出。上传首次只允许创建，此后使用上次同步的强 ETag 比较版本。冲突时保留本地文件，须先备份本地修改并下载远端版本。服务器若不提供强 ETag，已有文件只可下载。旁边的 `.dav` 文件记录 URL 和版本标记，凭据由调用方运行时传入。
+
+在 Actions 运行 **Static network from source**，再将成功的运行号传给 **Static settings and HTTPS WebDAV** 的 `network_run`。网络构建固定 [OpenSSL 3.5.10](https://github.com/openssl/openssl/tree/938b2b47eb2a7c2d12fd0f23aa14b560249883ca)（Apache 2.0）和 [curl 8.24.0](https://github.com/curl/curl/tree/e84766b621302deca6061aa5687a24e73bfaabbe)（curl 许可），产物附带许可。测试服务仅在运行器回环地址监听，用临时证书、文件和两份客户端配置验证读写、版本冲突和拒绝错误响应。尚待远程运行确认。

@@ -1,0 +1,66 @@
+name: Static settings and HTTPS WebDAV
+on:
+  workflow_dispatch:
+    inputs:
+      network_run:
+        type: string
+        required: true
+        description: Successful source network build on main
+permissions:
+  actions: read
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.network_run }}
+          TARGET: ${{ matrix.target }}
+        run: bash ci/get-network.sh
+      - env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          cc=clang++
+          flags=()
+          if [[ "$TARGET" == android ]]; then
+            cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
+            flags=(-fno-emulated-tls -ftls-model=local-exec)
+          fi
+          "$cc" -std=c++20 -static -Os -Wall -Wextra -ffunction-sections -fdata-sections \
+            -fuse-ld=lld -Wl,--gc-sections -Inet/include "${flags[@]}" core/profile.cpp core/webdav.cpp \
+            tests/profile.cpp net/lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o profile-check
+          if readelf -d profile-check | grep NEEDED; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile-${{ matrix.target }}
+          path: profile-check
+          retention-days: 2
+  verify:
+    needs: build
+    if: "!cancelled()"
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux, android]
+    runs-on: ${{ matrix.target == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: profile-${{ matrix.target }}
+      - run: |
+          chmod +x profile-check
+          openssl req -x509 -nodes -newkey rsa:2048 -keyout test.key -out test.crt -days 1 \
+            -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' 2>/dev/null
+          python3 tests/dav_server.py ./profile-check

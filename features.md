@@ -7,6 +7,7 @@
 implemented 表示该项的指定验证已通过。in progress 表示尚缺验证或实现。planned 表示未开始。deferred 表示暂缓。
 
 ## 当前能力
+- **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子导入导出。HTTPS WebDAV 支持条件创建和强 ETag 更新，待两端静态验证及界面接入。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
 - **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
 - **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源并验证 JavaScript 运算及中文数字格式。完整和精简数据集均通过，精简数据包为 12,425,296 字节。
@@ -18,7 +19,6 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 计划功能
 - **Android 界面与 Linux CLI · planned**　共用 C++ 导航与配置，界面标题显示版本，CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
-- **配置 · planned**　跨端导入导出、HTTPS WebDAV 同步。凭据与导出内容分离，验证导入失败回滚及远端冲突。
 - **分发 · planned**　Linux 提供纯静态可执行文件，检查动态依赖。可由 UPX 处理的可执行文件超过 20 MiB 时压缩并再次测试。单独核对 Windows 系统 DLL 和 Android 平台依赖。
 - **macOS · deferred**　保留平台接口，暂缓界面和产物。
 
@@ -34,3 +34,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　完成 Windows x64 静态内核和 Win32 原型的离线验证，修正主题选择与压缩后的 V8 数据保护，开始核对 Linux 和 Android 移植条件。
 - 2026-12-29　完成双端各八个内核文件的源码编译检查。按目标生成图形接口，补充 Android 回调，拆分 GTK 窗口和位图回调。收紧视图默认权限，重新构建并验证 Win32 原型。
 - 2026-12-29　完成双端 V8 独立静态库及 FreeType 字形验证，修正 ARM64 快照生成和 Bionic 线程局部存储对齐，扩展至各 26 个宿主文件并验证位图数据传递。
+- 2026-12-29　新增共享配置、条件同步和 HTTPS 文件服务回归，启动 Linux 全量编译及双端网络源码构建。

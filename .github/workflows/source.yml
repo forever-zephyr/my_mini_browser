@@ -1,7 +1,7 @@
 name: Source dependencies
 on:
   push:
-    paths: ['ci/curl.cmd', 'ci/inventory.cmd', 'ci/thunks.cmd', 'ci/ffmpeg.sh', 'ci/inventory.py', 'tests/**', '.github/workflows/source.yml']
+    paths: ['ci/curl.cmd', 'ci/inventory.cmd', 'ci/thunks.cmd', 'ci/ffmpeg.sh', 'ci/inventory.py', 'tests/curl.c', 'tests/media.c', 'tests/hb.c', 'tests/thunks.c', '.github/workflows/source.yml']
   workflow_dispatch:
 permissions:
   contents: read
