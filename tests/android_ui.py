@@ -177,7 +177,16 @@ def profile_round_trip():
     # This workflow installed the app on a fresh, dedicated Actions AVD.
     # Leave the user-selected document in Downloads and remove app-private data.
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    adb('shell', 'am', 'force-stop', package)
+    deadline = monotonic() + 20
+    while adb('shell', 'pidof', package, check=False):
+        if monotonic() > deadline:
+            raise RuntimeError('Browser process still running before profile reset')
+        sleep(.3)
     assert adb('shell', 'pm', 'clear', package) == 'Success'
+    # A completed data clear can still have a task scheduled for removal.
+    # Finish it before creating the new isolated profile.
+    adb('shell', 'am', 'force-stop', package)
     start()
     find('·  Mini Browser', 100)
     tap(find('菜单'))
