@@ -1,6 +1,6 @@
 # My Mini Browser
 
-Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
+Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型。Linux x64 和 Android arm64 已分别生成并验证独立的 V8 静态库，完整页面内核仍在移植。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
 
 ## Windows 原型
 
@@ -14,7 +14,8 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 | --- | --- | --- |
 | [weolar/miniblink49](https://github.com/weolar/miniblink49/tree/60e9e0e3d2d2bec8e4625dd1252d9e5ec1125ad7) | `60e9e0e3` | 旧 Win32 工程的网络和媒体依赖验证 |
 | [weolar/miniblink132](https://github.com/weolar/miniblink132/tree/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6) | `191f82c3` | 主要候选内核，先验证 Windows x64 |
-| [unicode-org/icu](https://github.com/unicode-org/icu/tree/c205e7ee49a7086a28b9c275fcfdac9ca3dc815d) | `c205e7ee` | 补齐 132 缺少的 ICU 71.1 数据源 |
+| [unicode-org/icu](https://github.com/unicode-org/icu/tree/c205e7ee49a7086a28b9c275fcfdac9ca3dc815d) | `c205e7ee` | 补齐 ICU 71.1 数据源，ELF 平台使用同版本的标准互斥锁实现 |
+| [FreeType 2.15.0](https://github.com/freetype/freetype/tree/37515cf56ba3349656049edbed89ffc6f6466f2d) | `37515cf5` | ELF 字体静态库，使用 [FreeType Project License](https://github.com/freetype/freetype/blob/37515cf56ba3349656049edbed89ffc6f6466f2d/docs/FTL.TXT) |
 | [Chromium 132.0.6834.111](https://github.com/chromium/chromium/tree/c252d6a429e2ccfd21d062e643983b145e8bf0a7) | `c252d6a4` | 平台编译检查所需的 JNI Zero 头文件、Mojo 解析器、C++ 模板和缺失的接口定义 |
 
 ## 怎样核对源码构建
@@ -29,7 +30,8 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 | [ICU source data](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/icu.yml) | 使用 Unicode 项目源码生成小端资源包 | 检查 `entries.txt`、`SHA256SUMS`，记录本次运行 ID |
 | [V8 snapshot from MiniBlink 132](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/snapshot.yml) | 从 132 的 V8 源码编译 mksnapshot，生成快照和内嵌机器码 | 使用新资源独立执行 JavaScript 和中文数字格式化 |
 | [MiniBlink 132 static kernel](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel.yml) | 直接静态链接其余内核源码与离线页面验证程序 | 检查导入表、DOM 计算的页面标题及进程退出码 |
-| [Linux and Android source inputs](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/ports.yml) | 在 Linux 静态链接并运行共享逻辑测试，使用 NDK 交叉链接 Android arm64，分别生成图形句柄绑定并编译内核入口 | `inventory.json` 记录旧清单字面路径，`port-builds.json` 记录各编译单元的完整命令、返回码和诊断 |
+| [MiniBlink V8 for ELF](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/elf-v8.yml) | 分别编译 Linux 和 Android 的 V8，生成启动资源，合并为静态库并运行独立消费端 | `members.tsv` 对应源码和对象，`runtime.sha256` 校验库和清单，`SHA256SUMS` 校验生成资源 |
+| [Linux and Android source inputs](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/ports.yml) | 编译平台入口、HTML 解析、软件绘制、字体和消息循环，静态链接独立检查程序 | `inventory.json` 记录旧路径，`manifest-*.json` 记录候选源码和平台替换，`port-builds.json` 记录各编译单元的命令、返回码和诊断 |
 
 ### 在 GitHub Actions 从头构建 Windows x64
 
@@ -53,19 +55,41 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 
 ### Linux 与 Android
 
-[远程核对记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52464528915/job/162301196008)显示共享 C++ 测试在 Linux 静态运行通过，Android arm64 已交叉链接，尚未在设备运行。两个平台均未完成浏览器内核移植。
+#### 从源码重建 V8
+
+1. 在 `main` 执行 `ICU source data` 并记录运行 ID。本次使用[精简包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52460453546)。
+2. 在 `MiniBlink V8 for ELF` 分别选择 `linux`、`android`，填写 `icu_run`，首次构建留空其余参数。每端分成 12 组。链接重试时可填 `parts_run` 复用本仓库同目标分片。单个分片失败时追加 `repair`，取值 0 到 11。再次链接可填 `repaired_run` 指定补建任务。公共头或全局编译配置更改后需更新缓存版本并重建全部分片。
+3. GitHub x64 或 ARM64 运行器执行对应架构的 `mksnapshot`。Android 使用 NDK API 26 编译，生成器以 `--no-short-builtin-calls` 避免临时内置代码重映射后在退出时发生地址检查错误。静态库消费端使用 V8 默认设置。
+4. `ci/elf_archive.py` 排除生成器的堆初始化、空快照和空机器码对象，加入目标反序列化实现、汇编、快照及 ICU。验证程序只链接该库和工具链运行库，检查 ELF 架构及动态依赖，在没有外部资源文件的目录运行脚本。Linux 额外静态链接工具链的 `libatomic`。宿主渲染线程通过 `MiniV8SnapshotSize` 取得快照实际长度。
+
+| 目标及运行日志 | 临时开发包 | 库成员 | 解压后 `libminiv8.a` 的 SHA-256 |
+| --- | --- | ---: | --- |
+| [Linux x64](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52489036348/job/162382848136) | [下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52489036348/artifacts/18131780230) | 1,977 | `9aeb84ec458507c30e7155920bf9c00984c51025e5d7867fbf3d1ed20eb5fff7` |
+| [Android arm64](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52489050919/job/162383006518) | [下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52489050919/artifacts/18131885070) | 1,981 | `4f380a5bae0ba809e621dc45cd167d035786a3edc0a96bbca79adc20304344cb` |
+
+两端均输出 `V8 13.2.1010152 - JavaScript and zh-CN Intl: OK`。开发包约于北京时间 2027-01-01 17:15 到期。Linux 的[编译分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52486274410)在首次链接时缺原子运行库。Android 的[初始分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52486288815)遭遇下载超时，已[补建第 1 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52488132430)。最终链接和运行记录见表格。Android 静态 ELF 在 GitHub ARM64 Linux 主机执行，未验证系统框架、APK 或 Android 设备。
+
+#### 宿主与页面渲染
 
 [首次编译入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52467402727)暴露了上游固定关闭 Ozone、Android 继承 Linux 参数和缺少 JNI Zero 头文件等问题。现在按目标分别设置平台宏，从 `ui/gfx/mojom/native_handle_types.mojom` 生成 Linux 原生像素缓冲区或 Android 硬件缓冲区绑定。生成工具为 Python 3.11、PLY、Jinja2 和 MarkupSafe，仅在 Actions 上运行，不链接进应用。生成目录独立，Windows 构建不受影响。
 
 [平台入口检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52469975466/job/162319011077)已在两个目标上编译通过 V8 POSIX 平台文件、图形句柄共享绑定、`mb.cpp`、`RenderThreadImpl.cpp` 和 `ThreadCall.cpp`。Android 使用 223 个 IDL 源文件解析依赖并重新生成帧调度和资源加载回调。无界面模式保留原有 RunLoop，GTK 的初始化、调试窗口和定时器仅在显式选择 GTK 时编译。
 
-[最新的双端编译结果](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52471548632/job/162324183569)在上面五项基础上加入 `MbWebview.cpp`、`OffscreenDisplayClient.cpp` 和 `software_output_device_winlinux.cc`，Linux x64 和 Android arm64 各八项通过。无窗口路径将 Skia 位图和裁剪后的更新区域交给 `mbOnPaintBitUpdated` 回调。回调返回后不能保留位图裸指针。此检查只执行各源文件的编译，未链接内核，也没有验证像素输出或 Android 设备运行。仓库中尚无可用的 Linux CLI 或 APK。
+[早期双端检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52471548632/job/162324183569)曾各编译八个文件。[扩展检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52489700205/job/162384461633)各编译 26 个文件，加入 HTML 分词与解析、目标布局主题、Viz 合成、平台事件、Mojo 绑定、字体缓存、Skia FreeType 后端及 epoll。该次 Linux 字形渲染通过，后续 ARM 作业发现静态程序的线程局部存储对齐不足。
+
+`core/frame.hpp` 在画布锁内复制 32 位像素，最多保留一个待发送帧，单帧上限 64 MiB。后续更新合并裁剪区域，尺寸变化时替换整帧。`ci/offscreen_draw.inc` 将视图编号和拥有像素的对象交给 UI 线程，解除注册表锁后调用 `mbOnPaintBitUpdated`。回调返回后不能继续持有像素指针。此处的组件测试不能证明整个浏览器已经正确输出页面。
+
+[双端组件检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52490729522)已通过。Android 的独立静态测试程序将线程局部存储按 64 字节对齐，`readelf` 显示 TLS 对齐为 `0x40`。两个目标均在各自架构上验证了地址处理、位图复制、裁剪、更新合并和尺寸变化。FreeType 读取运行器上的 DejaVu Sans 并将字母 A 渲染为 22 × 23 像素，两个目标的灰度值之和均为 41,755。该结果覆盖这一份字体和字形。
+
+[视图生命周期回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52491106819)在提交 `71c348c` 上通过。`ci/elf_registry.py` 把上游 `LiveIdDetect.cpp` 对 Win32 临界区的依赖替换为 C++ 可递归互斥锁。测试程序静态链接这份实现，检验跨线程注销视图、同地址重新注册和拒绝旧编号。该次运行还提供[双端 FreeType 库及检查程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52491106819/artifacts/18131668582)和[编译清单与诊断](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52491106819/artifacts/18131778733)。
 
 移植时需要保留 MiniBlink 的进程内绘制扩展。上游 [LayeredWindowUpdater 接口定义](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/services/viz/privileged/mojom/compositing/layered_window_updater.mojom) 只声明共享内存和不带区域的绘制方法。[修改后的 C++ 头文件](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/gen/services/viz/privileged/mojom/compositing/layered_window_updater.mojom.h) 还传递位图、锁、透明度和损坏区域。直接重新生成全部绑定会丢失这些扩展。当前保留可审阅的上游 C++ 实现，后续需要把本进程的位图回调与跨进程接口分开，验证画面、缩放、输入和缓冲区生命周期。
 
-132 的 `fastmake/buildcfg` 指向早期 mb108 目录和 GTK 动态库。Blink 清单 3,713 条字面源路径中有 468 条不匹配，V8 生成清单 571 条中有 472 条不匹配。旧路径可能已改名或移动。需要重新建立目标源码清单，编译各自的 V8 生成工具，生成目标快照和嵌入代码，改掉渲染线程中固定的快照长度。Android 还需要独立的 NDK 平台适配层。不能将 Windows 内嵌代码用于其他 ABI，也不能把 Linux arm64 快照直接算作 Android 构建。
+132 的 `fastmake/buildcfg` 指向早期 mb108 目录和 GTK 动态库。Blink 清单 3,713 条字面路径中有 468 条不匹配，V8 生成清单 571 条中有 472 条不匹配。`ci/elf_manifest.py` 改从 132 工程提取候选路径，按目标替换部分实现。Linux 解析到 7,461 个文件，Android 解析到 7,445 个文件。这些数字只统计路径。完整链接仍需解决 GTK 依赖的窗口与输入实现、POSIX 网络和加密库配置以及剩余组件的平台差异。仓库中尚无可用的 Linux CLI 或 APK。
 
 ## 依赖取舍
+
+- ELF 构建从 FreeType 源码生成静态库，禁用外部压缩和整形依赖。测试以运行器中的 DejaVu Sans 为输入，字体文件不打包。字体产物附带 `FTL.TXT`。Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
 - 49 的 `base/WindowsVersion.cpp` 在 32 位构建中硬编码了 `libcurl_a.lib`。网络测试使用 `build/libcurl`、`node/openssl` 和 `build/zlib` 的源码工程。名为 openssl 的工程实际报告 BoringSSL。旧版 curl 7.61.1、zlib 1.2.11 和 2016 年的 FFmpeg 只用于兼容性验证，未经更新和审查不能处理不受信任的网页。
 - 49 的 `orig_chrome/content/OrigChromeMgr.cpp` 同时引用 FFmpeg 导入库和动态加载路径。静态方案需要移除这两处，并重新链接消费端。MinGW 与 MSVC 的产物分开验证，不交叉替换。上游 FFmpeg 使用 LGPL，静态分发前须准备许可、对应源码和可重新链接的对象。

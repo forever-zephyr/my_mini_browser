@@ -12,7 +12,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源并验证 JavaScript 运算及中文数字格式。完整和精简数据集均通过，精简数据包为 12,425,296 字节。
 - **132 Windows x64 内核 · implemented**　`ci/kernel.py` 分组编译其余内核源码，`ci/link132.py` 直接链接，`ci/page-check.cpp` 已验证离线 DOM、标题回调和退出。应用不需要随附内核 DLL，仍依赖 Windows 系统 API。
 - **Win32 原型 · in progress**　`windows/main.cpp` 提供版本标题、地址栏和基本导航。收紧视图默认权限后 UPX 压缩至 27,948,032 字节，压缩前后的离线窗口检查均通过。下一步验证网络导航、失败提示、权限和证书错误处理，复查上游依赖及隔离措施。
-- **Linux 与 Android · in progress**　共享 C++ 地址处理已通过 Linux 静态运行测试及 Android arm64 交叉链接。`ci/ports.py` 从源码生成目标平台的 Mojo 接口，两端各编译通过八个内核文件，覆盖入口、渲染线程、视图和软件绘制。仍需重建完整源码清单、生成各自的 V8 快照和嵌入机器码、完成宿主适配及链接，验证实际页面和位图回调。
+- **Linux 与 Android 的 V8 静态库 · implemented**　`ci/elf_v8.py`、`ci/elf-link.sh` 和 `ci/elf_archive.py` 为两个目标分别生成快照与内置代码，合并成 `libminiv8.a`。独立静态消费端已在 x64 和 ARM64 运行器通过 JavaScript 和中文格式化验证。Android 使用 NDK 静态 ELF，尚未在设备运行。
+- **FreeType 和位图传递 · implemented**　`ci/elf-fonts.sh` 从源码构建 FreeType 2.15.0。两端通过真实字形渲染测试。`core/frame.hpp` 复制、裁剪和合并 32 位像素更新，单帧上限 64 MiB。组件测试静态链接 MiniBlink 视图注册表，覆盖跨线程注销、旧编号、像素传递和缩放，仍需浏览器页面端到端验证。
+- **Linux 与 Android 页面内核 · in progress**　`ci/elf_manifest.py` 分别解析 7,461 和 7,445 个候选路径。`ci/ports.py` 复用 V8 编译宏，每端已编译 26 个关键文件，覆盖 Mojo、渲染、HTML 解析、软件合成、输入、Skia 字体和 epoll。完整链接仍需解耦旧 GTK 窗口实现、适配网络和其余平台组件，验证页面输出和回调生命周期。
 
 ## 计划功能
 - **Android 界面与 Linux CLI · planned**　共用 C++ 导航与配置，界面标题显示版本，CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
@@ -31,3 +33,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - 2026-12-29　完成两种工具链的媒体静态验证和 V8 源码快照运行验证，加入 132 静态内核工作流。
 - 2026-12-29　完成 Windows x64 静态内核和 Win32 原型的离线验证，修正主题选择与压缩后的 V8 数据保护，开始核对 Linux 和 Android 移植条件。
 - 2026-12-29　完成双端各八个内核文件的源码编译检查。按目标生成图形接口，补充 Android 回调，拆分 GTK 窗口和位图回调。收紧视图默认权限，重新构建并验证 Win32 原型。
+- 2026-12-29　完成双端 V8 独立静态库及 FreeType 字形验证，修正 ARM64 快照生成和 Bionic 线程局部存储对齐，扩展至各 26 个宿主文件并验证位图数据传递。
