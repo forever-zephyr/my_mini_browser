@@ -3,10 +3,12 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 import os
+import re
 import shlex
 import subprocess as sp
 import sys
 import xml.etree.ElementTree as ET
+from elf_manifest import project
 
 target = os.environ["TARGET"]
 if target not in ("linux", "android"):
@@ -22,20 +24,6 @@ cc = str(ndk / "aarch64-linux-android26-clang") if android else "clang"
 cxx = cc + "++"
 ns = "{http://schemas.microsoft.com/developer/msbuild/2003}"
 special = {"mksnapshot.cc", "setup-isolate-deserialize.cc", "snapshot-external.cc", "v8-check.cpp"}
-
-
-def project(name):
-    xml = ET.parse(root / "build" / (name + ".vcxproj"))
-    for item in xml.iter(ns + "ClCompile"):
-        if "Include" not in item.attrib:
-            continue
-        if any((not e.get("Condition") or "Release|x64" in e.get("Condition"))
-               and e.text.lower() == "true" for e in item.findall(ns + "ExcludedFromBuild")):
-            continue
-        path = item.get("Include").replace("\\", "/")
-        if not path.startswith("../../"):
-            raise ValueError(path)
-        yield Path(path[6:])
 
 
 def sources():
@@ -107,6 +95,15 @@ def compile_part(index):
     for src in units:
         if src.suffix not in (".c", ".cpp", ".cc") or not (root / src).is_file():
             raise ValueError(f"Missing or unexpected source: {src}")
+    for file in (root / "gen/v8x64win/src/inspector/protocol").glob("*"):
+        if file.suffix in (".h", ".cpp"):
+            file.write_bytes(file.read_bytes().replace(b"inspector_protocol\\crdtp/", b"inspector_protocol/crdtp/"))
+    isolate = root / "v8/src/execution/isolate.cc"
+    code = isolate.read_text(encoding="utf-8-sig").replace("#include <windows.h>", "")
+    code, count = re.subn(r"    char output\[1[02]0\] = \{ 0 \};\n    sprintf[^\n]+\n    OutputDebugStringA\(output\);", "", code)
+    if count != 2:
+        raise ValueError("Review isolate diagnostics")
+    isolate.write_text(code)
     if android:
         asm = root / "v8/src/heap/base/asm/arm64/push_registers_asm_arm64.cc"
         asm.write_bytes(asm.read_bytes().replace(b"defined(_M_ARM64)", b"defined(__aarch64__)"))
@@ -121,6 +118,8 @@ def compile_part(index):
         args += opts
         if "icu" in path.parts:
             args += ["-DU_COMMON_IMPLEMENTATION", "-DU_I18N_IMPLEMENTATION", "-DU_IO_IMPLEMENTATION"]
+        if "icu" in path.parts or path.name == "class-debug-readers.cc":
+            args.remove("-fno-rtti")
         if "abseil-cpp" in path.parts:
             args = [arg for arg in args if arg != "-fno-exceptions"]
         args += ["-c", str(path)]
