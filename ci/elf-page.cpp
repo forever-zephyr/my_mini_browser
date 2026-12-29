@@ -2,13 +2,40 @@
 #include <cstdio>
 #include <cstring>
 
+#if defined(__ANDROID__)
+extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
+extern "C" void mmbKeyboardMode(int mode) { std::printf("Keyboard mode %d\n",mode); }
+#endif
 namespace {
 bool title_ok, pixels_ok;
+bool editing;
+mbWebView active;
 const char* network_url;
 void finish() {
     if (title_ok && pixels_ok) mbExitMessageLoop();
 }
 void MB_CALL_TYPE title(mbWebView, void*, const utf8* value) {
+#if defined(__ANDROID__)
+    if (editing && value) {
+        std::printf("Form title: %s\n",value);
+        if (!std::strcmp(value, "Ready")) {
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mbSetFocus(active);
+                mbFireMouseEvent(active,MB_MSG_MOUSEMOVE,320,240,0);
+                mbFireMouseEvent(active,MB_MSG_LBUTTONDOWN,320,240,MB_LBUTTON);
+                mbFireMouseEvent(active,MB_MSG_LBUTTONUP,320,240,0);
+            },nullptr,400);
+        } else if (!std::strcmp(value,"Focused")) {
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mmbEdit(active,7,1,0,"测试42");
+            },nullptr,250);
+        } else if (!std::strcmp(value,"Typed-测试42")) {
+            title_ok=true;
+            mbExitMessageLoop();
+        }
+        return;
+    }
+#endif
     if (value && std::strcmp(value, network_url ? "Mini-42" : "Blink-42") == 0) title_ok = true;
     finish();
 }
@@ -21,6 +48,12 @@ void MB_CALL_TYPE paint(mbWebView, void*, const void* data, const mbRect*, int w
 void MB_CALL_TYPE load(void* handle, void*) {
     auto view = *static_cast<mbWebView*>(handle);
     mbResize(view, 640, 480);
+    if (editing) {
+        mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><meta charset="utf-8"><title>Ready</title>
+            <input style="position:fixed;inset:10%;height:75%;width:75%"
+                onfocus="document.title='Focused'" oninput="document.title='Typed-'+this.value">)HTML", "about:blank");
+        return;
+    }
     if (network_url) {
         mbLoadURL(view, network_url);
         return;
@@ -33,6 +66,7 @@ int main(int argc, char** argv) {
     if (argc == 2) network_url = argv[1];
     else if (argc != 1) return 4;
 #if defined(__ANDROID__)
+    if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
 #endif
@@ -40,6 +74,7 @@ int main(int argc, char** argv) {
     std::puts("Initializing MiniBlink");
     mbInit(nullptr);
     auto view = mbCreateWebView();
+    active = view;
     if (!view) return 1;
     mbOnTitleChanged(view, title, nullptr);
     mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
@@ -48,12 +83,13 @@ int main(int argc, char** argv) {
     }, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbCallUiThreadAsync(load, &view, nullptr);
-    if (network_url)
+    if (network_url || editing)
         mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr, 12000);
     std::puts("Running view loop");
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
+    if (editing) return title_ok ? 0 : 2;
     std::printf("DOM title %d, green center %d\n", title_ok, pixels_ok);
     return title_ok && pixels_ok ? 0 : 2;
 }

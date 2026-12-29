@@ -10,7 +10,10 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
             auto* web = view->getWebView();
             auto* frame = web ? web->FocusedFrame() : nullptr;
             auto* ime = frame ? frame->GetInputMethodController() : nullptr;
-            if (!ime || ime->TextInputType() == blink::kWebTextInputTypeNone) return;
+            if (!ime || ime->TextInputType() == blink::kWebTextInputTypeNone) {
+                if (getenv("MMB_CHECK_INPUT")) fprintf(stderr, "No editable focus (frame=%d ime=%d)\n", !!frame, !!ime);
+                return;
+            }
             if (action == 12) {
                 ime->FinishComposingText(blink::WebInputMethodController::kKeepSelection);
             } else if (action == 13) {
@@ -26,7 +29,8 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
                     cursor = std::clamp(cursor, 0, length);
                     ime->SetComposition(string, spans, blink::WebRange(), cursor, cursor);
                 } else {
-                    ime->CommitText(string, spans, blink::WebRange(), cursor - length);
+                    bool accepted = ime->CommitText(string, spans, blink::WebRange(), cursor - length);
+                    if (getenv("MMB_CHECK_INPUT")) fprintf(stderr, "IME commit accepted=%d\n", accepted);
                 }
             }
         });

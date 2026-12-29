@@ -12,4 +12,5 @@ else
   test "$TARGET" == android
   test -s app/MiniBrowser-dev.apk
   python3 tests/navigation.py ./page-check
+  MMB_CHECK_INPUT=1 timeout 35 ./page-check --edit
 fi
