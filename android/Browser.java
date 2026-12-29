@@ -345,7 +345,7 @@ public final class Browser extends Activity {
         private InputConnection editor;
         long lastTap=-10000;
         final GestureDetector gestures;
-        private final OverScroller fling=new OverScroller(Browser.this,null,false);
+        private final OverScroller fling=new OverScroller(Browser.this);
         private long gestureTab;
         private int anchorX,anchorY,lastX,lastY;
         private float remainderX,remainderY;
