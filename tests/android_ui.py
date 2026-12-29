@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from time import monotonic, sleep
+from urllib.parse import parse_qs
 import os
 import re
 import struct
@@ -13,6 +14,7 @@ import webapp
 if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('ANDROID_SERIAL') != 'emulator-5554':
     raise SystemExit('This check needs the disposable Actions emulator')
 package = 'org.minibrowser.mmb.dev'
+keyboard = 'org.minibrowser.mmb.testime'
 
 
 def adb(*args, check=True):
@@ -20,16 +22,20 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
-def find(label, timeout=60, *, picker=False, button=False):
+def find(label, timeout=60, *, picker=False, button=False, ime=False):
     deadline = monotonic() + timeout
     texts = []
     while monotonic() < deadline:
         if not adb('shell', 'pidof', package, check=False):
             raise RuntimeError('Browser process exited')
-        dump = adb('exec-out', 'uiautomator', 'dump', '/dev/tty', check=False)
-        if '<hierarchy' in dump and '</hierarchy>' in dump:
-            root = ET.fromstring(dump[dump.index('<hierarchy'):dump.index('</hierarchy>') + 12])
+        tag = 'displays' if ime else 'hierarchy'
+        dump = adb('exec-out', 'uiautomator', 'dump', *(['--windows'] if ime else []), '/dev/tty', check=False)
+        start, end = '<'+tag, '</'+tag+'>'
+        if start in dump and end in dump:
+            root = ET.fromstring(dump[dump.index(start):dump.index(end) + len(end)])
             allowed = {'com.android.documentsui', 'com.google.android.documentsui'} if picker else {package}
+            if ime:
+                allowed = {keyboard}
             nodes = [n for n in root.iter('node') if n.get('package') in allowed]
             texts = [n.get('text') for n in nodes]
             for node in nodes:
@@ -101,8 +107,11 @@ class Page(BaseHTTPRequestHandler):
             style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"
             onfocus="document.title='Field-focused'"
             oninput="document.title='Typed-'+this.value+'-end'"></form>'''
-        elif self.path == '/submit?q=mmb42':
-            self.server.submitted = True
+        elif self.path.startswith('/submit?'):
+            value = parse_qs(self.path.split('?', 1)[1]).get('q')
+            if value not in (['mmb42'], ['测试42']):
+                return self.send_error(422)
+            self.server.submitted = value[0]
             body = '<!doctype html><meta charset=utf-8><title>已提交-42</title>'.encode()
         elif self.path == '/attachment':
             body = bytes(range(256))*512
@@ -215,6 +224,37 @@ def memory(label):
     print('AVD process PSS KiB', label, match[1], flush=True)
 
 
+def chinese_input(server):
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    visit('http://127.0.0.1:8765/form')
+    find('Form-ready')
+    previous = adb('shell', 'settings', 'get', 'secure', 'default_input_method')
+    service = keyboard+'/.TestKeyboard'
+    assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
+    try:
+        adb('shell', 'ime', 'enable', service)
+        adb('shell', 'ime', 'set', service)
+        assert adb('shell', 'settings', 'get', 'secure', 'default_input_method') == service
+        left, footer = center(find('后退'))
+        right, top = center(find('访问'))
+        adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
+        find('Field-focused', 20)
+        for action, value in [('拼音', 'ceshi'), ('候选', '测试'), ('确认', '测试43'),
+                              ('退格', '测试4'), ('追加', '测试42')]:
+            tap(find('测试键'+action, 20, ime=True))
+            find('Typed-'+value+'-end', 20)
+            print('Android IME edit verified', action, value, flush=True)
+        tap(find('测试键提交', 20, ime=True))
+        find('已提交-42', 25)
+        assert server.submitted == '测试42'
+        print('Android IME composition, replacement, deletion and UTF-8 form submission verified', flush=True)
+    finally:
+        if '/' in previous:
+            adb('shell', 'ime', 'set', previous, check=False)
+        adb('shell', 'ime', 'disable', service, check=False)
+        adb('uninstall', keyboard, check=False)
+
+
 def lifecycle(server):
     pid = adb('shell', 'pidof', package)
     server.rotations = 0
@@ -292,6 +332,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'ime':
+            chinese_input(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'lifecycle':
             lifecycle(server)
             server.shutdown()
@@ -344,7 +388,7 @@ try:
         find('Typed-mmb42-end', 20)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
         find('已提交-42', 25)
-        assert server.submitted
+        assert server.submitted == 'mmb42'
         print('Editing, deletion, form submission and UTF-8 navigation passed', flush=True)
         tap(find('后退'))
         find('Form-ready', 25)

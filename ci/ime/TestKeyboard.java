@@ -1,0 +1,47 @@
+package org.minibrowser.mmb.testime;
+
+import android.inputmethodservice.InputMethodService;
+import android.text.InputType;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.widget.Button;
+import android.widget.LinearLayout;
+
+// Disposable AVD only. This keyboard has no permissions, reads no field
+// contents and can send only the fixed edits to the browser test field.
+public final class TestKeyboard extends InputMethodService {
+    private boolean target() {
+        EditorInfo info=getCurrentInputEditorInfo();
+        return info!=null && "org.minibrowser.mmb.dev".equals(info.packageName)
+            && info.inputType==(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            && (info.imeOptions & EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_DONE;
+    }
+    @Override public boolean onEvaluateInputViewShown() { return target(); }
+    @Override public boolean onEvaluateFullscreenMode() { return false; }
+    @Override public View onCreateInputView() {
+        LinearLayout keys=new LinearLayout(this);
+        String[] names={"拼音","候选","确认","退格","追加","提交"};
+        for(int i=0;i<names.length;i++) {
+            int operation=i;
+            Button button=new Button(this);
+            button.setText(names[i]);
+            button.setContentDescription("测试键"+names[i]);
+            button.setOnClickListener(v->edit(operation));
+            keys.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        return keys;
+    }
+    private void edit(int operation) {
+        InputConnection editor=getCurrentInputConnection();
+        if (editor==null || !target()) return;
+        switch (operation) {
+            case 0: editor.setComposingText("ceshi",1); break;
+            case 1: editor.setComposingText("测试",1); break;
+            case 2: editor.commitText("测试43",1); break;
+            case 3: editor.deleteSurroundingText(1,0); break;
+            case 4: editor.commitText("2",1); break;
+            case 5: editor.performEditorAction(EditorInfo.IME_ACTION_DONE); break;
+        }
+    }
+}
