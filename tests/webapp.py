@@ -14,6 +14,30 @@ import sys
 title = 'Basket-42'
 summary = '合计 42 元'
 routes = [('#traverse', 'Basket-forward'), ('#limit', 'History-branch-2')]
+# Optional diagnostics for repeated cold document loads. Keep the same modules
+# and real POST, and never retry a failed or stalled iteration.
+watch = '''<script>
+  const step = Number(new URL(location.href).searchParams.get('step'));
+  let stage = 'waiting';
+  addEventListener('error', e => {
+    stage = e.target instanceof HTMLScriptElement ? 'module-error' : 'script-error';
+  }, true);
+  addEventListener('unhandledrejection', () => stage = 'rejection');
+  addEventListener('DOMContentLoaded', () => {
+    if (stage === 'waiting') stage = 'dom-ready';
+  });
+  const start = performance.now();
+  const poll = setInterval(() => {
+    if (document.title === 'Basket-42') {
+      clearInterval(poll);
+      if (step < REPEATS) location.replace('/app?step=' + (step+1));
+      else document.title = 'Completed-' + step;
+    } else if (performance.now()-start > 12000) {
+      clearInterval(poll);
+      document.title = 'Stopped-' + step + '-' + stage + '-' + document.readyState + '-' + document.title;
+    }
+  }, 80);
+</script>'''
 assets = {
     '/app': ('text/html', '''<!doctype html><meta charset="utf-8">
       <title>Loading basket</title><main>Loading</main>
@@ -111,6 +135,11 @@ class Basket(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.server.repeats > 1 and self.path.startswith('/app?step='):
+            self.server.loaded.append('/app')
+            mime, html = assets['/app']
+            monitor = watch.replace('REPEATS', str(self.server.repeats))
+            return self.reply(mime, html.replace('<script type="module"', monitor+'<script type="module"'))
         if self.path != '/favicon.ico':
             self.server.loaded.append(self.path)
         if self.path not in assets:
@@ -132,15 +161,19 @@ class Basket(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def site():
+def site(repeats=1):
     with ThreadingHTTPServer(('127.0.0.1', 0), Basket) as server:
         server.loaded, server.receipts = [], []
+        server.repeats = repeats
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server.server_port
-            assert sorted(server.loaded) == sorted(assets) and len(server.receipts) == 1, (server.loaded, server.receipts)
+            assert sorted(server.loaded) == sorted(list(assets)*repeats) and len(server.receipts) == repeats, (
+                server.loaded, server.receipts)
             print('Module import, Fetch, canvas, history, WebCrypto and UTF-8 JSON POST verified', flush=True)
         finally:
+            if repeats > 1:
+                print('Repeated application receipts', len(server.receipts), 'last paths', server.loaded[-8:], flush=True)
             server.shutdown()
 
 

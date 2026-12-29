@@ -25,7 +25,7 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
-def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None):
+def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None, stop=None):
     deadline = monotonic() + timeout
     texts = []
     while monotonic() < deadline:
@@ -47,6 +47,8 @@ def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None
                 sleep(.5)
                 continue
             texts = [n.get('text') for n in nodes]
+            if stop and any(stop in value for value in texts if value):
+                raise RuntimeError(('Page reported a stalled step', texts))
             for node in nodes:
                 if button:
                     if (node.get('class') == 'android.widget.Button' and node.get('text') == label
@@ -647,6 +649,16 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'history':
             history()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'modules':
+            initial = processes()
+            with webapp.site(repeats=40) as port:
+                adb('reverse', 'tcp:8767', f'tcp:{port}')
+                visit('http://127.0.0.1:8767/app?step=1')
+                find('·  Completed-40', 240, stop='·  Stopped-')
+                assert processes() == initial
+                memory('after-modules')
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('stability', 'endurance'):
