@@ -16,13 +16,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 06:33 至 07:06 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
+三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 06:33 至 07:32 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · 1b6ebf4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572/artifacts/18189523705)，运行 `MyMiniBrowser.exe` | `5eb4b97d9f70617f940036fa2e823cc75cd0bbdff2fa6678bdf4665c64a0c5d3` |
 | [Linux x64 · cd4639e](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630/artifacts/18188469542)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `64c7324288ea8df83a02f9842f5171e2e0f08f7ff11b5da35dc4e72b399db0af` |
-| [Android arm64 · 33c7700](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633220820) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633220820/artifacts/18191212869)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `65541386a83de376a234b295ff036e8cc01751870b393d3cd770a3c1da8a7ed5` |
+| [Android arm64 · 226f0c4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52637313047) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52637313047/artifacts/18193492034)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `f9ec62dff519c278e1046656dcf006623586d9feb3262c5e949fdab058b8f984` |
 
 解压后可以用下表核对单个文件。
 
@@ -30,11 +30,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,549,632 | `9386cca39386545ab2c2719959f52dae0df4abfc76a344c1409bc12f2b71e17c` |
 | `mmb` | 34,044,280 | `b52dfe6d663d245ef17a6b2c24e5645436d2bcbf3581d3f8916e2cc8eae7a5a0` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `9c41998aaecac8144df926a76d4d99b2e38bf6f571f0a3aa81f4b759f482d7b5` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `5adcc35ebea6d033037b0437a998c8d57a911284ad55946d3222a65caba459c3` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,814,656 字节压缩至 28,549,632 字节。已通过[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629758417)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629772631)检查。
 - Linux 基于 `072b619` 重编网页通信、共享内存、管道和网页存储相关文件。UPX 将静态程序从 90,300,712 字节压缩至 34,044,280 字节。已通过[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628509890)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628538779) 检查。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。已完成[模拟器验证](#android-14-模拟器验证--33c7700)，真机启动、内存和多页稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。已完成[模拟器验证](#android-14-模拟器验证--226f0c4)，真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -368,6 +368,23 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 页面进程退出后，点“重新访问”会用新进程重开原地址，未保存的表单和脚本状态无法恢复。返回键可能退回前一页或将应用移入后台。菜单中的“退出浏览器”需要确认，确认后关闭所有页面并移除当前任务，再次打开会从主页开始。配置、缩放和书签仍保留。
 
 快速关闭再新建标签时，如果要用的页面服务还没退出，标题会显示“正在等待上一页退出…”。[标签管理器](android/Pages.java)通过 Android 的 [Binder 退出通知](https://developer.android.com/reference/android/os/IBinder#linkToDeath(android.os.IBinder.DeathRecipient,%20int))等待旧进程结束，再绑定同一服务。等待时可以关闭新标签。已经发出的访问不会自动重试。
+
+### Android 14 模拟器验证 · 226f0c4
+
+拖动网页可以纵向阅读，在横向列表或宽表格内也能左右滑动。快速滑动后松手会继续滚动。点一下可停止惯性，下一次点按才会触发网页点击。打开菜单、切页、调整窗口或离开应用会结束这次滚动。
+
+[Android 界面](android/Browser.java)按屏幕与位图的宽高比例分别换算位移，保留不足一个像素的余量。松手后的位移由系统 [OverScroller](https://developer.android.com/reference/android/widget/OverScroller) 计算。[页面服务](android/host.cpp)把起点和两轴位移交给 [Blink 手势适配](ci/android-scroll.inc)，同一次滑动只在开始时选择滚动区域。这里实现的是滚动手势，网页的多指触摸、双指缩放和拖放尚未验证。
+
+[旧版普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52636409479/job/162887156119)使用桌面滚轮接口，每次位移都按一个滚轮刻度处理。把手指缓慢向上移动约 240 个 CSS 像素，网页滚动了 5,500 像素。[新版普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52637681366/job/162891376873)在同样的 589 × 959 视口下得到以下结果。
+
+| 操作 | 实测位移（CSS 像素） | 同时核对 |
+| --- | ---: | --- |
+| 1.1 秒慢拖 | 页面纵向 249 | 屏幕中央显示原先位于下方的红色标记 |
+| 嵌套区域内先纵向后横向拖动 | 纵向 250，横向 170 | 外层页面保持在 249 |
+| 同样距离快速滑动后松手 | 页面纵向 968 | 滚动事件持续 951 毫秒 |
+| 快速滑动后点按停止 | 页面纵向 255 | 第一次点按未触发网页点击，第二次点按计数为 1 |
+
+在第二页滑动后切回第一页，外层位置、内层两个方向的位置和点击计数都保留，服务器只收到两次页面请求。[静态 NDK 程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52637313047/job/162890926820)另在 ARM64 Linux 运行器验证了 7、42、88 像素的连续位移合计 137 像素。结束这次手势后，新的手势只把内层区域横向移动了 51 像素。这些测试均未使用 Android 真机。
 
 ### Android 14 模拟器验证 · 33c7700
 

@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52628871572, "1b6ebf40c0ac6546d6da896a0678a2f287404240", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52627987630, "cd4639e645580ebb88305fa42621eabbbb429a4d", "linux-x64-development", "mmb"),
-    "android": (52633220820, "33c770055a89d57a55c7ebf484eaeb606cc12f16", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52637313047, "226f0c48981a850b890c0e90178847a8a726114b", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,6 +105,9 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
+    for symbol in ("mmbScroll", "mmbEdit"):
+        # Count defined C functions only, excluding local lambdas and imports.
+        counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
     # Match the start of the defined function name, excluding references in
     # nested lambdas. Both ELF toolchains use the Itanium C++ ABI.
     for key, prefix in (("mini::sites::list", b"_ZN4mini5sites4list"),

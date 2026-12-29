@@ -25,6 +25,8 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mini::sites::list"] > 0
         assert symbols["matches"]["mini::sites::erase"] > 0
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
+        for function in ("mmbScroll", "mmbEdit"):
+            assert symbols["matches"][function] == int(target == "android"), symbols
         assert not symbols["matches"]["DefaultPlatformWrap"]
         assert not symbols["matches"]["nodeCreateDefaultPlatform"]
 print("Verified package links, commit IDs, member sizes, ZIP and executable hashes against README")
@@ -39,6 +41,8 @@ for row in evidence["inventories"]:
         assert row["run"] == evidence["packages"][row["target"]]["run"]
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "mojo/public/cpp/system/wait.cc"} <= set(path.read_text().splitlines())
+        if row["target"] == "android":
+            assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp"} <= set(path.read_text().splitlines())
 for target in evidence["packages"]:
     assert counts[target, "kernel"] == 20
     assert counts[target, "v8"] == (12 if target == "windows" else 1)
