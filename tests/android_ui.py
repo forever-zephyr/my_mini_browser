@@ -465,12 +465,13 @@ def storage():
         tap(find('1  ·  Storage-reload'))
         find('·  Storage-reload')
         assert processes() == current
+        load('merge')
         reopen()
         load('resume')
         load('clear')
         reopen()
         load('empty')
-        assert store.visits == ['write', 'reload', 'second', 'resume', 'clear', 'empty']
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'resume', 'clear', 'empty']
 
 
 def history():

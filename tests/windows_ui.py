@@ -236,6 +236,7 @@ if sys.argv[2:] == ['storage']:
                     storage('second')
                     post(main, 0x111, 113)
                     wait('original tab retained', lambda: visible_page() == first and 'Storage-reload' in text(main))
+                    storage('merge')
                 elif step == 'resume':
                     storage('clear')
                 post(main, WM_CLOSE)
@@ -244,7 +245,8 @@ if sys.argv[2:] == ['storage']:
                 if app.poll() is None:
                     app.kill()
                     app.wait(timeout=10)
-        assert store.visits == ['write', 'reload', 'second', 'resume', 'clear', 'empty']
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'resume', 'clear', 'empty']
+        assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
     sys.exit(0)
 
 

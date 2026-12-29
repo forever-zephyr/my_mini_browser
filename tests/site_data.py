@@ -1,12 +1,13 @@
 """Exercise actual Web Storage using only synthetic data on a loopback origin."""
 from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Barrier, Thread
 
 
 document = r'''<!doctype html><meta charset=utf-8><script>
@@ -15,7 +16,7 @@ function check(ok, what) { if (!ok) throw new Error(what); }
 try {
   const local = window.localStorage, session = window.sessionStorage;
   const text = "我的购物单 📒\n待办 42";
-  check(session.getItem("tab") === (stage === "reload" ? "first" : null), "tab");
+  check(session.getItem("tab") === (["reload", "merge"].includes(stage) ? "first" : null), "tab");
   if (stage === "write" || stage === "empty") {
     check(local.length === 0, "not-empty");
   } else {
@@ -35,8 +36,29 @@ try {
   } else if (stage === "second") {
     session.setItem("tab", "second");
     local.setItem("theme", "night");
+  } else if (stage === "merge") {
+    local.setItem("paper", "grid");
   } else if (stage === "resume") {
     check(local.getItem("theme") === "night", "second-tab");
+    check(local.getItem("paper") === "grid", "first-tab");
+  } else if (stage === "left" || stage === "right") {
+    // Both processes must have read the old data before either can modify it.
+    const both = new XMLHttpRequest();
+    both.open("GET", "/ready", false);
+    both.send();
+    check(both.status === 204, "barrier");
+    local.setItem(stage, stage + "-saved");
+  } else if (stage === "both") {
+    for (const k of ["left", "right"]) check(local.getItem(k) === k+"-saved", k);
+    local.setItem("", "零\u0000一");
+    local.setItem("marker", "--mb-sep--\n");
+    local.setItem("sentinel", "--mb-ept--");
+    local.setItem("unit", "\ud800");
+  } else if (stage === "special") {
+    check(local.getItem("") === "零\u0000一", "empty-key");
+    check(local.getItem("marker") === "--mb-sep--\n", "separator");
+    check(local.getItem("sentinel") === "--mb-ept--", "sentinel");
+    check(local.getItem("unit") === "\ud800", "utf16");
   } else if (stage === "clear") {
     local.clear();
     check(local.length === 0, "clearing");
@@ -48,7 +70,13 @@ try {
 
 class Site(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ('/write', '/read', '/second', '/resume', '/clear', '/empty'):
+        if self.path == '/ready':
+            self.server.barrier.wait(timeout=10)
+            self.send_response(204)
+            self.end_headers()
+            return
+        if self.path not in ('/write', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
+                             '/left', '/right', '/both', '/special'):
             return self.send_error(404)
         stage = self.path[1:]
         if stage == 'write' and self.server.visits:
@@ -67,6 +95,7 @@ class Site(BaseHTTPRequestHandler):
 def site():
     with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:
         server.visits = []
+        server.barrier = Barrier(2)
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server
@@ -93,9 +122,28 @@ def linux(exe, delay):
         load('write')
         load('empty', 'two')
         load('read')
+        assert server.visits == ['write', 'empty', 'read']
+        if not delay:
+            path, = (root/'one'/'LocalStorage').glob('*.localsto')
+            # Legacy format from the fixed upstream. A read alone must not
+            # rewrite it. First successful mutations migrate the document.
+            sep = b'--mb-sep--\n'
+            old = sep.join(['草稿'.encode(), '我的购物单 📒\n待办 42'.encode(),
+                             b'blank', b'--mb-ept--', b''])
+            path.write_bytes(old)
+            load('read')
+            assert path.read_bytes() == old
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(load, ('left', 'right')))
+            assert sorted(server.visits[4:]) == ['left', 'right']
+            assert path.read_bytes().startswith(b'\xffMMBLS1\n')
+            load('both')
+            load('special')
+            print('Legacy data, concurrent writers and UTF-16 round trip verified', flush=True)
         load('clear')
         load('empty')
-        assert server.visits == ['write', 'empty', 'read', 'clear', 'empty']
+        assert server.visits[-2:] == ['clear', 'empty']
+        assert not list((root/'one'/'LocalStorage').glob('*.localsto'))
 
 
 if __name__ == '__main__':
