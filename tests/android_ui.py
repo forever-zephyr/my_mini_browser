@@ -222,6 +222,7 @@ def memory(label):
     match = re.search(r'TOTAL PSS:\s*(\d+)', report)
     assert match, 'Missing process memory snapshot'
     print('AVD process PSS KiB', label, match[1], flush=True)
+    return int(match[1])
 
 
 def chinese_input(server):
@@ -287,6 +288,53 @@ def history():
             print('Android scripted history verified', expected, path, flush=True)
 
 
+def fill_tabs(load):
+    for n in (2, 3, 4):
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser')
+        load()
+        assert find('标签页').get('text') == str(n)
+
+
+def close_extra_tabs():
+    for n in (3, 2, 1):
+        tap(find('标签页'))
+        tap(find('关闭当前页'))
+        assert find('标签页').get('text') == str(n)
+
+
+def stability(server):
+    # Opt-in only. Keep the first document and process alive while cycling
+    # through 12 independent dynamic applications in three other tabs.
+    pid = adb('shell', 'pidof', package)
+    server.rotations = 0
+    visit('http://127.0.0.1:8765/rotate')
+    find('Session-0')
+    screen(False)
+    memory('baseline')
+
+    def application():
+        with webapp.site() as port:
+            adb('reverse', 'tcp:8767', f'tcp:{port}')
+            visit('http://127.0.0.1:8767/app#limit')
+            find('·  History-branch-2', 35)
+            assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/branch'
+
+    samples = []
+    for cycle in range(1, 5):
+        fill_tabs(application)
+        peak = memory(f'four-{cycle}')
+        close_extra_tabs()
+        find('Session-'+str(cycle-1))
+        adb('shell', 'input', 'tap', *screen(False))
+        find('Session-'+str(cycle))
+        assert adb('shell', 'pidof', package) == pid and server.rotations == 1
+        sleep(3)
+        samples.append((peak, memory(f'after-close-{cycle}')))
+    print('Twelve dynamic tabs opened and closed, original page still live. Four/one PSS KiB:', samples, flush=True)
+
+
 def lifecycle(server):
     pid = adb('shell', 'pidof', package)
     server.rotations = 0
@@ -312,18 +360,12 @@ def lifecycle(server):
     find('Session-4', 20)
     assert adb('shell', 'pidof', package) == pid and server.rotations == 1
     print('Page pixels, rotation, live script and background resume verified', flush=True)
-    for n in (2, 3, 4):
-        tap(find('标签页'))
-        tap(find('新建标签页'))
-        find('·  Mini Browser')
+    def plain_page():
         visit('http://127.0.0.1:8765/page')
         find('Android-42')
-        assert find('标签页').get('text') == str(n)
+    fill_tabs(plain_page)
     memory('four')
-    for n in (3, 2, 1):
-        tap(find('标签页'))
-        tap(find('关闭当前页'))
-        assert find('标签页').get('text') == str(n)
+    close_extra_tabs()
     find('Session-4')
     adb('shell', 'input', 'tap', *screen(False))
     find('Session-5', 20)
@@ -366,6 +408,10 @@ try:
         print('Native engine delivered start page title', flush=True)
         if os.getenv('MMB_UI_SUITE') == 'history':
             history()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'stability':
+            stability(server)
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'ime':
