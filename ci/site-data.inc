@@ -1,0 +1,159 @@
+// Compiled inside content/browser/DomStorageProviderImpl.cpp on the runner.
+// A storage area belongs to one Blink sequence. Never retain the renderer's
+// StorageAreaMap: clear() replaces it, and the owning frame can disappear.
+class StorageAreaImpl {
+    using Text = std::u16string;
+    using Bytes = WTF::Vector<uint8_t>;
+    using Items = std::map<Text, Text>;
+    static constexpr size_t quota = ::blink::mojom::blink::StorageArea::kPerStorageAreaQuota;
+    // All three targets are little endian. Keep JS UTF-16 code units verbatim.
+    static constexpr std::string_view magic = "\xffMMBLS1\n";
+    static constexpr size_t maxFile = 5 * quota + 32;
+    bool local;
+    base::FilePath path;
+    bool cleared = false;
+    bool nonempty = false;
+    bool beforeClear = false;
+    std::map<Text, std::optional<Text>> pending;
+
+    static Text decode(const Bytes& bytes) {
+        // Blink prefixes a local key/value with StorageFormat::UTF16 or Latin1.
+        if (bytes.empty()) return {};
+        if (bytes[0] == 1) return Text(bytes.data()+1, bytes.data()+bytes.size());
+        Text result((bytes.size()-1)/2, u'\0');
+        if (!result.empty()) memcpy(result.data(), bytes.data()+1, result.size()*2);
+        return result;
+    }
+    static Bytes encode(const Text& text) {
+        Bytes result;
+        result.resize(1+text.size()*2);
+        result[0] = 0;
+        if (!text.empty()) memcpy(result.data()+1, text.data(), text.size()*2);
+        return result;
+    }
+    static bool take(std::string_view& data, Text& text, bool legacy) {
+        if (legacy) {
+            constexpr std::string_view sep = "--mb-sep--\n";
+            size_t n = data.find(sep);
+            if (n == data.npos) return false;
+            if (data.substr(0,n) != "--mb-ept--" &&
+                !base::UTF8ToUTF16(data.data(), n, &text)) return false;
+            data.remove_prefix(n+sep.size());
+        } else {
+            uint32_t size;
+            if (data.size() < sizeof(size)) return false;
+            memcpy(&size, data.data(), sizeof(size));
+            data.remove_prefix(sizeof(size));
+            if (size > data.size()/2 || size > quota/2) return false;
+            text.resize(size);
+            if (size) memcpy(text.data(), data.data(), size*2);
+            data.remove_prefix(size*2);
+        }
+        return true;
+    }
+    static void append(std::string& data, const Text& text) {
+        uint32_t size = static_cast<uint32_t>(text.size());
+        data.append(reinterpret_cast<const char*>(&size), sizeof(size));
+        data.append(reinterpret_cast<const char*>(text.data()), size*2);
+    }
+    bool read(Items& items) const {
+        if (!base::PathExists(path)) return true;
+        std::string bytes;
+        if (!base::ReadFileToStringWithMaxSize(path, &bytes, maxFile)) return false;
+        std::string_view data(bytes);
+        bool legacy = !data.starts_with(magic);
+        if (!legacy) data.remove_prefix(magic.size());
+        size_t used = 0;
+        while (!data.empty()) {
+            Text key, value;
+            if (!take(data, key, legacy) || !take(data, value, legacy)) return false;
+            used += 2*(key.size()+value.size());
+            if (used > quota || !items.emplace(std::move(key), std::move(value)).second) return false;
+        }
+        return true;
+    }
+    bool write(const Items& items) const {
+        if (items.empty()) return base::DeleteFile(path);
+        std::string bytes(magic);
+        size_t used = 0;
+        for (const auto& [key,value] : items) {
+            used += 2*(key.size()+value.size());
+            if (used > quota) return false;
+            append(bytes, key);
+            append(bytes, value);
+        }
+        base::FilePath temp;
+        if (!base::CreateTemporaryFileInDir(path.DirName(), &temp)) return false;
+        if (base::WriteFile(temp, std::string_view(bytes)) && base::ReplaceFile(temp, path, nullptr))
+            return true;
+        base::DeleteFile(temp);
+        return false;
+    }
+    bool commit() {
+        if (path.empty()) return false;
+        auto dir = path.DirName();
+        if (!base::DirectoryExists(dir) && !base::CreateDirectoryAndGetError(dir, nullptr)) return false;
+        // Lock a stable sibling, not the file replaced by the next commit.
+        // Merge only modified keys so an older tab cannot undo another tab's work.
+        base::File guard(dir.AppendASCII(".mmb-data.lock"),
+                         base::File::FLAG_OPEN_ALWAYS | base::File::FLAG_WRITE);
+        if (!guard.IsValid()) return false;
+        for (int i=0; guard.Lock(base::File::LockMode::kExclusive)!=base::File::FILE_OK; ++i) {
+            if (i == 100) return false;
+            base::PlatformThread::Sleep(base::Milliseconds(2));
+        }
+        Items items;
+        if (!cleared && !read(items)) return false;
+        for (const auto& [key,value] : pending) {
+            if (value) items[key] = *value;
+            else items.erase(key);
+        }
+        if (!write(items)) return false;
+        nonempty = !items.empty();
+        return true;
+    }
+public:
+    StorageAreaImpl(bool isLocal, const ::blink::BlinkStorageKey& storageKey,
+                    const base::FilePath& dir) : local(isLocal) {
+        if (local && dir.IsAbsolute()) {
+            auto name = StorageAreaImplMgr::buildFileNameStringByStorageKey(true, storageKey);
+            path = dir.Append(blink::StringToFilePath(name));
+        }
+    }
+    ~StorageAreaImpl() { flush(); }
+    bool isLocal() const { return local; }
+    bool wasNonempty() const { return beforeClear; }
+    void load(WTF::Vector<::blink::mojom::blink::KeyValuePtr>* out) {
+        if (path.empty()) return;
+        Items items;
+        if (!read(items)) {
+            LOG(ERROR) << "Cannot read site data";
+            return;
+        }
+        nonempty = !items.empty();
+        for (const auto& [key,value] : items)
+            out->push_back(::blink::mojom::blink::KeyValue::New(encode(key), encode(value)));
+    }
+    void put(const Bytes& key, const Bytes& value) {
+        if (local) pending[decode(key)] = decode(value);
+    }
+    void remove(const Bytes& key) {
+        if (local) pending[decode(key)] = std::nullopt;
+    }
+    void clear() {
+        if (!local) return;
+        beforeClear = nonempty || !pending.empty();
+        nonempty = false;
+        cleared = true;
+        pending.clear();
+    }
+    void flush() {
+        if (!cleared && pending.empty()) return;
+        if (!commit()) {
+            LOG(ERROR) << "Cannot save site data";
+            return;
+        }
+        pending.clear();
+        cleared = false;
+    }
+};

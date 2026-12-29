@@ -44,11 +44,14 @@ def verify_network(path):
     if not any(" mmbWaitForBytes " in line and "boundary-10.obj" in line for line in table):
         sys.exit(f"Missing synchronized data pipe reader in {path}")
     print("Data pipe reader from boundary-10.obj:", path, flush=True)
+    if not any("BindDomStorage@DomStorageProviderImpl" in line and "boundary-12.obj" in line for line in table):
+        sys.exit(f"Missing updated website data provider in {path}")
+    print("Website data provider from boundary-12.obj:", path, flush=True)
 
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(12)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(13)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

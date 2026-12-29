@@ -81,6 +81,11 @@ int run(std::wstring_view arg) {
     if (!checkFlagPages(true,false)) return 12;
     view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,900,650);
     if (!view || !(control=mbGetHostHWND(view)) || !SetWindowSubclass(control,edit,1,0)) return 23;
+    // Website data belongs to this user even when the executable is shared.
+    auto folder=mini::fs::path(environment(L"LOCALAPPDATA"));
+    if (!folder.is_absolute()) return 25;
+    auto storage=folder/L"MyMiniBrowser"/L"LocalStorage";
+    mbSetLocalStorageFullPath(view,storage.c_str());
     mbOnTitleChanged(view,title,nullptr);
     mbOnURLChanged(view,changed,nullptr);
     mbOnLoadUrlFail(view,failed,nullptr);
