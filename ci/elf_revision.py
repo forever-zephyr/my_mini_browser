@@ -75,7 +75,7 @@ def revise(root, target, units, *, android):
             return code[:start] + code[function:fallback] + "    return GetLastResortFallbackFont(font_description);" + code[end:]
         patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
     from elf_system import services
-    services(root, target, units, changed, patch)
+    services(root, target, units, changed, patch, gui=android)
     if not android:
         # The Linux CLI sets TMPDIR to its page storage directory. Chromium
         # unlinks each sharing file immediately after opening both handles.

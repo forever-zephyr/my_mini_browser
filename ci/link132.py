@@ -47,6 +47,10 @@ def verify_network(path):
     if not any("BindDomStorage@DomStorageProviderImpl" in line and "boundary-12.obj" in line for line in table):
         sys.exit(f"Missing updated website data provider in {path}")
     print("Website data provider from boundary-12.obj:", path, flush=True)
+    if path.name == "MyMiniBrowser.exe":
+        if not any(" mmbPageVisible " in line and "boundary-1.obj" in line for line in table):
+            sys.exit("Missing GUI page visibility bridge")
+        print("Page visibility from boundary-1.obj:", path, flush=True)
 
 
 archives = [f"kernel{i}.lib" for i in range(20)]

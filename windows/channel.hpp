@@ -11,7 +11,7 @@ namespace ipc {
 // pointers in the wire format. Each queue has just one writer and one reader.
 enum class Op : LONG {
     load, html, back, forward, reload, zoom, focus, blur, click,
-    ready, title, address, failure, file, fileError, storage
+    ready, title, address, failure, file, fileError, storage, visibility
 };
 struct Packet {
     Op op;

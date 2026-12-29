@@ -19,7 +19,7 @@ final class Pages {
     private long generation;
     private Tab selected;
     private int width,height,zoom=100;
-    private boolean dirty;
+    private boolean dirty,visible;
     Pages(Context app) { context=app; }
 
     // These are committed, canonical HTTP(S) addresses from the engine.
@@ -114,6 +114,9 @@ final class Pages {
             msg.getData().putByteArray("text",text);
             return send(msg);
         }
+        void visibility(boolean shown) {
+            if (ready) send(Message.obtain(null,VISIBILITY,shown?1:0,0));
+        }
         void attach() {
             if (!ready || width<=0 || height<=0) return;
             int fd=Browser.frame(-1,width,height);
@@ -140,6 +143,7 @@ final class Pages {
                 dirty=true;
                 android.util.Log.i("MiniBrowser","Engine ready in slot "+slot+" after "+
                     (SystemClock.elapsedRealtime()-created)+" ms");
+                if (this!=selected || !visible) visibility(false);
                 if (this==selected) attach();
                 if (dead) return true;
                 if (pending.isEmpty()) {
@@ -170,12 +174,24 @@ final class Pages {
             return true;
         }
     }
+    void setVisible(boolean shown) {
+        if (visible==shown) return;
+        visible=shown;
+        if (selected!=null) selected.visibility(shown);
+    }
     private void select(Tab next) {
-        if (selected!=null && selected.ready) selected.send(Message.obtain(null,HIDE));
+        if (selected==next) return;
+        if (selected!=null && selected.ready) {
+            selected.send(Message.obtain(null,HIDE));
+            selected.visibility(false);
+        }
         Browser.frame(-2,0,0);
         selected=next;
         dirty=true;
-        if (next.ready) next.attach();
+        if (next.ready) {
+            next.visibility(visible);
+            next.attach();
+        }
     }
     private boolean add(String url) {
         boolean[] used=new boolean[slots.length];

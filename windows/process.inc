@@ -61,6 +61,7 @@ struct PageProcess {
     HANDLE process{};
     ipc::Channel* link{};
     bool ready{};
+    bool shown=true;
     ULONGLONG deadline{};
 
     PageProcess()=default;
@@ -72,6 +73,7 @@ struct PageProcess {
         process=nullptr;
         link=nullptr;
         ready=false;
+        shown=true;
     }
     bool start(HWND container) {
         if (process) return true;
@@ -92,6 +94,11 @@ struct PageProcess {
     }
     void send(ipc::Op op,std::string_view value={},LONG arg=0) {
         if (link && !link->commands.push(op,value,arg)) stop();
+    }
+    void visible(bool value) {
+        if (!link || value==shown) return;
+        shown=value;
+        send(ipc::Op::visibility,{},value);
     }
     void stop() {
         if (link) InterlockedExchange(&link->stopping,1);

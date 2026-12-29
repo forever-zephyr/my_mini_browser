@@ -16,6 +16,7 @@
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
+extern "C" void mmbPageVisible(mbWebView, bool);
 namespace {
 HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
@@ -268,7 +269,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_GETMINMAXINFO:
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(420),px(260)};
         return 0;
-    case WM_SIZE: layout(); return 0;
+    case WM_SIZE:
+        if (selected) selected->worker.visible(w!=SIZE_MINIMIZED);
+        if (w!=SIZE_MINIMIZED) layout();
+        return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps{};
         HDC dc=BeginPaint(h,&ps);

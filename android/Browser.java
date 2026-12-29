@@ -205,6 +205,12 @@ public final class Browser extends Activity {
         if (n==0) throw new IOException("Missing Android system roots");
         Files.move(tmp.toPath(),new File(folder,"roots.pem").toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
+    @Override protected void onStart() { super.onStart(); pages.setVisible(true); }
+    @Override protected void onStop() {
+        // A paused Activity may still be visible in a split screen.
+        if (!isChangingConfigurations()) pages.setVisible(false);
+        super.onStop();
+    }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
     @Override protected void onPause() {
         visible=attached=false;

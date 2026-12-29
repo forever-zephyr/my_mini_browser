@@ -5,9 +5,11 @@ void selectTab(int index) {
     auto* next=tabs[index].get();
     if (selected && selected!=next) {
         selected->worker.send(ipc::Op::blur);
+        selected->worker.visible(false);
         ShowWindow(selected->child,SW_HIDE);
     }
     selected=next;
+    next->worker.visible(!IsIconic(window));
     page=next->child;
     TabCtrl_SetCurSel(tabBar,index);
     EnableWindow(closeButton,tabs.size()>1);

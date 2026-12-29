@@ -12,7 +12,7 @@ public class PageService extends Service {
     public static final class Second extends PageService {}
     public static final class Third extends PageService {}
     public static final class Fourth extends PageService {}
-    static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25;
+    static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
@@ -66,6 +66,9 @@ public class PageService extends Service {
                 foreground=true;
                 Browser.dispatch(0,msg.arg1,msg.arg2,0,null);
             } catch (IOException e) { terminate(); }
+            break;
+        case VISIBILITY:
+            Browser.dispatch(17,msg.arg1,0,0,null);
             break;
         case HIDE:
             foreground=false;

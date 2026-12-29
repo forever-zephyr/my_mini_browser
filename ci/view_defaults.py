@@ -1,11 +1,17 @@
 """Apply shared view and navigation changes to the pinned runner copy."""
+from pathlib import Path
 
 
-def prepare_browser_sources(root):
+def prepare_browser_sources(root, *, gui=True):
     from websocket_transport import prepare
     from pipe_wait import prepare as prepare_pipe_wait
     from site_data import prepare as prepare_site_data
     files = remove_debug_bridge(root)
+    if gui:
+        view = root / "content/browser/MbWebview.cpp"
+        bridge = Path(__file__).with_name("page-visibility.inc").read_bytes()
+        with view.open("ab") as stream:
+            stream.write(b"\n" + bridge)
     # Keep same-document history entirely in Blink. The fork starts a new
     # HTTP request and builds a response pipe before deciding which kind of
     # commit it needs, including for a fragment or history.pushState().

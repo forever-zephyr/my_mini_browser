@@ -14,6 +14,7 @@
 #include "mbvip/core/mb.h"
 #include "../core/attachment.hpp"
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
+extern "C" void mmbPageVisible(mbWebView, bool);
 
 // Each bound page service owns one view for its entire lifetime. Only the
 // Activity handles profiles and combines the committed navigation lists.
@@ -105,6 +106,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     std::unique_ptr<Command> cmd(static_cast<Command*>(ptr));
     const auto& [kind,x,y,value,text]=*cmd;
     switch (kind) {
+    case 17: mmbPageVisible(view,x!=0); break;
     case 16: mini::sites::receive(text); break;
     case 0:
         if (x > 0 && y > 0 && x <= 4096 && y <= 4096) {
