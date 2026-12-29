@@ -55,8 +55,8 @@ class Server(HTTPServer):
             try:
                 sock = self.tls.wrap_socket(sock, server_side=True)
                 self.versions.append(sock.version())
-            except ssl.SSLError as exc:
-                self.rejections.append(exc.reason)
+            except (ssl.SSLError, ConnectionResetError) as exc:
+                self.rejections.append(getattr(exc, 'reason', None) or type(exc).__name__)
                 sock.close()
                 raise
         return sock, addr
@@ -74,6 +74,9 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
         server.attachment = attachment
         server.rejections = []
         server.versions = []
+        server.hellos = []
+        if wrong_host:
+            tls.set_servername_callback(lambda sock, name, context: server.hellos.append(name))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/page"
@@ -97,10 +100,19 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
                     if windows and Path("gui-check.log").exists():
                         print(Path("gui-check.log").read_text(errors="replace")[-1500:], flush=True)
                 if negative:
+                    # Wait until Python has finished processing this connection.
+                    # On Windows a peer can reset the socket after checking the
+                    # server certificate but before wrap_socket returns.
+                    server.shutdown()
+                    thread.join()
                     assert not server.requested, "Rejected TLS endpoint received HTTP data"
                     # OpenSSL may finish the handshake before libcurl checks
                     # the host name. Either way the browser must reject it.
-                    if not wrong_host or not server.versions:
+                    if wrong_host:
+                        print("Host check TLS evidence", server.hellos, server.versions, server.rejections, flush=True)
+                        assert server.hellos, "No ClientHello reached the mismatched host"
+                    reset = windows and wrong_host and "ConnectionResetError" in server.rejections
+                    if not wrong_host or (not server.versions and not reset):
                         assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
                                    for reason in server.rejections), server.rejections
                     assert proc.returncode == (5 if windows else 2), proc.returncode
@@ -124,8 +136,9 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
                         assert proc.stdout.strip() == expected, proc.stdout[:256]
                     print("Navigation, isolated JS and DOM passed", url, encoding or "identity", flush=True)
         finally:
-            server.shutdown()
-            thread.join()
+            if thread.is_alive():
+                server.shutdown()
+                thread.join()
 
 
 check()
