@@ -20,11 +20,11 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52608811348](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608811348)针对 `ae9f364` 的 Windows、Linux、Android 三个开发构建。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608811348/artifacts/18182661124)，SHA-256 为 `ac18d91b6c805291d5db7dd9e45a9f920d09871530bb96713859f42ead8363a4`，预计北京时间 2027-01-29 04:38 到期。
+[运行 52617234724](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52617234724)针对 Windows `f905bd3`、Linux `ae9f364` 和 Android `12586a6`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52617234724/artifacts/18184224145)，SHA-256 为 `2d830ff96b9d9d2fa6d5fb9a807a6142cddaf50f59cd40d5cf303551c9861bef`，预计北京时间 2027-01-29 05:28 到期。
 
-- `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
+- `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
-- Windows 另由 [ci/bridge.py](ci/bridge.py) 重编 13 个直接链接的对象。除原有 10 个外，[ci/pipe_wait.py](ci/pipe_wait.py) 修改了 `mojo_lite.cc` 和 `system/wait.cc`，[ci/site_data.py](ci/site_data.py) 将本项目的 [网页存储实现](ci/site-data.inc) 接入 `content/browser/DomStorageProviderImpl.cpp`。[ci/link132.py](ci/link132.py) 核对检查程序和 GUI 的链接映射，确认同步读取函数来自 `boundary-10.obj`，网页存储来自 `boundary-12.obj`。Windows 的直接链接对象需另查脚本和构建记录。Linux、Android 已按开发包运行号核对重编清单中这三个文件的路径。
+- Windows 另由 [ci/bridge.py](ci/bridge.py) 重编 13 个直接链接的对象。除原有 10 个外，[ci/pipe_wait.py](ci/pipe_wait.py) 修改了 `mojo_lite.cc` 和 `system/wait.cc`，[ci/site_data.py](ci/site_data.py) 将本项目的 [网页存储实现](ci/site-data.inc) 接入 `content/browser/DomStorageProviderImpl.cpp`。[ci/link132.py](ci/link132.py) 核对检查程序和 GUI 的链接映射，确认同步读取函数来自 `boundary-10.obj`，网页存储来自 `boundary-12.obj`。[Windows GUI 构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52612351387)还确认了页面可见性实现来自 `boundary-1.obj`。Linux、Android 已按开发包运行号核对重编清单中的上述三个文件和 `content/browser/MbWebview.cpp`。
 - `comparison.tsv` 逐文件对照三端清单的路径并集，比较平台补丁应用前的原始字节。差异可能包含换行或格式变化。`path_match` 的 `same_path`、`candidate`、`unresolved` 分别表示同名路径、异名候选和缺少参照。下表的字节比较和声明比较均含候选。`headers/` 按 SHA-256 去重，收录了 41 份文件开头的声明。
 
 | 组件及比对依据 | 同路径 | 异名候选 | 缺少参照 | 全文字节相同 | 全文字节不同 | 首段声明相同 |
@@ -34,6 +34,8 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 | MiniBlink 版本头对应的 [libuv 1.50.0](https://github.com/libuv/libuv/tree/8fb9cb919489a48880680a56efecff6a7dfb4504) | 36 | 0 | 0 | 0 | 36 | 36 |
 
 1,061 个路径中，1,050 个能按同路径比对，10 个仅有[异名候选](ci/notices.py)。唯一缺少参照的 [default-platform-wrap.cc](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/v8/src/libplatform/default-platform-wrap.cc) 在文件开头没有许可或版权声明，指定 V8 版本中也没有同名文件，需要另查来源及适用许可。异名匹配不能证明来源，首段声明一致也不能证明实现一致。标为 `comparison_only` 的外部许可只供比对。
+
+在固定源码中，[electron/nodeblink.cpp](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/electron/nodeblink.cpp#L156) 调用该包装类。Linux CLI 和 Android JNI 在移除符号前的清单都含 `mbCreateWebView`，均未匹配到 `DefaultPlatformWrap` 和 `nodeCreateDefaultPlatform`，仅 Android 匹配到 `mmbPageVisible`。复核材料保留这两份符号清单的来源、摘要和名称匹配次数。名称检查不能排除内联或其他改名的代码，也未覆盖 Windows 的完整链接映射。
 
 重跑[许可工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml)前确认原始分片仍可下载。更换开发包或分片时，需要同步更新 [ci/notices.py](ci/notices.py) 的构建号、修订和来源，以及 [tests/notices.py](tests/notices.py) 的对应检查。旧材料仅适用于上述构建。
 
