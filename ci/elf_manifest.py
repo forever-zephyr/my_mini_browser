@@ -71,8 +71,8 @@ def manifest(target):
             elif path in {"ui/gfx/gdi_util.cc", "ui/gfx/icon_util.cc", "linux/linuxgdi.cpp", "linux/linuxgl.cpp",
                           "content/renderer/ClipboardHostImpl.cpp", "content/ui/ClipboardUtil.cpp",
                           "base/profiler/win32_stack_frame_unwinder.cc"} or "_win_partition." in path or "_win_allocator." in path or path in {
-                              "ui/gfx/sys_color_change_listener.cc", "components/viz/host/layered_window_updater_impl.cc",
-                              "components/viz/common/display/use_layered_window.cc"}:
+                              "content/browser/SharedTimerWin.cpp", "ui/gfx/font_util.cc", "ui/gfx/sys_color_change_listener.cc", "components/viz/host/layered_window_updater_impl.cc",
+                              "components/viz/service/display/dc_layer_overlay.cc", "components/viz/common/display/use_layered_window.cc"}:
                 removed[path] = "desktop platform only, offscreen view has no native clipboard"
             elif path.startswith("third_party/dav1d/") and ("x86" in src.parts or "_init_tmpl" in src.name):
                 removed[path] = "no-assembly dav1d uses portable implementations"
@@ -85,7 +85,7 @@ def manifest(target):
                 variants = []
                 for os_name in ("posix", target):
                     sibling = src.with_name(re.sub(r"_win(?:32|64)?$", "_" + os_name, src.stem) + src.suffix)
-                    if sibling != src and sibling.name != "font_fallback_linux.cc" and (root / sibling).is_file():
+                    if sibling != src and sibling.name not in {"font_fallback_linux.cc", "font_render_params_linux.cc"} and (root / sibling).is_file():
                         add(sibling, group)
                         variants.append(str(sibling))
                 removed[path] = variants or "Windows-specific"
@@ -107,6 +107,8 @@ def manifest(target):
                 "modules/skresources/src/SkAnimCodecPlayer.cpp", "modules/skshaper/src/SkShaper.cpp",
                 "modules/skshaper/src/SkShaper_factory.cpp", "modules/skshaper/src/SkShaper_primitive.cpp"):
         add(Path("third_party/skia") / src, "skia/skia")
+    add(Path("ui/gfx/font_render_params_skia.cc"), "platform")
+    add(Path("third_party/blink/renderer/controller/memory_usage_monitor_posix.cc"), "platform")
     allocator = Path("base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base")
     for src in ("threading/platform_thread_posix.cc", "debug/stack_trace_posix.cc",
                 "time/time_now_posix.cc", "time/time_conversion_posix.cc"):
@@ -129,6 +131,10 @@ def manifest(target):
             new = Path("gen-" + target) / (name + suffix)
             if (root / new).is_file():
                 old = "gen/" + name + suffix
+                # Only link IPC implementations used by this fork. MiniBlink
+                # supplies its own in-process remotes for the other interfaces.
+                if old not in chosen and name != "ui/gfx/mojom/native_handle_types":
+                    continue
                 chosen.pop(old, None)
                 removed[old] = str(new)
                 add(new, "generated")

@@ -5,7 +5,7 @@ import re
 
 def adapt(root):
     def get(name):
-        return (root / name).read_bytes().decode("latin1").replace("\r\n", "\n")
+        return (root / name).read_bytes().removeprefix(b"\xef\xbb\xbf").decode("latin1").replace("\r\n", "\n")
 
     def put(name, data):
         (root / name).write_bytes(data.encode("latin1"))
@@ -137,3 +137,64 @@ def adapt(root):
     m_visualProperties.screen_infos.screen_infos.push_back(info);
     m_visualProperties.screen_infos.current_display_id = output.id();
 """)
+    change("services/viz/privileged/mojom/compositing/display_private.mojom",
+           "  [EnableIf=is_win]\n  CreateLayeredWindowUpdater(", "  CreateLayeredWindowUpdater(")
+    name = "content/viz/OffscreenDisplayClient.h"
+    change(name, "    void AddChildWindowToBrowser(::gpu::SurfaceHandle child_window) override;", """
+#if BUILDFLAG(IS_ANDROID)
+    // This is a CPU bitmap destination. Keep compositor feedback separate
+    // from the display settings of the Android window that hosts the bitmap.
+    void DidCompleteSwapWithSize(const gfx::Size& size) override { last_swap_ = size; }
+    void OnContextCreationResult(gpu::ContextResult result) override { context_result_ = result; }
+    void SetWideColorEnabled(bool value) override { wide_color_ = value; }
+    void SetPreferredRefreshRate(float rate) override { preferred_hz_ = rate; }
+    gfx::Size last_swap_;
+    gpu::ContextResult context_result_{};
+    bool wide_color_ = false;
+    float preferred_hz_ = 0;
+#endif""")
+    cut("content/viz/OffscreenDisplayClient.cpp", "void OffscreenDisplayClient::AddChildWindowToBrowser(",
+        "// TODO(crbug.com/1052397)")
+    name = "base/files/file_util_posix.cc"
+    put(name, get(name).replace("as_bytes(make_span(data))", "as_bytes(span<const char>(data.data(), data.size()))"))
+    change("ipc_lite/ipc_channel_posix.cc", '#include "base/threading/thread_task_runner_handle.h"', "")
+    change("third_party/dav1d/libdav1d/src/lib_dav1d.c",
+           '#if defined(_WIN32)\n#include "config_dav1d.h"', '#if 1\n#include "config_dav1d.h"')
+    for file in ("third_party/blink/renderer/core/html/media/html_media_element.cc",
+                 "components/viz/host/host_frame_sink_manager.cc",
+                 "gen/third_party/blink/renderer/bindings/modules/v8/v8_html_video_element_modules.cc"):
+        put(file, "#include <windows.h>\n" + get(file))
+    name = "ui/gfx/gpu_fence.cc"
+    change(name, "#include <sync/sync.h>", '#include "ci/fence_wait.inc"')
+    change(name, "sync_wait(", "wait_for_fence(")
+    cut(name, "    auto info = std::unique_ptr<sync_fence_info_data", "    *time = base::TimeTicks()",
+        '#include "ci/fence_status.inc"\n')
+    name = "linux/linuxwindows.cpp"
+    cut(name, "struct CriticalSectionImpl {", "BOOL AppendMenuW(", """
+#include <mutex>
+static std::recursive_mutex* native_lock(CRITICAL_SECTION* section) {
+    return static_cast<std::recursive_mutex*>(section->DebugInfo);
+}
+void InitializeCriticalSection(CRITICAL_SECTION* section) { section->DebugInfo = new std::recursive_mutex; }
+void EnterCriticalSection(CRITICAL_SECTION* section) { native_lock(section)->lock(); }
+BOOL TryEnterCriticalSection(CRITICAL_SECTION* section) { return native_lock(section)->try_lock(); }
+void LeaveCriticalSection(CRITICAL_SECTION* section) { native_lock(section)->unlock(); }
+void DeleteCriticalSection(CRITICAL_SECTION* section) { delete native_lock(section); section->DebugInfo = nullptr; }
+
+""")
+    cut(name, "    pthread_t id = pthread_self();", "\n}", "    return static_cast<DWORD>(syscall(SYS_gettid));")
+    put(name, "#include <sys/syscall.h>\n" + get(name))
+    name = "mbnet/websocket/WebSocketChannelCurl.cpp"
+    cut(name, "    DebugBreak();\n    //     if (common::LiveIdDetect", "\n}",
+        "    return m_handle ? m_handle->bufferedAmount() : 0;")
+    put(name, "#include <windows.h>\n" + get(name))
+    # MiniBlink uses in-process Mojo remotes. Unlike Chromium, it omits
+    # Perfetto, so skip just the tracing methods of data-only bindings.
+    for module in ("web_memory", "v8_contexts"):
+        prefix = "gen/components/performance_manager/public/mojom/" + module
+        file = prefix + ".mojom-blink.cc"
+        code = re.sub(r"(void \w+::WriteIntoTrace\(perfetto::TracedValue \w+\) const\s*\{).*?(\n\})",
+                      r"\1\n#if BUILDFLAG(MOJO_TRACE_ENABLED)\n#error Review tracing configuration\n#endif\2", get(file), flags=re.S)
+        put(file, code)
+        file = prefix + ".mojom-shared.cc"
+        put(file, re.sub(r"namespace perfetto \{.*?\} // namespace perfetto", "", get(file), flags=re.S))
