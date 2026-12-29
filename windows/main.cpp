@@ -81,22 +81,16 @@ void layout() {
     InvalidateRect(window, nullptr, TRUE);
 }
 LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
-    if (m == WM_KEYDOWN && w == VK_RETURN) {
+    if (m == WM_KEYDOWN && w == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+        PostMessageW(window, focusAddress, 0, 0);
+        return 0;
+    }
+    if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {
         PostMessageW(window, navigate, 0, 0);
         return 0;
     }
-    if (m == WM_CHAR && w == VK_RETURN) return 0;
+    if (h == field && m == WM_CHAR && w == VK_RETURN) return 0;
     return DefSubclassProc(h,m,w,l);
-}
-LRESULT CALLBACK keys(int n, WPARAM w, LPARAM l) {
-    if (n >= 0 && w == PM_REMOVE) {
-        auto* msg = reinterpret_cast<MSG*>(l);
-        if (msg->message == WM_KEYDOWN && msg->wParam == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-            PostMessageW(window, focusAddress, 0, 0);
-            msg->message = WM_NULL;
-        }
-    }
-    return CallNextHookEx(nullptr,n,w,l);
 }
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
@@ -161,6 +155,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     checking = std::wstring_view(args)==L"--check";
     SetProcessDPIAware();
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_STANDARD_CLASSES};
+    if (!InitCommonControlsEx(&controls)) return 6;
     mbInit(nullptr);
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
@@ -181,11 +177,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     SendMessageW(field,WM_SETFONT,(WPARAM)font,FALSE);
     SendMessageW(field,EM_SETLIMITTEXT,8192,0);
     SendMessageW(field,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入网址");
-    SetWindowSubclass(field,edit,1,0);
-    HHOOK hook=SetWindowsHookExW(WH_GETMESSAGE,keys,nullptr,GetCurrentThreadId());
+    if (!field || !SetWindowSubclass(field,edit,1,0)) return 7;
     view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,window,0,px(56),900,650);
     page=mbGetHostHWND(view);
-    if (!field || !view || !page || !hook) return 3;
+    if (!view) return 8;
+    if (!page) return 9;
+    if (!SetWindowSubclass(page,edit,1,0)) return 10;
     mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
@@ -194,7 +191,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
     } else home();
     mbRunMessageLoop();
-    UnhookWindowsHookEx(hook);
+    RemoveWindowSubclass(page,edit,1);
     mbDestroyWebView(view); DestroyWindow(window); mbUninit();
     DeleteObject(icons); DeleteObject(font);
     return checking && !verified ? 5 : 0;

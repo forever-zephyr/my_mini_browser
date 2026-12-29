@@ -133,7 +133,7 @@ jobs:
             if ((Get-FileHash $zip).Hash -ne '9ff51d1646153b33e8c595b02a4f042fe76be6e7f0abcb752918373ac1f9af04') { throw 'UPX archive digest mismatch' }
             Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP/tools"
             $upx = "$env:RUNNER_TEMP/tools/upx-5.3.1-win64/upx.exe"
-            & $upx --best $app.FullName
+            & $upx -5 $app.FullName
             if ($LASTEXITCODE) { throw "UPX compression failed" }
             & $upx -t $app.FullName
             if ($LASTEXITCODE) { throw "UPX verification failed" }
