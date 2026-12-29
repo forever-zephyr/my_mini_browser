@@ -1,6 +1,6 @@
 # My Mini Browser
 
-Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型。Linux x64 和 Android arm64 已分别生成并验证独立的 V8 静态库，完整页面内核仍在移植。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
+Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink 132，支持脚本和 HTTP(S) 页面。Android arm64 正在验证内核和 APK。当前只供开发验证，请勿用于日常上网、登录或处理敏感信息。所有编译、链接和运行测试都在 [GitHub Actions](https://github.com/forever-zephyr/my_mini_browser/actions) 执行。本地的 `ref/` 保存上游参考树，不提交到本仓库。
 
 ## Windows 原型
 
@@ -85,7 +85,7 @@ Windows x64 已从源码将 MiniBlink 132 直接链接进 Win32 浏览器原型�
 
 移植时需要保留 MiniBlink 的进程内绘制扩展。上游 [LayeredWindowUpdater 接口定义](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/services/viz/privileged/mojom/compositing/layered_window_updater.mojom) 只声明共享内存和不带区域的绘制方法。[修改后的 C++ 头文件](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/gen/services/viz/privileged/mojom/compositing/layered_window_updater.mojom.h) 还传递位图、锁、透明度和损坏区域。直接重新生成全部绑定会丢失这些扩展。当前保留可审阅的上游 C++ 实现，后续需要把本进程的位图回调与跨进程接口分开，验证画面、缩放、输入和缓冲区生命周期。
 
-132 的 `fastmake/buildcfg` 指向早期 mb108 目录和 GTK 动态库。Blink 清单 3,713 条字面路径中有 468 条不匹配，V8 生成清单 571 条中有 472 条不匹配。`ci/elf_manifest.py` 改从 132 工程提取候选路径，按目标替换部分实现。Linux 解析到 7,461 个文件，Android 解析到 7,445 个文件。这些数字只统计路径。完整链接仍需解决 GTK 依赖的窗口与输入实现、POSIX 网络和加密库配置以及剩余组件的平台差异。仓库中尚无可用的 Linux CLI 或 APK。
+132 的 `fastmake/buildcfg` 指向早期 mb108 目录和 GTK 动态库。Blink 清单 3,713 条字面路径中有 468 条不匹配，V8 生成清单 571 条中有 472 条不匹配。`ci/elf_manifest.py` 改从 132 工程提取候选路径，按目标替换部分实现。Linux 解析到 7,461 个文件，Android 解析到 7,445 个文件。这些数字只统计路径。完整编译改用离屏绘制、POSIX 事件与输入实现，独立构建网络和加密库。
 
 ## 依赖取舍
 
@@ -122,7 +122,7 @@ bookmark=https://example.org/docs
 
 ## Linux CLI 开发入口
 
-`linux/command.cpp` 解析参数，读取本地配置并执行同步。默认路径是 `$XDG_CONFIG_HOME/my-mini-browser/settings.mmb`，未定义时使用 `$HOME/.config/my-mini-browser/settings.mmb`。`linux/main.cpp` 用离屏 MiniBlink 获取主文档的正文或标题，页面输出到 stdout，带时间戳的日志输出到 stderr。当前在验证参数处理与宿主编译，尚未交付链接后的 Linux 浏览器。
+`linux/command.cpp` 解析参数，读取本地配置并执行同步。默认路径是 `$XDG_CONFIG_HOME/my-mini-browser/settings.mmb`，未定义时使用 `$HOME/.config/my-mini-browser/settings.mmb`。`linux/main.cpp` 用离屏 MiniBlink 获取主文档的正文或标题，页面输出到 stdout，带时间戳的日志输出到 stderr。解压开发包后先执行 `chmod +x mmb`。正文模式优先读取 innerText，布局尚未就绪时遍历可见文本节点。
 
 ```sh
 mmb --version
@@ -140,11 +140,11 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 
 ### ELF 增量验证
 
-`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 限定使用提交 `53d2b8a` 对应的两个运行号，适合短期修复单个实现文件。它按归档目录删除受影响的旧对象，重新编译失败或修改的文件，保留原始诊断。修改公共头、ABI、工具链或依赖后必须重新全量编译。旧产物到期后需更新基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
+`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 分别固定 Linux `53d2b8a` 和 Android `d7e1fd5` 对应的运行号，适合短期修复单个实现文件。它按归档目录删除受影响的旧对象，重新编译失败或修改的文件，保留原始诊断。修改公共头、ABI、工具链或依赖后必须重新全量编译。旧产物到期后需更新基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
 
 ### 真实导航验证
 
-[Windows 构建 52503116664](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503116664) 已在压缩前后通过本机 HTTP 服务加载页面，执行网页脚本并从标题确认结果。该历史构建仍含上游调试接口，请勿用于外部网页。后续源码移除了网页和 Worker 的 `mbConsoleLog` 调试入口，导航测试会在发现该入口时失败。Linux 参数与配置验证已通过 [52503101307](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503101307)，完整页面还需独立的静态链接及运行验证。
+[Windows 构建 52503116664](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503116664) 已在压缩前后通过本机 HTTP 服务加载页面，执行网页脚本并从标题确认结果。该历史构建仍含上游调试接口，请勿用于外部网页。后续源码移除了网页和 Worker 的 `mbConsoleLog` 调试入口，导航测试会在发现该入口时失败。Linux 参数与配置验证已通过 [52503101307](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503101307)，完整页面验证见下文。
 
 Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52502659391](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52502659391) 有 59 个文件未通过。后续完整构建使用与 Linux 一致的 Chromium 离屏接口和 epoll，NDK 仍面向 Android API 26、ARM64、Bionic 及 Android V8。测试运行器可用 `MMB_FONT_DIR` 指定字体，设备默认读取 `/system/fonts`。独立平台探针继续检查上游的 Android 专用接口。
 
@@ -159,3 +159,5 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 网页 HTTPS 检查使用临时生成的回环证书。传入 `MMB_CA_FILE` 时必须读取页面并验证脚本结果，移除该信任文件后必须收到 TLS 证书告警且服务端不能收到 HTTP 请求。Win32 的自动检查超时后以失败码退出。网页和 Worker 不需要嵌入程序私有的查询、调试或模拟 Web API 脚本，构建时取消这些注入，并限制 curl 页面请求与重定向为 HTTP(S)。
 
 [Windows 52508253270](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270)（`89d1e65`）通过真实 HTTP、可信 HTTPS、未知 CA 拒绝、页面原生接口隔离及配置回归。压缩前 70,265,856 字节，压缩后 27,951,616 字节，已在两种状态重复导航。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52508253270/artifacts/18139805755) 的 ZIP SHA-256 为 `3564844ae6c04888a918ef2206b9823bc091f68f8d43c2e257dcc81aea313586`，保留至北京时间 2027-01-05 19:16。旧包仅用于追溯。Linux 的[静态离屏页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52507037938/job/162446595115)已通过真实脚本和绿色像素检查，同轮 CLI 正文未通过。
+
+[Linux 52509212342](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52509212342)（`23168f9`）的静态 CLI 通过脚本标题、绿色像素、正文、版本、帮助、终端颜色、配置、回环 HTTP 和 HTTPS 及拒绝未知 CA 的检查。UPX 压缩后重测通过，程序为 43,349,360 字节。[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52509212342/artifacts/18139831477) ZIP 的 SHA-256 为 `400feb7b952c1c712c55751e5943d815289ca62c19e2d32f5267ee650bd1ab13`，保留至北京时间 2027-01-05 19:20。

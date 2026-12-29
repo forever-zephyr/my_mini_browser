@@ -48,6 +48,23 @@ def revise(root, target, units, *, android):
     from elf_system import services
     services(root, target, units, changed, patch)
     if android:
+        patch("base/process/set_process_title.cc", lambda s: s.replace(
+            "        // This prevents program_invocation_short_name", "#if defined(__GLIBC__)\n        // This prevents program_invocation_short_name").replace(
+            "program_invocation_short_name = &(*base_name_storage)[0];", "program_invocation_short_name = &(*base_name_storage)[0];\n#endif"))
+        patch("third_party/skia/src/ports/SkDebug_stdio.cpp", lambda s: s.replace(
+            "!defined(SK_BUILD_FOR_WIN) && !defined(SK_BUILD_FOR_ANDROID)", "!defined(SK_BUILD_FOR_WIN)"))
+        patch("base/debug/stack_trace_posix.cc", lambda s: s.replace(
+            "    StreamBacktraceOutputHandler handler(os);\n    ProcessBacktrace(addresses(), prefix_string, &handler);\n}\n#endif",
+            r"""    StreamBacktraceOutputHandler handler(os);
+    ProcessBacktrace(addresses(), prefix_string, &handler);
+}
+#else
+void StackTrace::OutputToStreamWithPrefixImpl(std::ostream* os, cstring_view prefix_string) const
+{
+    for (const auto* address : addresses())
+        *os << prefix_string.c_str() << address << '\n';
+}
+#endif"""))
         patch("base/synchronization/lock_impl_posix.cc", lambda s: s.replace(
             "#if BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)",
             "#if defined(__BIONIC__) || BUILDFLAG(IS_NACL) || BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA)"))

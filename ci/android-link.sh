@@ -11,6 +11,8 @@ echo '{ global: Java_org_minibrowser_mmb_dev_Browser_*; local: *; };' > app/jni.
 if grep 'NEEDED' app/dependencies.txt | grep -vE '\[(libc|libm|libdl|liblog|libandroid|libjnigraphics)\.so\]'; then exit 1; fi
 "$ndk/llvm-readelf" -lW "$so" | awk '$1=="LOAD" {n++;if ($NF!="0x4000") exit 1} END {if(n==0)exit 1}'
 "$ndk/llvm-strip" --strip-unneeded "$so"
+"$ndk/llvm-nm" -D --defined-only "$so" | awk '{print $NF}' | sort > app/exports.txt
+printf 'Java_org_minibrowser_mmb_dev_Browser_%s\n' command copy settings start status version | diff -u - app/exports.txt
 cd app
 (cd dex && zip -q ../base.apk classes.dex)
 zip -q -0 base.apk lib/arm64-v8a/libmmb.so
@@ -20,4 +22,6 @@ keytool -genkeypair -keystore "$RUNNER_TEMP/dev.jks" -storepass android -keypass
 "$bt/apksigner" sign --ks "$RUNNER_TEMP/dev.jks" --ks-pass pass:android --out MiniBrowser-dev.apk aligned.apk
 "$bt/apksigner" verify --verbose MiniBrowser-dev.apk
 "$bt/zipalign" -c -P 16 4 MiniBrowser-dev.apk
+"$bt/aapt" dump xmltree MiniBrowser-dev.apk AndroidManifest.xml > manifest.txt
+grep -F 'package="org.minibrowser.mmb.dev"' manifest.txt
 sha256sum MiniBrowser-dev.apk

@@ -226,12 +226,24 @@ jobs:
           RUN: ${{ inputs.network }}
         run: bash ci/get-network.sh
       - run: bash ci/elf-page.sh
+      - if: inputs.kernel == 'linux'
+        run: bash ci/cli-link.sh
+      - if: inputs.kernel == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: inputs.kernel == 'android'
+        run: bash ci/android-link.sh
       - uses: actions/upload-artifact@v4
         if: "!cancelled()"
         with:
           name: page-${{ inputs.kernel }}
           path: |
             page-check
+            mmb
+            app/MiniBrowser-dev.apk
+            android-link.log
             link.log
             failures.txt
           retention-days: 3
@@ -239,7 +251,18 @@ jobs:
     needs: link
     runs-on: ${{ inputs.kernel == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: page-${{ inputs.kernel }}
-      - run: chmod +x page-check && MMB_FONT_DIR=/usr/share/fonts timeout 90 ./page-check
+      - run: bash ci/verify-host.sh
+        env:
+          TARGET: ${{ inputs.kernel }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.kernel == 'linux' && 'linux-x64-development' || 'android-arm64-development' }}
+          path: ${{ inputs.kernel == 'linux' && 'mmb' || 'app/MiniBrowser-dev.apk' }}
+          if-no-files-found: error
+          retention-days: 7

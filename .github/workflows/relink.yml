@@ -98,25 +98,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: host-${{ inputs.target }}
-      - run: |
-          chmod +x page-check
-          export MMB_FONT_DIR=/usr/share/fonts
-          timeout 90 ./page-check || {
-            timeout -s INT -k 15 60 gdb -batch -ex run -ex 'thread apply all bt 18' ./page-check || true
-            exit 1
-          }
-      - if: inputs.target == 'linux'
-        run: bash ci/cli-check.sh
-      - if: inputs.target == 'android'
-        uses: actions/upload-artifact@v4
+      - run: bash ci/verify-host.sh
+        env:
+          TARGET: ${{ inputs.target }}
+      - uses: actions/upload-artifact@v4
         with:
-          name: android-arm64-development
-          path: app/MiniBrowser-dev.apk
+          name: ${{ inputs.target == 'linux' && 'linux-x64-development' || 'android-arm64-development' }}
+          path: ${{ inputs.target == 'linux' && 'mmb' || 'app/MiniBrowser-dev.apk' }}
           if-no-files-found: error
-          retention-days: 7
-      - if: inputs.target == 'linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-x64-development
-          path: mmb
           retention-days: 7
