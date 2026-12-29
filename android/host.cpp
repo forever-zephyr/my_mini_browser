@@ -4,9 +4,12 @@
 #include "../core/navigation.hpp"
 #include "../core/webdav.hpp"
 #include <atomic>
+#include <cerrno>
+#include <unistd.h>
 #include <cstdlib>
 #include <utility>
 #include "mbvip/core/mb.h"
+#include "../core/attachment.hpp"
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 
 // The process owns one view and message loop. No Activity, JNIEnv or Java
@@ -16,6 +19,8 @@ mini::Frames frames;
 std::mutex metadata;
 std::string title;
 mini::Navigation nav;
+mini::Attachment offered;
+jlong offerId=0;
 bool dirty;
 int keyboardMode;
 std::atomic<bool> running;
@@ -134,6 +139,19 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbOnTitleChanged(view, named, nullptr);
     mbOnURLChanged(view, moved, nullptr);
+    mini::Attachments downloads;
+    downloads.listen(view, [](mini::Attachment file,void*) {
+        std::lock_guard guard(metadata);
+        if (nav.loading) nav.dismiss();
+        if (file.error) {
+            nav.fail(file.url.c_str(),-2);
+            nav.error=file.error;
+        } else if (offered.url.empty()) {
+            ++offerId;
+            offered=std::move(file);
+        }
+        dirty=true;
+    });
     mbOnLoadUrlFail(view, [](mbWebView, void*, const char* url, void*) {
         std::lock_guard guard(metadata);
         nav.fail(url,mmbNavigationError());
@@ -163,12 +181,14 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass, jboolean refresh) {
     std::lock_guard guard(metadata);
     if (!dirty && !refresh) return nullptr;
     dirty = false;
-    auto out = env->NewObjectArray(5, env->FindClass("[B"), nullptr);
+    auto out = env->NewObjectArray(8, env->FindClass("[B"), nullptr);
     if (!out) return nullptr;
     auto flags = std::to_string((nav.back || !nav.error.empty()) + 2 * nav.forward + 4 * nav.loading);
     int index = 0;
     auto keyboard = std::to_string(keyboardMode);
-    const std::string* fields[] = {&title, &nav.display(), &flags, &nav.error, &keyboard};
+    auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
+    const std::string* fields[] = {&title, &nav.display(), &flags, &nav.error, &keyboard,
+                                   &offered.url, &token, &length};
     for (const auto* value : fields) {
         auto item = bytes(env, *value);
         if (!item) return nullptr;
@@ -176,6 +196,26 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass, jboolean refresh) {
         env->DeleteLocalRef(item);
     }
     return out;
+}
+// Java owns the descriptor returned by the system picker and closes it.
+// Move the completed transfer out before writing to a potentially slow provider.
+API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
+    mini::Attachment file;
+    {
+        std::lock_guard guard(metadata);
+        if (offered.url.empty() || token!=offerId) return false;
+        file=std::exchange(offered,mini::Attachment{});
+        dirty=true;
+    }
+    if (fd==-1) return true;
+    std::string_view rest(file.data);
+    while (!rest.empty()) {
+        auto n=write(fd,rest.data(),std::min<size_t>(rest.size(),65536));
+        if (n<0 && errno==EINTR) continue;
+        if (n<=0) return false;
+        rest.remove_prefix(size_t(n));
+    }
+    return true;
 }
 API jobjectArray JNICALL NAME(recent)(JNIEnv* env, jclass, jboolean clear) {
     std::lock_guard guard(metadata);

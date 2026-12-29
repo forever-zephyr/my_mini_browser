@@ -17,7 +17,7 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
-def find(label, timeout=60):
+def find(label, timeout=60, *, picker=False):
     deadline = monotonic() + timeout
     texts = []
     while monotonic() < deadline:
@@ -26,9 +26,14 @@ def find(label, timeout=60):
         dump = adb('exec-out', 'uiautomator', 'dump', '/dev/tty', check=False)
         if '<hierarchy' in dump and '</hierarchy>' in dump:
             root = ET.fromstring(dump[dump.index('<hierarchy'):dump.index('</hierarchy>') + 12])
-            nodes = [n for n in root.iter('node') if n.get('package') == package]
+            allowed = {'com.android.documentsui', 'com.google.android.documentsui'} if picker else {package}
+            nodes = [n for n in root.iter('node') if n.get('package') in allowed]
             texts = [n.get('text') for n in nodes]
             for node in nodes:
+                if picker and label == 'Save':
+                    if node.get('text','').casefold()=='save' and node.get('enabled')=='true':
+                        return node
+                    continue
                 if label in node.get('text', '') or label in (node.get('content-desc'), node.get('class')):
                     if label.startswith('http') and node.get('class') == 'android.widget.EditText':
                         continue  # The address field does not prove a bookmark exists.
@@ -81,6 +86,15 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/submit?q=mmb42':
             self.server.submitted = True
             body = '<!doctype html><meta charset=utf-8><title>已提交-42</title>'.encode()
+        elif self.path == '/attachment':
+            body = bytes(range(256))*512
+            self.send_response(200)
+            self.send_header('Content-Type','application/octet-stream')
+            self.send_header('Content-Disposition','attachment; filename="from-server.bin"')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         else:
             return self.send_error(404)
         self.send_response(200)
@@ -177,6 +191,22 @@ try:
         tap(find('最近访问'))
         find('本次会话暂无访问记录', 5)
         print('Failed address, retry against live server and session list passed', flush=True)
+        tap(find('关闭'))
+        visit('http://127.0.0.1:8765/attachment')
+        find('131072 字节', 25)
+        tap(find('选择保存位置'))
+        find('download.bin', 30, picker=True)
+        tap(find('Save', 25, picker=True))
+        find('菜单', 25)
+        for _ in range(15):
+            saved = subprocess.run(['adb','-s','emulator-5554','exec-out','cat','/sdcard/Download/download.bin'],
+                                   capture_output=True,timeout=15)
+            if saved.stdout == bytes(range(256))*512:
+                break
+            sleep(1)
+        else:
+            raise RuntimeError(('File picker did not write expected bytes', len(saved.stdout)))
+        print('Android system picker saved and verified all 131072 bytes', flush=True)
         server.shutdown()
 except Exception:
     for pid in pids:

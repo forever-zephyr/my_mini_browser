@@ -27,13 +27,15 @@ public final class Browser extends Activity {
     private static native boolean copy(Bitmap bitmap,boolean refresh);
     private static native byte[][] status(boolean refresh);
     private static native byte[][] recent(boolean clear);
+    private static native boolean attachment(long token,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
     private static boolean opened;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
-    private static final int IMPORT=71, EXPORT=72;
+    private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73;
+    private long dialogOffer, pickerOffer;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -72,6 +74,7 @@ public final class Browser extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state!=null) pickerOffer=state.getLong("attachmentPicker",0);
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
@@ -186,6 +189,8 @@ public final class Browser extends Activity {
                         back.setEnabled((flags&1)!=0); next.setEnabled((flags&2)!=0);
                         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
                         page.setKeyboardMode(failed || loading?0:m[4][0]-'0');
+                        if (m[5].length!=0) offerDownload(new String(m[5],UTF_8),
+                            Long.parseLong(new String(m[6],UTF_8)),new String(m[7],UTF_8));
                     }
                     if (copy(page.bitmap,first)) page.invalidate();
                 }
@@ -365,11 +370,33 @@ public final class Browser extends Activity {
         new AlertDialog.Builder(this).setMessage("将替换本机主页、书签和缩放设置。继续吗？")
             .setNegativeButton("取消",null).setPositiveButton("继续",(d,i)->task.run()).show();
     }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putLong("attachmentPicker",pickerOffer);
+    }
+    private void offerDownload(String url,long token,String size) {
+        if (pickerOffer!=0 || dialogOffer==token) return;
+        dialogOffer=token;
+        Uri uri=Uri.parse(url);
+        String source=uri.getScheme()+"://"+uri.getEncodedAuthority();
+        new AlertDialog.Builder(this).setTitle("保存附件")
+            .setMessage(source+"\n"+size+" 字节，保存后不会自动打开。")
+            .setNegativeButton("放弃",(d,i)->attachment(token,-1))
+            .setOnCancelListener(d->attachment(token,-1))
+            .setPositiveButton("选择保存位置",(d,i)->{
+                pickerOffer=token;
+                document(DOWNLOAD);
+            }).show();
+    }
     private void document(int op) {
         Intent intent=new Intent(op==IMPORT?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType(op==IMPORT?"*/*":"application/octet-stream");
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
-        try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) { notice("系统没有文件选择器"); }
+        if (op==DOWNLOAD) intent.putExtra(Intent.EXTRA_TITLE,"download.bin");
+        try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) {
+            if (op==DOWNLOAD) { attachment(pickerOffer,-1); pickerOffer=0; }
+            notice("系统没有文件选择器");
+        }
     }
     private void sync(int op) {
         if (!attached) { notice("内核正在启动"); return; }
@@ -413,6 +440,26 @@ public final class Browser extends Activity {
     }
     @Override protected void onActivityResult(int op,int result,Intent intent) {
         super.onActivityResult(op,result,intent);
+        if (op==DOWNLOAD) {
+            long token=pickerOffer;
+            pickerOffer=0;
+            Uri target=intent==null?null:intent.getData();
+            if (result!=RESULT_OK || target==null || !"content".equals(target.getScheme())) {
+                attachment(token,-1); return;
+            }
+            files.execute(()->{
+                try {
+                    try (ParcelFileDescriptor file=getContentResolver().openFileDescriptor(target,"wt")) {
+                        if (file==null || !attachment(token,file.getFd())) throw new IOException();
+                    }
+                    ui.post(()->{ if(!isDestroyed()) notice("附件已保存"); });
+                } catch (Exception e) {
+                    attachment(token,-1);
+                    ui.post(()->{ if(!isDestroyed()) notice("附件保存失败，请检查可用空间和文件权限"); });
+                }
+            });
+            return;
+        }
         if ((op!=IMPORT && op!=EXPORT) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
         Uri uri=intent.getData();
         if (!"content".equals(uri.getScheme())) { notice("请选择系统文件"); return; }
