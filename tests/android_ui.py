@@ -135,8 +135,17 @@ pids = set()
 
 
 def start():
-    print(adb('shell', 'am', 'start', '-W', '-n', package+'/.Browser'), flush=True)
-    pids.update(adb('shell', 'pidof', package, check=False).split())
+    # ActivityManager's -W can hang after pm clear on a fresh AVD. Each
+    # caller waits for the expected visible title, including on warm resume.
+    print(adb('shell', 'am', 'start', '-n', package+'/.Browser'), flush=True)
+    deadline = monotonic() + 30
+    while monotonic() < deadline:
+        current = adb('shell', 'pidof', package, check=False).split()
+        if current:
+            pids.update(current)
+            return
+        sleep(.3)
+    raise RuntimeError('Browser process did not start')
 
 
 def verify_saved_file(name, expected):
