@@ -22,7 +22,8 @@ def remove_debug_bridge(root):
     # callbacks alone and let Blink supply the worker context and web APIs.
     files = ("content/common/BindJsQuery.cpp", "content/browser/MbWebview.cpp",
              "content/renderer/RendererBlinkPlatformImpl.cpp", "mbnet/WebURLLoaderManager.cpp",
-             "mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp")
+             "mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp",
+             "third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc")
     for name in files:
         path = root / name
         src = path.read_bytes().replace(b"\r\n", b"\n")
@@ -35,6 +36,21 @@ def remove_debug_bridge(root):
         elif name == files[2]:
             start = src.index(b"    v8::HandleScope handleScope(worker->GetIsolate());")
             src = src[:start] + b"    blink::Platform::WorkerContextCreated(worker);" + src[src.index(b"\n}", start):]
+        elif name == files[6]:
+            # An embedded HTML start page can still be missing its agent
+            # cluster when the first navigation initializes the V8 context.
+            # Use V8's unique per-context token and Blink's full CanAccess()
+            # check in that case. Never construct a shared token without an ID.
+            fast = b"    if (origin && !use_default_security_token)"
+            isolated = b"        String frame_security_token = frame_security_origin->ToTokenForFastCheck();"
+            if src.count(fast) != 1 or src.count(isolated) != 1:
+                raise ValueError("Review Blink agent cluster assignment")
+            src = src.replace(fast, b"    if (origin && !origin->AgentClusterId().is_empty() && !use_default_security_token)")
+            src = src.replace(isolated, b"""        if (!frame_security_origin || frame_security_origin->AgentClusterId().is_empty()) {
+            context->UseDefaultSecurityToken();
+            return;
+        }
+""" + isolated)
         else:
             if name == files[3]:
                 start = src.index(b"static void handleExternalProtocol(")

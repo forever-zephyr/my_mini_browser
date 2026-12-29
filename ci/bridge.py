@@ -8,7 +8,8 @@ from tls_defaults import secure_sources
 restrict_defaults(root)
 secure_sources(root, windows=True)
 for index, name in enumerate(remove_debug_bridge(root)):
-    obj = compile_file(("miniblink108/miniblink108", Path(name)))
+    project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"
+    obj = compile_file(("miniblink108/" + project, Path(name)))
     if not obj:
         raise SystemExit("Cannot build " + name)
     copyfile(obj, f"combined/boundary-{index}.obj")
