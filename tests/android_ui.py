@@ -760,6 +760,58 @@ def prepare_three_tabs(server):
     return first
 
 
+def reopen_tab(server, slow_exit):
+    server.rotations = server.recoveries = 0
+    visit('http://127.0.0.1:8765/rotate')
+    find('·  Session-0')
+    first = processes()
+    assert set(first) == {'host', 'page0'}
+    tabs = find('标签页')
+    tap(tabs)
+    add = find('新建标签页')
+    tap(add)
+    find('·  Mini Browser', stop='页面已退出')
+    seen = set()
+    for trial in range(1, 4):
+        visit('http://127.0.0.1:8765/recover')
+        find(f'·  Visit-{trial}')
+        before = processes()
+        old = before['page1']
+        assert before == dict(first, page1=old) and old not in seen
+        seen.add(old)
+        tap(find('标签页'))
+        close = find('关闭当前页')
+        # Reuse the one-tab dialog coordinates. Dumping the view tree
+        # between taps would wait for idle and miss the shutdown window.
+        def press(node):
+            x, y = center(node)
+            return f'input tap {x} {y}'
+        now = monotonic()
+        adb('shell', f'{press(close)}; sleep .30; {press(tabs)}; sleep .40; {press(add)}')
+        elapsed = monotonic()-now
+        print('Close and reopen', trial, 'in', round(elapsed, 2), 'seconds, old PID', old, flush=True)
+        if slow_exit:
+            assert elapsed < 9
+            assert adb('shell', 'pidof', package+':page1', check=False) == old
+        find('·  Mini Browser', 75, stop='页面已退出')
+        after = processes()
+        assert after == dict(first, page1=after['page1']) and after['page1'] not in seen, after
+        assert find('标签页').get('text') == '2'
+        assert server.recoveries == trial
+        if slow_exit:
+            assert 'Holding retired second page' in adb('logcat', '-d', '--pid', old, 'MiniBrowser:I', '*:S')
+        print('Reopened with a fresh second page', after, flush=True)
+    visit('http://127.0.0.1:8765/recover')
+    find('·  Visit-4')
+    tap(find('标签页'))
+    tap(find('1  ·  Session-0'))
+    find('·  Session-0')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-1')
+    assert processes() == after and server.rotations == 1 and server.recoveries == 4
+    print('Three rapid replacements, retained script and exact visit counts verified', flush=True)
+
+
 def fourth_tab_startup(server):
     # Recreate the state immediately before the fourth service failed in
     # run 52617596882. Do not sleep, rotate or retry a failed launch.
@@ -983,7 +1035,7 @@ try:
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
             dav_round_trip(Path(temp), *endpoint)
         sys.exit(0)
-    if os.getenv('MMB_UI_SUITE') == 'startup':
+    if os.getenv('MMB_UI_SUITE') in ('startup', 'slowexit'):
         with TemporaryDirectory() as temp:
             install_test_copy(Path(temp))
     else:
@@ -1006,6 +1058,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') in ('reopen', 'slowexit'):
+            reopen_tab(server, os.environ['MMB_UI_SUITE'] == 'slowexit')
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'tabstart':
             fourth_tab_startup(server)
             server.shutdown()

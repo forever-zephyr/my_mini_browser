@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build one disposable test-only APK with either a loopback CA or a startup
-# delay. Do not change system trust, weaken TLS verification or publish it.
+# Build a disposable test-only APK with a loopback CA or a lifecycle delay.
+# Do not change system trust, weaken TLS verification or publish it.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup ]]
+[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
@@ -23,6 +23,16 @@ if sys.argv[2] == "startup":
     assert service.count(anchor) == 1
     service = service.replace(anchor,
         "                    if (this instanceof Second) SystemClock.sleep(55000);\n" + anchor)
+elif sys.argv[2] == "slowexit":
+    # Hold the old process after native teardown. Keep its main looper
+    # responsive so Android can deliver a new binding during this window.
+    anchor = "android.os.Process.killProcess(android.os.Process.myPid());"
+    assert service.count(anchor) == 1
+    service = service.replace(anchor,
+        'if (this instanceof Second) {\n'
+        '            android.util.Log.i("MiniBrowser","Holding retired second page");\n'
+        '            ui.postDelayed(() -> ' + anchor[:-1] + ', 9000);\n'
+        '        } else ' + anchor)
 else:
     cert = b64encode((root / "root.pem").read_bytes()).decode("ascii")
     anchor = "            for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {"
