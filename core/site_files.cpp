@@ -1,0 +1,220 @@
+#include "site_files.hpp"
+#include <cerrno>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace mini::sites {
+namespace {
+// Match the pinned StorageAreaImplMgr::buildFileNameStringByStorageKey.
+// Split from the right: the host may contain underscores. The trailing
+// signed decimal identifies a storage partition, not part of the origin.
+std::string file_origin(std::string_view name) {
+    constexpr std::string_view suffix=".localsto";
+    if (!name.starts_with("local_") || !name.ends_with(suffix)) return {};
+    name.remove_prefix(6);
+    name.remove_suffix(suffix.size());
+    auto hash=name.rfind('_');
+    if (hash==name.npos) return {};
+    auto tag=name.substr(hash+1);
+    std::int32_t id{};
+    auto parsed=std::from_chars(tag.data(),tag.data()+tag.size(),id);
+    if (parsed.ec!=std::errc{} || std::to_string(id)!=tag) return {};
+    name=name.substr(0,hash);
+    auto split=name.rfind('_');
+    if (split==name.npos) return {};
+    auto port=name.substr(split+1);
+    if (!valid_port(port) || port.front()=='0') return {};
+    name=name.substr(0,split);
+    bool tls=name.starts_with("https_");
+    if (!tls && !name.starts_with("http_")) return {};
+    auto host=name.substr(tls?6:5);
+    if (host.empty() || host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-._[]:")!=host.npos)
+        return {};
+    if (host.front()!='[' && host.find(':')!=host.npos) return {};
+    std::string result=tls?"https://":"http://";
+    result.append(host);
+    if (port!=(tls?"443":"80")) result.append(":").append(port);
+    return address(result)==result?result:std::string{};
+}
+
+constexpr std::string_view magic="\xffMMBLS1\n";
+constexpr std::string_view legacy="--mb-sep--\n";
+constexpr auto busy="Website data is busy or inaccessible. Try again";
+constexpr auto failed="Could not clear website data. Check the remaining sites";
+#ifdef _WIN32
+struct Handle {
+    HANDLE value=INVALID_HANDLE_VALUE;
+    ~Handle() { if (value!=INVALID_HANDLE_VALUE) CloseHandle(value); }
+};
+struct Directory {
+    fs::path root;
+    Handle dir, lock;
+    bool open(const fs::path& path,bool writing) {
+        root=path;
+        dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        if (dir.value==INVALID_HANDLE_VALUE) {
+            auto error=GetLastError();
+            if (error==ERROR_FILE_NOT_FOUND || error==ERROR_PATH_NOT_FOUND) return false;
+            throw std::runtime_error(busy);
+        }
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!GetFileInformationByHandle(dir.value,&info) ||
+                !(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) ||
+                (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)) throw std::runtime_error(busy);
+        if (!writing) return true;
+        lock.value=CreateFileW((root/L".mmb-data.lock").c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
+                               nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+        OVERLAPPED range{};
+        if (lock.value==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(lock.value,&info) ||
+                (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks!=1 ||
+                !LockFileEx(lock.value,LOCKFILE_EXCLUSIVE_LOCK|LOCKFILE_FAIL_IMMEDIATELY,0,MAXDWORD,MAXDWORD,&range))
+            throw std::runtime_error(busy);
+        return true;
+    }
+    template<class Fn> void each(Fn fn) {
+        for (auto& entry:fs::directory_iterator(root)) {
+            auto raw=entry.path().filename().wstring();
+            if (std::all_of(raw.begin(),raw.end(),[](auto c){return c<128;}))
+                fn(std::string(raw.begin(),raw.end()));
+        }
+    }
+    std::uint64_t inspect(const std::string& name,bool remove) {
+        // Delete through the same handle that supplied the type and marker.
+        Handle file{CreateFileW((root/name).c_str(),GENERIC_READ|(remove?DELETE:0),
+                    FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+                    FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (file.value==INVALID_HANDLE_VALUE) {
+            if (remove && GetLastError()!=ERROR_FILE_NOT_FOUND) throw std::runtime_error(failed);
+            return 0;
+        }
+        if (!GetFileInformationByHandle(file.value,&info)) throw std::runtime_error(busy);
+        if ((info.dwFileAttributes&(FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DIRECTORY)) ||
+                info.nNumberOfLinks!=1 || info.nFileSizeHigh) return 0;
+        auto match=[&](DWORD pos,std::string_view marker) {
+            char buf[16]; DWORD got=0;
+            LARGE_INTEGER offset{};
+            offset.QuadPart=pos;
+            return SetFilePointerEx(file.value,offset,nullptr,FILE_BEGIN) &&
+                ReadFile(file.value,buf,DWORD(marker.size()),&got,nullptr) &&
+                std::string_view(buf,got)==marker;
+        };
+        auto size=info.nFileSizeLow;
+        if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
+        if (remove) {
+            FILE_DISPOSITION_INFO disposition{TRUE};
+            if (!SetFileInformationByHandle(file.value,FileDispositionInfo,&disposition,sizeof(disposition)))
+                throw std::runtime_error(failed);
+        }
+        return size;
+    }
+};
+#else
+struct File {
+    int fd=-1;
+    ~File() { if (fd>=0) close(fd); }
+};
+struct Directory {
+    File dir, lock;
+    bool open(const fs::path& path,bool writing) {
+        dir.fd=::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
+        if (dir.fd<0) {
+            if (errno==ENOENT) return false;
+            throw std::runtime_error(busy);
+        }
+        if (!writing) return true;
+        lock.fd=openat(dir.fd,".mmb-data.lock",O_WRONLY|O_CREAT|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
+        struct stat status{};
+        struct flock range{};
+        range.l_type=F_WRLCK;
+        range.l_whence=SEEK_SET;
+        if (lock.fd<0 || fstat(lock.fd,&status) || !S_ISREG(status.st_mode) ||
+                status.st_nlink!=1 || fcntl(lock.fd,F_SETLK,&range)) throw std::runtime_error(busy);
+        return true;
+    }
+    template<class Fn> void each(Fn fn) {
+        File copy{dup(dir.fd)};
+        if (copy.fd<0) throw std::runtime_error(busy);
+        struct Stream {
+            DIR* ptr;
+            ~Stream() { if (ptr) closedir(ptr); }
+        } stream{fdopendir(copy.fd)};
+        if (!stream.ptr) throw std::runtime_error(busy);
+        copy.fd=-1;
+        for (;;) {
+            errno=0;
+            auto* entry=readdir(stream.ptr);
+            if (!entry) {
+                if (errno) throw std::runtime_error(busy);
+                return;
+            }
+            fn(std::string(entry->d_name));
+        }
+    }
+    std::uint64_t inspect(const std::string& name,bool remove) {
+        struct stat info{};
+        if (fstatat(dir.fd,name.c_str(),&info,AT_SYMLINK_NOFOLLOW)) {
+            if (errno==ENOENT) return 0;
+            throw std::runtime_error(busy);
+        }
+        if (!S_ISREG(info.st_mode) || info.st_nlink!=1) return 0;
+        File file{openat(dir.fd,name.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)};
+        if (file.fd<0) {
+            if (errno==ENOENT) return 0;
+            throw std::runtime_error(busy);
+        }
+        if (fstat(file.fd,&info) || !S_ISREG(info.st_mode) || info.st_nlink!=1) return 0;
+        auto match=[&](off_t offset,std::string_view marker) {
+            char buf[16];
+            return pread(file.fd,buf,marker.size(),offset)==ssize_t(marker.size()) &&
+                    std::string_view(buf,marker.size())==marker;
+        };
+        auto size=info.st_size;
+        if (!match(0,magic) && (size<off_t(legacy.size()*2) || !match(size-legacy.size(),legacy))) return 0;
+        if (remove) {
+            struct stat current{};
+            if (fstatat(dir.fd,name.c_str(),&current,AT_SYMLINK_NOFOLLOW) ||
+                    info.st_dev!=current.st_dev || info.st_ino!=current.st_ino ||
+                    unlinkat(dir.fd,name.c_str(),0)) throw std::runtime_error(failed);
+        }
+        return size;
+    }
+};
+#endif
+}
+
+Usage list(const fs::path& directory) {
+    Directory dir;
+    Usage sites;
+    if (dir.open(directory,false)) dir.each([&](const std::string& name) {
+        auto key=file_origin(name);
+        if (!key.empty()) {
+            auto bytes=dir.inspect(name,false);
+            if (bytes) sites[key]+=bytes;
+        }
+    });
+    return sites;
+}
+
+void erase(const fs::path& directory,const std::string& origin) {
+    // Select only matching entries from this directory. Never form a file
+    // path from the user's argument. Serialize with StorageAreaImpl::commit.
+    Directory dir;
+    std::vector<std::string> names;
+    if (!origin.empty() && dir.open(directory,true)) dir.each([&](const std::string& name) {
+        if (file_origin(name)==origin) names.push_back(name);
+    });
+    bool removed=false;
+    for (const auto& name:names) if (dir.inspect(name,true)) removed=true;
+    if (!removed) throw std::runtime_error("No matching website data. Choose an origin from the site list");
+}
+}

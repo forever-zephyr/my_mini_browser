@@ -1,4 +1,5 @@
 """Test the command processor and repeat applicable tests on the linked CLI."""
+import fcntl
 import os
 from pathlib import Path
 import pty
@@ -39,7 +40,8 @@ with tempfile.TemporaryDirectory() as folder:
     help_text = call("-h").stdout.decode()
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
     for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
-                 "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download"]:
+                 "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download",
+                 "--site-data", "--clear-site-data"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
         assert b"[debug]" in call(flag, "-color", "--list").stderr
@@ -54,6 +56,44 @@ with tempfile.TemporaryDirectory() as folder:
     alternate = Path(folder, "elsewhere", "settings")
     call("--config", alternate, "--import", backup)
     assert alternate.read_bytes() == backup.read_bytes()
+    storage = alternate.parent/'LocalStorage'
+    assert call('--site-data', '--config', alternate).stdout == b'' and not storage.exists()
+    storage.mkdir()
+    origin = 'https://site_a.example'
+    legacy = storage/'local_https_site_a.example_443_-42.localsto'
+    legacy.write_bytes(b'key--mb-sep--\nprivate--mb-sep--\n')
+    second = storage/'local_https_site_a.example_443_11.localsto'
+    second.write_bytes(b'\xffMMBLS1\n' + b'\0'*8)
+    invalid = storage/'local_https_site_a.example_443_23.localsto'
+    invalid.write_bytes(b'unrelated')
+    link = storage/'local_https_site_a.example_443_52.localsto'
+    link.symlink_to(legacy)
+    fake = storage/'local_http_other.example_80_24.localsto'
+    fake.mkdir()
+    elsewhere = Path(folder)/'other'
+    elsewhere.mkdir()
+    (elsewhere/'LocalStorage').symlink_to(storage, target_is_directory=True)
+    def sites(*args, ok=True, path=alternate):
+        return call('-d', '--config', path, *args, success=ok)
+    result = sites('--site-data')
+    assert result.stdout == f'{origin}\t{legacy.stat().st_size+second.stat().st_size}\n'.encode(), result
+    assert b'private' not in result.stderr
+    for args in [('--site-data', '--clear-site-data', origin), ('--clear-site-data',),
+                 ('--clear-site-data', origin, '--list'), ('--zoom', '90', '--clear-site-data', origin),
+                 ('--clear-site-data', origin, '--push'), ('--site-data', 'example.org'),
+                 ('--clear-site-data', origin+'/page'), ('--clear-site-data', '../settings'),
+                 ('--clear-site-data', 'http://site_a.example'), ('--clear-site-data', origin+':8443')]:
+        sites(*args, ok=False)
+    sites('--clear-site-data', origin, path=elsewhere/'profile', ok=False)
+    with (storage/'.mmb-data.lock').open('ab') as guard:
+        fcntl.lockf(guard, fcntl.LOCK_EX)
+        assert b'busy' in sites('--clear-site-data', origin, ok=False).stderr
+    assert legacy.exists() and second.exists()
+    sites('--clear-site-data', origin)
+    assert not legacy.exists() and not second.exists() and link.is_symlink() and fake.is_dir()
+    assert invalid.read_bytes() == b'unrelated' and sites('--site-data').stdout == b''
+    assert alternate.read_bytes() == backup.read_bytes()
+    print('Per-origin cleanup respects writer lock, formats, unrelated files, directories and links')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
                  ["--config", alternate, "--home", "file:///"], ["javascript:alert(1)"],
                  ["--wait-ms", "-1"], ["--wait-ms", "60001"], ["--timeout", "1", "--wait-ms", "1000"],

@@ -96,11 +96,13 @@ class Site(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        if self.path not in ('/write', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
+        if self.path not in ('/write', '/seed', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
                              '/left', '/right', '/both', '/special', '/remove'):
             return self.send_error(404)
         stage = self.path[1:]
-        if stage == 'write' and self.server.visits:
+        if stage == 'seed':
+            stage = 'write'
+        elif stage == 'write' and self.server.visits:
             stage = 'reload'
         self.server.visits.append(stage)
         body = document.replace('STAGE', stage).encode()
@@ -138,7 +140,13 @@ def linux(exe, delay):
             print('Linux Web Storage', delay, profile, stage, result.returncode, result.stdout.strip(),
                   'files', [p.stat().st_size for p in (root/profile/'LocalStorage').glob('*.localsto')],
                   flush=True)
-            assert result.returncode == 0 and result.stdout.strip() == 'Storage-'+stage, result
+            expected = 'write' if stage == 'seed' else stage
+            assert result.returncode == 0 and result.stdout.strip() == 'Storage-'+expected, result
+
+        def manage(*args):
+            result = run([exe, '--config', str(root/'one'/'settings.mmb'), *args],
+                         capture_output=True, text=True, timeout=10, check=True)
+            return result.stdout
 
         load('write')
         load('empty', 'two')
@@ -168,6 +176,24 @@ def linux(exe, delay):
         load('empty')
         assert server.visits[-2:] == ['clear', 'empty']
         assert not list((root/'one'/'LocalStorage').glob('*.localsto'))
+        if not delay:
+            with site() as first, site() as second:
+                a, b = (f'http://127.0.0.1:{s.server_port}' for s in (first, second))
+                manage('--bookmark', a+'/read')
+                load('write', port=first.server_port)
+                load('write', port=second.server_port)
+                load('seed', 'two', first.server_port)
+                usage = dict(line.split('\t') for line in manage('--site-data').splitlines())
+                assert set(usage) == {a, b} and all(int(v)>0 for v in usage.values()), usage
+                manage('--clear-site-data', a)
+                assert manage('--site-data') == b+'\t'+usage[b]+'\n'
+                assert manage('--list') == a+'/read\n'
+                load('empty', port=first.server_port)
+                load('read', port=second.server_port)
+                load('read', 'two', first.server_port)
+                assert first.visits == ['write', 'write', 'empty', 'read']
+                assert second.visits == ['write', 'read']
+                print('CLI cleared one real origin, retained other port, profile and bookmark', flush=True)
 
 
 if __name__ == '__main__':

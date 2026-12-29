@@ -1,4 +1,5 @@
 #include "command.hpp"
+#include "../core/site_files.hpp"
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
@@ -49,6 +50,9 @@ constexpr auto usage=R"(用法  mmb [选项] [网址]
   --zoom 百分比               保存缩放 50 到 300，默认 100
   --bookmark 网址             添加书签，可重复
   --list                      列出书签
+  --site-data                 列出本机 localStorage 来源和字节数，默认不列出
+  --clear-site-data 来源      删除指定来源的 localStorage，默认不删除
+                              复制列表中的完整来源，两项均只可搭配配置路径和诊断选项
   --import 文件               导入并替换本地配置
   --export 文件               导出配置，不包含同步凭据
   --pull                      从 WebDAV 下载并替换本地配置，建议先导出
@@ -65,6 +69,8 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
             --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --wait-ms 800 --require-landlock --title --open-home
 同步示例  mmb --pull --list
 附件示例  mmb --timeout 60 --download ./report.bin https://example.org/report.bin
+查看示例  mmb --config ./settings.mmb --site-data
+清理示例  mmb --config ./settings.mmb --clear-site-data https://example.org
 )";
 }
 
@@ -90,6 +96,8 @@ Request command(int argc,char** argv) {
     Request req;
     if (argc==1) { std::cout<<usage; return {}; }
     bool pull=false,push=false,list=false,open=false;
+    bool siteAction=false,otherAction=false;
+    std::string clearSite;
     std::optional<int> zoom;
     std::optional<std::string> home;
     std::vector<std::string> bookmarks;
@@ -102,15 +110,25 @@ Request command(int argc,char** argv) {
         };
         if (opt=="--version" || opt=="--verison") { std::cout<<"My Mini Browser "<<version<<'\n'; return {}; }
         if (opt=="-h" || opt=="--help") { std::cout<<usage; return {}; }
-        if (opt=="-d" || opt=="-debug" || opt=="--debug" || opt=="-v") debug=true;
-        else if (opt=="-color") color=isatty(STDERR_FILENO) && !env("TERM").empty() && env("TERM")!="dumb" && !std::getenv("NO_COLOR");
-        else if (opt=="--title") req.title=true;
+        if (opt=="-d" || opt=="-debug" || opt=="--debug" || opt=="-v") { debug=true; continue; }
+        if (opt=="-color") {
+            color=isatty(STDERR_FILENO) && !env("TERM").empty() && env("TERM")!="dumb" && !std::getenv("NO_COLOR");
+            continue;
+        }
+        if (opt=="--config") { path=value(); continue; }
+        if (opt=="--site-data" || opt=="--clear-site-data") {
+            if (siteAction) throw std::runtime_error("Choose one website data operation");
+            siteAction=true;
+            if (opt=="--clear-site-data") clearSite=value();
+            continue;
+        }
+        otherAction=true;
+        if (opt=="--title") req.title=true;
         else if (opt=="--require-landlock") req.require_landlock=true;
         else if (opt=="--download") {
             req.download=value();
             if (req.download.filename().empty()) throw std::runtime_error("Specify an attachment file");
         }
-        else if (opt=="--config") path=value();
         else if (opt=="--timeout") req.timeout=number(value(),1,300);
         else if (opt=="--wait-ms") req.wait_ms=number(value(),0,60000);
         else if (opt=="--zoom") zoom=number(value(),50,300);
@@ -124,6 +142,20 @@ Request command(int argc,char** argv) {
         else if (opt=="--list") list=true;
         else if (opt.starts_with('-') || !req.url.empty()) throw std::runtime_error("Unknown option or extra URL. See -h");
         else req.url=url(opt);
+    }
+    if (siteAction) {
+        if (otherAction) throw std::runtime_error("Website data commands only accept --config and diagnostics");
+        auto storage=fs::absolute(path.empty()?default_path():path).parent_path()/"LocalStorage";
+        log_line("Local storage only, no navigation or settings changes",true);
+        if (clearSite.empty()) {
+            log_line("Listing local website data");
+            for (const auto& [origin,bytes]:sites::list(storage)) std::cout<<origin<<'\t'<<bytes<<'\n';
+        } else {
+            log_line("Clearing local website data");
+            sites::erase(storage,clearSite);
+            log_line("Website data cleared");
+        }
+        return {};
     }
     bool edit=zoom || home || !bookmarks.empty() || !input.empty();
     if (req.require_landlock && req.url.empty() && !open)
