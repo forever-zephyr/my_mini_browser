@@ -1,7 +1,10 @@
 #pragma once
 #include "../core/webdav.hpp"
+#include <bitset>
 
 namespace mini {
+// Empty means unrestricted outbound TCP. Port zero is never selectable.
+using TcpPorts=std::bitset<65536>;
 struct Request {
     std::string url;
     int zoom = 100;
@@ -10,6 +13,7 @@ struct Request {
     bool title = false;
     bool require_landlock = false;
     fs::path download;
+    TcpPorts tcp_ports;
 };
 // Empty URL indicates a completed, non-navigation command.
 Request command(int argc, char** argv);

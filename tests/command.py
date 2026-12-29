@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
     for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
                  "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download",
-                 "--site-data", "--clear-site-data"]:
+                 "--site-data", "--clear-site-data", "--allow-tcp-port"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
         assert b"[debug]" in call(flag, "-color", "--list").stderr
@@ -95,6 +95,9 @@ with tempfile.TemporaryDirectory() as folder:
     assert alternate.read_bytes() == backup.read_bytes()
     print('Per-origin cleanup respects writer lock, formats, unrelated files, directories and links')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
+                 ["--allow-tcp-port"], ["--allow-tcp-port","443","--list"],
+                 ["--allow-tcp-port","443","--site-data"],
+                 *[["--allow-tcp-port",p,"example.org"] for p in ("0","65536","443x","-1","80,443")],
                  ["--config", alternate, "--home", "file:///"], ["javascript:alert(1)"],
                  ["--wait-ms", "-1"], ["--wait-ms", "60001"], ["--timeout", "1", "--wait-ms", "1000"],
                  ["--download","out"], ["--download","out","--title","example.org"], ["--require-landlock","--list"]]:
@@ -102,4 +105,5 @@ with tempfile.TemporaryDirectory() as folder:
     assert alternate.read_bytes() == backup.read_bytes()
     if "--driver" in sys.argv:
         assert call("--open-home", "--timeout", "9", "--title").stdout == b"https://example.org 115 9 1\n"
+        call("--allow-tcp-port", "1", "--allow-tcp-port", "65535", "--open-home")
     print("CLI version aliases, help, timestamps, terminal colors, validation and file operations passed")

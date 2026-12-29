@@ -3,6 +3,51 @@
 #include "../linux/page_files.hpp"
 #include <cassert>
 #include <cstdio>
+#include <csignal>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+
+void check_scope() {
+    sockaddr_un addr{};
+    addr.sun_family=AF_UNIX;
+    std::snprintf(addr.sun_path+1,sizeof(addr.sun_path)-1,"mmb-test-%d",getpid());
+    int listener=socket(AF_UNIX,SOCK_STREAM,0);
+    assert(listener>=0 && !bind(listener,reinterpret_cast<sockaddr*>(&addr),sizeof(addr)));
+    assert(!listen(listener,2));
+    const pid_t parent=getpid(), child=fork();
+    assert(child>=0);
+    if (child) {
+        int status=0;
+        assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+        close(listener);
+        std::puts("TCP bind, abstract Unix connect and signal scope verified before and after Landlock");
+        return;
+    }
+    close(listener);
+    for (bool restricted:{false,true}) {
+        if (restricted) assert(worker::restrict_page({})>=6);
+        int stream=socket(AF_INET,SOCK_STREAM,0);
+        sockaddr_in local{};
+        local.sin_family=AF_INET;
+        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        assert(stream>=0);
+        int rc=bind(stream,reinterpret_cast<sockaddr*>(&local),sizeof(local));
+        assert(restricted ? rc<0 && errno==EACCES : rc==0);
+        close(stream);
+        int client=socket(AF_UNIX,SOCK_STREAM,0);
+        assert(client>=0);
+        rc=connect(client,reinterpret_cast<sockaddr*>(&addr),sizeof(addr));
+        assert(restricted ? rc<0 && errno==EPERM : rc==0);
+        close(client);
+        // Signal zero checks permission without sending a signal.
+        assert(!kill(getpid(),0));
+        rc=kill(parent,0);
+        assert(restricted ? rc<0 && errno==EPERM : rc==0);
+    }
+    _exit(0);
+}
 
 int main() {
     assert(!mkdir("pages",0700) && !mkdir("fonts",0700));
@@ -12,7 +57,8 @@ int main() {
     }
     assert(!setenv("MMB_STORAGE_DIR","pages",1) && !setenv("MMB_FONT_DIR","fonts",1));
     assert(!setenv("MMB_CA_FILE","trust.pem",1));
-    int abi=worker::restrict_page_files();
+    check_scope();
+    int abi=worker::restrict_page({});
     assert(abi>=3 && prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)==1);
     for (auto name:{"fonts/test.ttf","trust.pem"}) {
         char buf[6];

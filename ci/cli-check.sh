@@ -7,6 +7,7 @@ verify_cli() {
   python3 tests/documents.py ./mmb
   python3 tests/attachments.py ./mmb
   python3 tests/linux_worker.py ./mmb
+  python3 tests/linux_network.py ./mmb
 }
 verify_cli
 if (( $(stat -c %s mmb) > 20*1024*1024 )); then

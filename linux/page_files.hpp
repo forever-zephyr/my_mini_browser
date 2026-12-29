@@ -1,5 +1,8 @@
 #pragma once
+#include "command.hpp"
 #include <cerrno>
+#include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <fcntl.h>
 #include <linux/landlock.h>
@@ -11,14 +14,33 @@
 #include <unistd.h>
 
 namespace worker {
+// The build machine can have older UAPI headers than the runtime kernel.
+// Linux v6.12 include/uapi/linux/landlock.h appends one u64 for each
+// extension. Pass only the prefix understood by the running kernel.
+namespace landlock {
+struct Rules { std::uint64_t handled_access_fs,handled_access_net,scoped; };
+struct Port { std::uint64_t allowed_access,port; };
+constexpr int net_port=2;
+constexpr std::uint64_t bind_tcp=1,connect_tcp=2,abstract_unix=1,signal_scope=2;
+#ifdef LANDLOCK_ACCESS_NET_BIND_TCP
+static_assert(net_port==LANDLOCK_RULE_NET_PORT && bind_tcp==LANDLOCK_ACCESS_NET_BIND_TCP &&
+              connect_tcp==LANDLOCK_ACCESS_NET_CONNECT_TCP && sizeof(Port)==sizeof(landlock_net_port_attr));
+#endif
+#ifdef LANDLOCK_SCOPE_SIGNAL
+static_assert(abstract_unix==LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET && signal_scope==LANDLOCK_SCOPE_SIGNAL &&
+              offsetof(Rules,scoped)==offsetof(landlock_ruleset_attr,scoped));
+#endif
+}
 // Install before mbInit creates any threads. The CLI supervisor does not join
 // this domain and remains responsible for settings, WebDAV and file output.
-inline int restrict_page_files() {
+inline int restrict_page(const mini::TcpPorts& ports) {
     if (prctl(PR_SET_NO_NEW_PRIVS,1,0,0,0))
         throw std::runtime_error("Could not drop page privilege gains");
     int abi=syscall(SYS_landlock_create_ruleset,nullptr,0,LANDLOCK_CREATE_RULESET_VERSION);
     if (abi<0 && errno!=ENOSYS && errno!=EOPNOTSUPP)
         throw std::runtime_error("Cannot query Landlock support");
+    if (abi<4 && ports.any())
+        throw std::runtime_error("--allow-tcp-port requires Landlock ABI 4 or newer");
     // ABI 3 covers truncate(2) as well as open-for-write and rename.
     if (abi<3) return 0;
     constexpr auto read=LANDLOCK_ACCESS_FS_READ_FILE;
@@ -26,13 +48,29 @@ inline int restrict_page_files() {
     constexpr auto store=tree|LANDLOCK_ACCESS_FS_WRITE_FILE|LANDLOCK_ACCESS_FS_TRUNCATE|
         LANDLOCK_ACCESS_FS_MAKE_REG|LANDLOCK_ACCESS_FS_MAKE_DIR|
         LANDLOCK_ACCESS_FS_REMOVE_FILE|LANDLOCK_ACCESS_FS_REMOVE_DIR;
-    landlock_ruleset_attr rules{};
+    landlock::Rules rules{};
     rules.handled_access_fs=store|LANDLOCK_ACCESS_FS_EXECUTE|LANDLOCK_ACCESS_FS_REFER|
         LANDLOCK_ACCESS_FS_MAKE_CHAR|LANDLOCK_ACCESS_FS_MAKE_BLOCK|LANDLOCK_ACCESS_FS_MAKE_SYM|
         LANDLOCK_ACCESS_FS_MAKE_SOCK|LANDLOCK_ACCESS_FS_MAKE_FIFO;
-    int fd=syscall(SYS_landlock_create_ruleset,&rules,sizeof(rules),0);
-    if (fd<0) throw std::runtime_error("Cannot create page file rules");
+    size_t bytes=offsetof(landlock::Rules,handled_access_net);
+    if (abi>=4) {
+        bytes=offsetof(landlock::Rules,scoped);
+        rules.handled_access_net=landlock::bind_tcp;
+        if (ports.any()) rules.handled_access_net|=landlock::connect_tcp;
+    }
+    if (abi>=6) {
+        bytes=sizeof(rules);
+        rules.scoped=landlock::abstract_unix|landlock::signal_scope;
+    }
+    int fd=syscall(SYS_landlock_create_ruleset,&rules,bytes,0);
+    if (fd<0) throw std::runtime_error("Cannot create page restrictions");
     struct Close { int fd; ~Close() { close(fd); } } cleanup{fd};
+    if (ports.any()) for (size_t port=1;port<ports.size();++port) {
+        if (!ports[port]) continue;
+        landlock::Port attr{landlock::connect_tcp,port};
+        if (syscall(SYS_landlock_add_rule,fd,landlock::net_port,&attr,0))
+            throw std::runtime_error("Cannot add page TCP port rule");
+    }
     auto allow=[&](const char* path, unsigned long long access, bool required=false) {
         if (!path || !*path) {
             if (required) throw std::runtime_error("Missing page storage");
@@ -77,7 +115,7 @@ inline int restrict_page_files() {
         }
     }
     if (syscall(SYS_landlock_restrict_self,fd,0))
-        throw std::runtime_error("Cannot enforce page file rules");
+        throw std::runtime_error("Cannot enforce page restrictions");
     return abi;
 }
 }

@@ -96,10 +96,13 @@ int render() {
     if(page.request.wait_ms) mini::log_line("Waiting after document ready (ms) "+std::to_string(page.request.wait_ms),true);
     // Keep vendor diagnostics out of the machine-readable document stream.
     if (!std::freopen("/dev/null","r",stdin) || !std::freopen("/dev/null","w",stdout)) return 3;
-    int abi=worker::restrict_page_files();
+    int abi=worker::restrict_page(page.request.tcp_ports);
     if (abi) mini::log_line("Page file restrictions enabled, Landlock ABI "+std::to_string(abi),true);
     else if (page.request.require_landlock) throw std::runtime_error("Page requires Landlock ABI 3 or newer");
     else mini::log_line("Warning: Landlock ABI 3 unavailable, page files are unrestricted");
+    if (abi>=4) mini::log_line("Page TCP bind restricted, outbound TCP ports: "+
+        (page.request.tcp_ports.any()?std::to_string(page.request.tcp_ports.count()):std::string("unrestricted")),true);
+    if (abi>=6) mini::log_line("Page signals and abstract Unix socket connections scoped",true);
     mbInit(nullptr);
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");

@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <type_traits>
 #include <unistd.h>
 
 namespace worker {
@@ -19,7 +20,9 @@ struct Options {
     mini::Diagnostics logs;
     int zoom,timeout,wait_ms,title,download,require_landlock;
     char url[8193];
+    mini::TcpPorts tcp_ports;
 };
+static_assert(std::is_trivially_copyable_v<Options>);
 inline bool send_all(int fd,const void* source,size_t size) {
     auto* data=static_cast<const char*>(source);
     while (size) {
@@ -39,7 +42,7 @@ inline mini::Request receive() {
         recv(channel,&o,sizeof(o),MSG_WAITALL)!=sizeof(o) || o.url[8192] ||
         o.zoom<50 || o.zoom>300 || o.timeout<1 || o.timeout>300 ||
         o.wait_ms<0 || o.wait_ms>60000 || o.wait_ms>=o.timeout*1000 ||
-        !*o.url || mini::address(o.url)!=o.url)
+        o.tcp_ports[0] || !*o.url || mini::address(o.url)!=o.url)
         throw std::runtime_error("Invalid page worker request");
     mini::diagnostics(o.logs);
     mini::Request req;
@@ -49,6 +52,7 @@ inline mini::Request receive() {
     req.wait_ms=o.wait_ms;
     req.title=o.title;
     req.require_landlock=o.require_landlock;
+    req.tcp_ports=o.tcp_ports;
     // The output path never crosses the socket.
     if (o.download) req.download="attachment";
     return req;
@@ -107,7 +111,7 @@ inline int run(const mini::Request& req,std::string& data) {
     if (pid<0) throw std::runtime_error("Cannot start page worker");
     mini::log_line("Page worker PID "+std::to_string(pid),true);
     Options opts{mini::diagnostics(),req.zoom,req.timeout,req.wait_ms,req.title,!req.download.empty(),
-                 req.require_landlock,{}};
+                 req.require_landlock,{},req.tcp_ports};
     if (req.url.size()>sizeof(opts.url)-1) throw std::runtime_error("Invalid page address");
     std::memcpy(opts.url,req.url.data(),req.url.size());
     if (!send_all(child.fd,&opts,sizeof(opts))) throw std::runtime_error("Cannot initialize page worker");
