@@ -1,4 +1,5 @@
 #include "../core/webdav.hpp"
+#include "../core/navigation.hpp"
 #include <cstdio>
 #include <iostream>
 #ifdef __ANDROID__
@@ -25,6 +26,25 @@ int main(int argc, char** argv) try {
     if (!aligned_tls) return 3;
 #endif
     if (argc != 3) return 2;
+    Navigation page;
+    page.begin("https://example.org/start");
+    page.commit("about:blank",false,false);
+    expect(page.loading && page.recent.empty(), "initial document cancelled navigation");
+    page.commit("https://example.org/final",true,false);
+    page.begin("example.org/other");
+    page.fail("https://example.org/old",-3);
+    expect(page.loading && page.error.empty(), "cancelled request replaced a newer one");
+    page.fail("https://example.org/other",-207);
+    expect(!page.loading && !page.error.empty() && page.current=="https://example.org/final" &&
+           page.display()=="https://example.org/other" && page.recent.size()==1, "failed visit recorded");
+    page.dismiss();
+    expect(page.display()==page.current && page.error.empty(), "return from error");
+    for (int i=0;i<34;++i) page.commit(("https://example.org/"+std::to_string(i)).c_str(),true,false);
+    page.commit("https://example.org/10",true,false);
+    expect(page.recent.size()==32 && page.recent.front()==page.current &&
+           page.recent.back()=="https://example.org/2", "recent documents order");
+    page.recent.clear();
+    expect(page.back && page.current=="https://example.org/10", "clearing list changed active document");
     const fs::path a = "first/config", b = "second/config";
     expect(address("[::1]:443/a") == "https://[::1]:443/a" &&
            address("example.org:8080") == "https://example.org:8080", "port conversion");

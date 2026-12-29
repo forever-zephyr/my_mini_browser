@@ -26,6 +26,7 @@ public final class Browser extends Activity {
     private static native boolean command(int kind,int x,int y,int arg,byte[] url);
     private static native boolean copy(Bitmap bitmap,boolean refresh);
     private static native byte[][] status(boolean refresh);
+    private static native byte[][] recent(boolean clear);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
@@ -36,13 +37,16 @@ public final class Browser extends Activity {
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
-    private TextView heading;
-    private Button back,next;
+    private TextView heading,problem;
+    private FrameLayout content;
+    private LinearLayout failure;
+    private ProgressBar progress;
+    private Button back,next,retry;
     private Page page;
     private byte[] dir;
     private String home="",current="";
     private String[] favorites={};
-    private boolean loaded,visible,attached;
+    private boolean loaded,visible,attached,loading,failed;
     private int zoom=100;
 
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
@@ -96,12 +100,29 @@ public final class Browser extends Activity {
         top.addView(address,new LinearLayout.LayoutParams(0,dp(44),1));
         top.addView(action("→","访问",()->navigate(address.getText().toString())),dp(48),dp(48));
         root.addView(top,-1,dp(56));
-        page=new Page(); root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        content=new FrameLayout(this);
+        content.setFocusableInTouchMode(true);
+        root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        page=new Page(); content.addView(page,-1,-1);
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true); progress.setContentDescription("正在访问网页");
+        progress.setVisibility(View.INVISIBLE);
+        content.addView(progress,new FrameLayout.LayoutParams(-1,dp(4),Gravity.TOP));
+        failure=new LinearLayout(this);
+        failure.setOrientation(LinearLayout.VERTICAL); failure.setGravity(Gravity.CENTER);
+        failure.setBackgroundColor(Color.WHITE); failure.setPadding(dp(28),0,dp(28),0);
+        problem=new TextView(this); problem.setGravity(Gravity.CENTER);
+        problem.setTextSize(17); problem.setTextColor(INK);
+        problem.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        failure.addView(problem,-1,-2);
+        retry=action("重新访问","重新访问",()->navigate(current));
+        retry.setTextSize(16); failure.addView(retry,-1,dp(56));
+        failure.setVisibility(View.GONE); content.addView(failure,-1,-1);
         LinearLayout bar=row();
         back=action("‹","后退",()->send(2)); next=action("›","前进",()->send(3));
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                action("↻","刷新",()->send(4)),action("⋯","菜单",this::menu)})
+                action("↻","刷新",()->{ if (failed) navigate(current); else send(4); }),action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
         setContentView(root); page.requestFocus();
@@ -148,14 +169,23 @@ public final class Browser extends Activity {
                 if (attached) {
                     byte[][] m=status(first);
                     if (m!=null) {
-                        heading.setText(brand+"  ·  "+new String(m[0],UTF_8));
                         current=new String(m[1],UTF_8);
                         if (!address.hasFocus()) address.setText(current);
                         int flags=m[2][0]-'0';
+                        loading=(flags&4)!=0; failed=m[3].length>0;
+                        heading.setText(brand+"  ·  "+(failed?"访问失败":loading?"正在访问…":new String(m[0],UTF_8)));
+                        progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
+                        failure.setVisibility(failed?View.VISIBLE:View.GONE);
+                        if ((failed || loading) && page.hasFocus()) content.requestFocus();
+                        page.setVisibility(failed || loading?View.INVISIBLE:View.VISIBLE);
+                        if (!failed && !loading && content.isFocused()) page.requestFocus();
+                        if (failed) {
+                            problem.setText(new String(m[3],UTF_8));
+                            retry.setEnabled(!current.isEmpty());
+                        }
                         back.setEnabled((flags&1)!=0); next.setEnabled((flags&2)!=0);
                         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
-                        if (m[3].length>0) notice(new String(m[3],UTF_8));
-                        page.setKeyboardMode(m[4][0]-'0');
+                        page.setKeyboardMode(failed || loading?0:m[4][0]-'0');
                     }
                     if (copy(page.bitmap,first)) page.invalidate();
                 }
@@ -168,7 +198,8 @@ public final class Browser extends Activity {
     private void navigate(String url) {
         try {
             if (!command(1,0,0,0,utf(url))) { notice("内核正在启动"); return; }
-            address.setText(url); page.requestFocus();
+            address.setText(url);
+            if (!page.requestFocus()) content.requestFocus();
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(page.getWindowToken(),0);
         } catch(IllegalArgumentException e) { notice("请输入有效的 HTTP 或 HTTPS 网址"); }
     }
@@ -286,12 +317,12 @@ public final class Browser extends Activity {
     }
 
     private void menu() {
-        String[] entries={"添加当前页到书签","打开或删除书签","将当前页设为主页","缩放 · "+zoom+"%",
-            "从文件导入配置","导出配置到文件","从 WebDAV 拉取","推送到 WebDAV","打开网页键盘"};
+        String[] entries={"添加当前页到书签","打开或删除书签","最近访问","缩放 · "+zoom+"%",
+            "从文件导入配置","导出配置到文件","从 WebDAV 拉取","推送到 WebDAV","打开网页键盘","将当前页设为主页"};
         new AlertDialog.Builder(this).setTitle(brand).setItems(entries,(dialog,i)->{
             switch (i) {
-            case 0: case 2:
-                if (current.isEmpty()) notice("请先打开网页");
+            case 0: case 9:
+                if (current.isEmpty() || failed || loading) notice("请先打开网页");
                 else update(i==0?4:5,utf(current),null,null);
                 break;
             case 1:
@@ -301,6 +332,20 @@ public final class Browser extends Activity {
                     new AlertDialog.Builder(this).setMessage(urls[k])
                         .setPositiveButton("访问",(a,b)->navigate(urls[k]))
                         .setNegativeButton("删除",(a,b)->update(7,utf(urls[k]),null,null)).show()).show();
+                break;
+            case 2:
+                byte[][] visits=recent(false);
+                if (visits.length==0) {
+                    new AlertDialog.Builder(this).setMessage("本次会话暂无访问记录")
+                        .setPositiveButton("关闭",null).show();
+                    break;
+                }
+                String[] items=new String[visits.length];
+                for (int j=0;j<items.length;j++) items[j]=new String(visits[j],UTF_8);
+                new AlertDialog.Builder(this).setTitle("最近访问 · 仅本次会话")
+                    .setItems(items,(d,k)->navigate(items[k]))
+                    .setNegativeButton("关闭",null)
+                    .setNeutralButton("清空列表",(d,k)->recent(true)).show();
                 break;
             case 3:
                 String[] levels={"50","75","90","100","110","125","150","175","200","250","300"};

@@ -1,4 +1,7 @@
 #pragma once
+#include "browser.hpp"
+#include <utility>
+#include <vector>
 
 // The value is only valid during the top-level failure callback on the UI thread.
 extern "C" int mmbNavigationError();
@@ -18,4 +21,48 @@ inline const char* navigation_error(int reason) {
     default: return "网页加载失败，请检查网址和网络";
     }
 }
+
+// Own this on the host UI thread, or hold the host's metadata lock. The
+// address of an unsuccessful request must never become a bookmark or a visit.
+struct Navigation {
+    std::string current, requested, error;
+    std::vector<std::string> recent;
+    bool loading = false;
+    bool back = false, forward = false;
+
+    const std::string& display() const {
+        return requested.empty() ? current : requested;
+    }
+    void begin(std::string_view url) {
+        requested = address(url);
+        error.clear();
+        loading = true;
+    }
+    void dismiss() {
+        loading = false;
+        requested.clear();
+        error.clear();
+    }
+    void commit(const char* url, bool can_back, bool can_forward) {
+        auto dest = address(url ? url : "");
+        // The engine can still report the initial empty document after the
+        // host has already submitted its first network request.
+        if (loading && !requested.empty() && dest.empty() && current.empty()) return;
+        dismiss();
+        current = std::move(dest);
+        back = can_back;
+        forward = can_forward;
+        if (current.empty()) return;
+        std::erase(recent, current);
+        recent.insert(recent.begin(), current);
+        if (recent.size() > 32) recent.pop_back();
+    }
+    void fail(const char* url, int reason) {
+        if (reason == -3) return; // The old request was cancelled.
+        auto dest = address(url ? url : "");
+        if (!dest.empty()) requested = std::move(dest);
+        loading = false;
+        error = navigation_error(reason);
+    }
+};
 }

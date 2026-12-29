@@ -141,6 +141,31 @@ try:
         find('已提交-42', 25)
         assert server.submitted
         print('Editing, deletion, form submission and UTF-8 navigation passed', flush=True)
+        tap(find('后退'))
+        find('Form-ready', 25)
+        tap(find('前进'))
+        find('已提交-42', 25)
+        print('Back and forward reached both documents', flush=True)
+        # No listener on this second emulator port until the retry.
+        tap(find('android.widget.EditText'))
+        adb('shell', 'input', 'text', 'http://127.0.0.1:8766/page')
+        tap(find('访问'))
+        find('访问失败', 25)
+        retry = find('重新访问')
+        server.seen = False
+        adb('reverse', 'tcp:8766', f'tcp:{server.server_port}')
+        tap(retry)
+        find('Android-42', 25)
+        assert server.seen
+        tap(find('菜单'))
+        tap(find('最近访问'))
+        find('http://127.0.0.1:8766/page')
+        find('http://127.0.0.1:8765/submit?q=mmb42')
+        tap(find('清空列表'))
+        tap(find('菜单'))
+        tap(find('最近访问'))
+        find('本次会话暂无访问记录', 5)
+        print('Failed address, retry against live server and session list passed', flush=True)
         server.shutdown()
 except Exception:
     for pid in pids:
@@ -149,5 +174,6 @@ except Exception:
     print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
+    adb('reverse', '--remove', 'tcp:8766', check=False)
     adb('reverse', '--remove', 'tcp:8765', check=False)
     adb('uninstall', package, check=False)

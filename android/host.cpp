@@ -14,8 +14,9 @@ extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 namespace {
 mini::Frames frames;
 std::mutex metadata;
-std::string title, location, error;
-bool back, forward, dirty;
+std::string title;
+mini::Navigation nav;
+bool dirty;
 int keyboardMode;
 std::atomic<bool> running;
 mbWebView view{};
@@ -49,18 +50,13 @@ void MB_CALL_TYPE named(mbWebView, void*, const utf8* text) {
 }
 void MB_CALL_TYPE moved(mbWebView, void*, const utf8* url, BOOL canBack, BOOL canForward) {
     std::lock_guard guard(metadata);
-    location = url ? mini::address(url) : "";
-    back = canBack;
-    forward = canForward;
-    error.clear();
+    nav.commit(url,canBack,canForward);
     dirty = true;
 }
-void MB_CALL_TYPE finished(mbWebView, void*, mbWebFrameHandle, const utf8* url, mbLoadingResult result, const utf8*) {
+void beginNavigation(std::string_view url) {
     std::lock_guard guard(metadata);
-    if (result == MB_LOADING_FAILED && url && location == url) {
-        error = "页面加载失败，请检查网络和证书";
-        dirty = true;
-    }
+    nav.begin(url);
+    dirty = true;
 }
 struct Command { int kind, x, y, value; std::string text; };
 void MB_CALL_TYPE execute(void* ptr, void*) {
@@ -70,8 +66,15 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     case 0:
         if (x > 0 && y > 0 && x <= 4096 && y <= 4096) mbResize(view, x, y);
         break;
-    case 1: mbLoadURL(view, text.c_str()); break;
-    case 2: mbGoBack(view); break;
+    case 1: beginNavigation(text); mbLoadURL(view, text.c_str()); break;
+    case 2: {
+        {
+            std::lock_guard guard(metadata);
+            if (!nav.error.empty()) { nav.dismiss(); dirty=true; break; }
+        }
+        mbGoBack(view);
+        break;
+    }
     case 3: mbGoForward(view); break;
     case 4: mbReload(view); break;
     case 5:
@@ -95,6 +98,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         break;
     case 9: mbSetZoomFactor(view, std::clamp(value, 50, 300) / 100.0f); break;
     case 10:
+        beginNavigation("");
         mbLoadHtmlWithBaseUrl(view, "<!doctype html><meta charset=utf-8><title>Mini Browser</title>"
             "<style>body{font:16px sans-serif;margin:15vh 8%;color:#163939}h1{color:#007969}p{line-height:1.65}</style>"
             "<h1>Mini Browser</h1><p>输入网址，或从菜单打开书签。</p>"
@@ -130,10 +134,9 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
     mbOnPaintBitUpdated(view, paint, nullptr);
     mbOnTitleChanged(view, named, nullptr);
     mbOnURLChanged(view, moved, nullptr);
-    mbOnLoadingFinish(view, finished, nullptr);
-    mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
+    mbOnLoadUrlFail(view, [](mbWebView, void*, const char* url, void*) {
         std::lock_guard guard(metadata);
-        error = mini::navigation_error(mmbNavigationError());
+        nav.fail(url,mmbNavigationError());
         dirty = true;
     }, nullptr);
     running.store(true);
@@ -162,13 +165,28 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass, jboolean refresh) {
     dirty = false;
     auto out = env->NewObjectArray(5, env->FindClass("[B"), nullptr);
     if (!out) return nullptr;
-    auto flags = std::to_string(back + 2 * forward);
+    auto flags = std::to_string((nav.back || !nav.error.empty()) + 2 * nav.forward + 4 * nav.loading);
     int index = 0;
     auto keyboard = std::to_string(keyboardMode);
-    for (const auto* value : {&title, &location, &flags, &error, &keyboard}) {
+    const std::string* fields[] = {&title, &nav.display(), &flags, &nav.error, &keyboard};
+    for (const auto* value : fields) {
         auto item = bytes(env, *value);
         if (!item) return nullptr;
         env->SetObjectArrayElement(out, index++, item);
+        env->DeleteLocalRef(item);
+    }
+    return out;
+}
+API jobjectArray JNICALL NAME(recent)(JNIEnv* env, jclass, jboolean clear) {
+    std::lock_guard guard(metadata);
+    if (clear) nav.recent.clear();
+    auto out = env->NewObjectArray(nav.recent.size(),env->FindClass("[B"),nullptr);
+    if (!out) return nullptr;
+    int index=0;
+    for (const auto& url: nav.recent) {
+        auto item=bytes(env,url);
+        if (!item) return nullptr;
+        env->SetObjectArrayElement(out,index++,item);
         env->DeleteLocalRef(item);
     }
     return out;
