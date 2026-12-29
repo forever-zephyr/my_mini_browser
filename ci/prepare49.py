@@ -8,14 +8,15 @@ patch = []
 
 def change(name, *steps):
     path = root / name
-    original = path.read_text(encoding="utf-8-sig")
+    # Latin-1 maps bytes one-to-one for ASCII-only edits in mixed GBK and UTF-8 files.
+    original = path.read_text(encoding="latin-1")
     text = original
     for pattern, replacement, count in steps:
         text, actual = re.subn(pattern, replacement, text, flags=re.MULTILINE)
         if actual != count:
             raise RuntimeError(f"{name}: expected {count} matches for {pattern}, got {actual}")
     patch.extend(difflib.unified_diff(original.splitlines(True), text.splitlines(True), "a/" + name, "b/" + name))
-    path.write_text(text, encoding="utf-8-sig", newline="\n")
+    path.write_text(text, encoding="latin-1", newline="\n")
 
 change("base/WindowsVersion.cpp", (r'^.*#pragma comment\(lib, "../../3rdlib/libcurl_a.lib"\)\n', '', 2))
 change("orig_chrome/content/OrigChromeMgr.cpp",
@@ -31,4 +32,4 @@ change("build/miniblink/miniblink.vcxproj",
        (r'<DelayLoadDLLs>ffmpeg(?:_x64)?\.dll;%\(DelayLoadDLLs\)</DelayLoadDLLs>',
         '', 4),
        ('<AdditionalDependencies>', '<AdditionalDependencies>avformat.lib;avcodec.lib;avutil.lib;', 9))
-Path("out/mb49-static.diff").write_text("".join(patch), encoding="utf-8", newline="\n")
+Path("out/mb49-static.diff").write_text("".join(patch), encoding="latin-1", newline="\n")
