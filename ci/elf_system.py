@@ -49,7 +49,8 @@ def services(root, target, units, changed, patch):
               cut(s, "        if (Platform::Current()->GetSandboxSupport()) {",
                   "        return SkTypeface_Factory::FromFilenameAndTtcIndex("))
     patch("gin/v8_platform.cc", lambda s: re.sub(r"if \(!data\)\s+return nodePlatform\w+\(isolate\);", "CHECK(data);", s))
-    patch("mbnet/websocket/SocketStreamHandleCurl.cpp", lambda s: s.replace(
+    from websocket_transport import posix_worker
+    patch("mbnet/websocket/SocketStreamHandleCurl.cpp", lambda s: posix_worker(s).replace(
           "MB_InterlockedDecrement((long volatile*)(&m_readDataTaskCount))", "__atomic_sub_fetch(&m_readDataTaskCount, 1, __ATOMIC_SEQ_CST)").replace(
           "MB_InterlockedIncrement((long volatile*)(&m_readDataTaskCount))", "__atomic_add_fetch(&m_readDataTaskCount, 1, __ATOMIC_SEQ_CST)").replace(
           "MB_InterlockedExchange(reinterpret_cast<long volatile*>(&m_stopThread), 1)", "__atomic_store_n(&m_stopThread, 1, __ATOMIC_SEQ_CST)").replace(
