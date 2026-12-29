@@ -5,8 +5,11 @@ sha256sum -c runtime.sha256
 python3 - <<'PY' | tee failures.txt
 from pathlib import Path
 import json
+repaired = set(Path("compiled/part20.txt").read_text().splitlines()) if Path("compiled/part20.txt").exists() else set()
 for i in range(20):
     for src, text in json.loads(Path(f"errors{i}.json").read_text()).items():
+        if src in repaired:
+            continue
         print(src, next((s for s in text.splitlines() if "error:" in s), "compiler failure"))
 PY
 cc=clang++

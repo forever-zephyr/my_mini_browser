@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+bash ci/cli-input.sh
+clang++ -static -std=c++20 -Oz -ffunction-sections -fdata-sections -fuse-ld=lld \
+  -Wl,--gc-sections,--error-limit=0,-z,noexecstack -Inet/include cli.o \
+  linux/command.cpp core/profile.cpp core/webdav.cpp -Wl,--start-group kernel*.a \
+  libminiv8.a fonts/linux/libfreetype.a net/lib/lib{curl,ssl,crypto}.a -Wl,--end-group \
+  -latomic -pthread -ldl -lm -o mmb
+if readelf -d mmb | grep NEEDED; then exit 1; fi
+wc -c mmb

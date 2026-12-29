@@ -1,0 +1,44 @@
+"""Targeted implementation changes since 53d2b8a. No public headers or ABI changes."""
+from pathlib import Path
+
+
+def revise(root, target, units):
+    changed = set()
+
+    def patch(name, transform):
+        path = root / name
+        old = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+        new = transform(old)
+        if old == new:
+            raise RuntimeError(f"Review implementation patch for {name}")
+        path.write_bytes(new.encode("latin1"))
+        changed.add(name)
+
+    patch("mbvip/core/mbapi.cpp", lambda code: code.replace("display::Screen* getScreenOrCreate();", ""))
+    # The embedding host installs a directory-backed SkFontMgr before Blink
+    # starts. Let the same manager find glyphs for CSS fallback families.
+    def skia(code):
+        start = code.index("    const char familyName[]", code.index("SkFontMgr_Custom::onMatchFamilyStyleCharacter("))
+        end = code.index("\n}", start)
+        return code[:start] + """    const char familyName[], const SkFontStyle& style, const char*[], int, SkUnichar ch) const
+{
+    if (familyName && *familyName) {
+        auto face = onMatchFamilyStyle(familyName, style);
+        if (face && face->unicharToGlyph(ch)) return face;
+    }
+    for (int i = 0; i < fFamilies.size(); ++i) {
+        auto face = fFamilies[i]->matchStyle(style);
+        if (face && face->unicharToGlyph(ch)) return face;
+    }
+    return nullptr;""" + code[end:]
+    patch("third_party/skia/src/ports/SkFontMgr_custom.cpp", skia)
+    if target == "linux":
+        def fonts(code):
+            start = code.index("bool FontCache::GetFontForCharacter(")
+            function = code.index("const SimpleFontData* FontCache::PlatformFallbackFontForCharacter(", start)
+            fallback = code.index("    if (IsEmojiPresentationEmoji(fallback_priority))", function)
+            end = code.index("\n}", fallback)
+            return code[:start] + code[function:fallback] + "    return GetLastResortFallbackFont(font_description);" + code[end:]
+        patch("third_party/blink/renderer/platform/fonts/linux/font_cache_linux.cc", fonts)
+    changed.add("../ci/elf-page.cpp")
+    return changed

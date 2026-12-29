@@ -14,7 +14,8 @@ from elf_manifest import ns, root
 
 part = int(os.environ["PART"])
 target = os.environ["TARGET"]
-assert target in ("linux", "android") and 0 <= part < 20
+repair = os.getenv("REPAIR") == "1"
+assert target in ("linux", "android") and (part == 20 if repair else 0 <= part < 20)
 cc = "clang"
 if target == "android":
     cc = os.environ["ANDROID_NDK_HOME"] + "/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
@@ -26,7 +27,13 @@ opts += ["-fPIC", "-Oz", "-fdata-sections", "-ffunction-sections", "-ferror-limi
          "-Ithird_party/skia", "-Ithird_party/harfbuzz-ng/src/src", "-Ithird_party/abseil-cpp"]
 units = json.loads(Path(f"manifest-{target}.json").read_text())["sources"]
 units["../ci/elf-page.cpp"] = "platform"
-batch = [src for src in units if int(sha256(src.encode()).hexdigest(), 16) % 20 == part]
+from elf_revision import revise
+changed = revise(root, target, units)
+if repair:
+    from elf_repair import select
+    batch = select(units, changed)
+else:
+    batch = [src for src in units if int(sha256(src.encode()).hexdigest(), 16) % 20 == part]
 output = Path("compiled")
 cache = Path("objects")
 output.mkdir(exist_ok=True)

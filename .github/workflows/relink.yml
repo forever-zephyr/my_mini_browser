@@ -1,0 +1,89 @@
+name: Relink source-built ELF kernel
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [linux, android]
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      TARGET: ${{ inputs.target }}
+      SOURCE: ${{ inputs.target == 'linux' && '52502638465' || '52502659391' }}
+      V8: ${{ inputs.target == 'linux' && '52489036348' || '52489050919' }}
+      RUN: '52497622980'
+      PART: '20'
+      REPAIR: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" | jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.path==".github/workflows/ports.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
+             .event=="workflow_dispatch" and .head_sha=="53d2b8a4cc797896c27c6ffa0070dd019820f037"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$V8" | jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.path==".github/workflows/elf-v8.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
+             .event=="workflow_dispatch" and .conclusion=="success"'
+          bash ci/get-network.sh
+          gh run download "$SOURCE" -n kernel-tree
+          gh run download "$SOURCE" -n elf-fonts -D fonts
+          gh run download "$V8" -n "libminiv8-$TARGET"
+          tar --zstd -xf tree.tar.zst
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kernel-${{ inputs.target }}-*
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: ${{ env.SOURCE }}
+      - run: |
+          set -euo pipefail
+          python3 ci/elf_kernel.py
+          cp compiled/page.o compiled/kernel20.a .
+          bash ci/elf-page.sh
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: diagnostics
+          path: |
+            link.log
+            compiled/*json
+            compiled/*txt
+          retention-days: 3
+      - if: inputs.target == 'linux'
+        run: bash ci/cli-link.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-${{ inputs.target }}
+          path: |
+            page-check
+            mmb
+          retention-days: 3
+  page:
+    needs: repair
+    runs-on: ${{ inputs.target == 'linux' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: host-${{ inputs.target }}
+      - run: chmod +x page-check && timeout 90 ./page-check
+      - if: inputs.target == 'linux'
+        run: bash ci/cli-check.sh
+      - if: inputs.target == 'linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-development
+          path: mmb
+          retention-days: 7

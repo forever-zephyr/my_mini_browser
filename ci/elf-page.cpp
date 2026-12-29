@@ -17,17 +17,23 @@ void MB_CALL_TYPE paint(mbWebView, void*, const void* data, const mbRect*, int w
     if (pixel[0] == 0 && pixel[1] == 255 && pixel[2] == 0 && pixel[3] == 255) pixels_ok = true;
     finish();
 }
+void MB_CALL_TYPE load(void* handle, void*) {
+    auto view = *static_cast<mbWebView*>(handle);
+    mbResize(view, 640, 480);
+    mbLoadHtmlWithBaseUrl(view, "<!doctype html><style>html{background:#00ff00}</style><p id=x>7</p>"
+        "<script>document.title='Blink-'+(Number(document.getElementById('x').textContent)*6)</script>", "about:blank");
+}
 }
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::puts("Initializing MiniBlink");
     mbInit(nullptr);
     auto view = mbCreateWebView();
     if (!view) return 1;
     mbOnTitleChanged(view, title, nullptr);
     mbOnPaintBitUpdated(view, paint, nullptr);
-    mbResize(view, 640, 480);
-    mbLoadHtmlWithBaseUrl(view, "<!doctype html><style>html{background:#00ff00}</style><p id=x>7</p>"
-        "<script>document.title='Blink-'+(Number(document.getElementById('x').textContent)*6)</script>", "about:blank");
+    mbCallUiThreadAsync(load, &view, nullptr);
+    std::puts("Running view loop");
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
