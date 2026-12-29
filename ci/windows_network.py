@@ -61,7 +61,12 @@ def exported(archives):
 
 # The kernel and V8 have their own codec symbols. Generate an exact list from
 # the MSVC archives, then compile both providers and libcurl with private names.
-symbols = exported(codec_build(False))
+original = exported(codec_build(False))
+# MSVC also emits inline UCRT wrappers (e.g. vsnprintf) in the archives.
+# Limit renaming to codec APIs and internal symbols owned by their sources.
+zlib_names = set(re.findall(r"^#\s*define\s+(\w+)\s+z_\w+", Path("zlib/zconf.h").read_text(), re.M))
+symbols = {s for s in original if s in zlib_names or "Brotli" in s}
+print("Other COFF symbols:", sorted(original - symbols))
 assert {"inflate", "BrotliDecoderDecompressStream"} <= symbols, sorted(symbols)
 Path("private.h").write_text("".join(f"#define {sym} mmb_net_{sym}\n" for sym in sorted(symbols)))
 private_libs = codec_build(True)
