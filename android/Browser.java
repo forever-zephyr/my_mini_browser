@@ -1,0 +1,342 @@
+package org.minibrowser.mmb.dev;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.*;
+import android.text.*;
+import android.util.Base64;
+import android.view.*;
+import android.view.inputmethod.*;
+import android.widget.*;
+import java.io.*;
+import java.nio.file.*;
+import java.security.KeyStore;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+public final class Browser extends Activity {
+    static { System.loadLibrary("mmb"); }
+    private static native byte[] version();
+    private static native void start(byte[] dir);
+    private static native boolean command(int kind,int x,int y,int arg,byte[] url);
+    private static native boolean copy(Bitmap bitmap);
+    private static native byte[][] status(boolean refresh);
+    private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
+    private static final ExecutorService files=Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean started=new AtomicBoolean();
+    private static volatile String startupError;
+    private static boolean opened;
+    private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
+    private static final int IMPORT=71, EXPORT=72;
+    private final String brand="Mini Browser  "+new String(version(),UTF_8);
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private EditText address;
+    private TextView heading;
+    private Button back,next;
+    private Page page;
+    private byte[] dir;
+    private String home="",current="";
+    private String[] favorites={};
+    private boolean loaded,visible,attached;
+    private int zoom=100;
+
+    private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
+    private static byte[] utf(String s) { return s.getBytes(UTF_8); }
+    private void notice(String s) { Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
+    private Button action(String label,String desc,Runnable task) {
+        Button b=new Button(this,null,android.R.attr.borderlessButtonStyle);
+        b.setText(label); b.setTextColor(TEAL); b.setTextSize(20); b.setAllCaps(false);
+        b.setContentDescription(desc); b.setPadding(0,0,0,0); b.setOnClickListener(v->task.run());
+        return b;
+    }
+    private EditText field(String hint,int type) {
+        EditText edit=new EditText(this);
+        edit.setSingleLine(); edit.setInputType(type); edit.setTextColor(INK);
+        edit.setTextSize(16); edit.setHint(hint); edit.setHintTextColor(0xff526c6b);
+        edit.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        edit.setSaveEnabled(false);
+        return edit;
+    }
+    private LinearLayout row() {
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(8),0,dp(8),0); return bar;
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        dir=utf(getFilesDir().getAbsolutePath());
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
+        root.setOnApplyWindowInsetsListener((v,i)->{
+            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
+                         i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
+            return i.consumeSystemWindowInsets();
+        });
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
+            View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        getWindow().setStatusBarColor(PAPER); getWindow().setNavigationBarColor(PAPER);
+        heading=new TextView(this); heading.setText(brand); heading.setTextColor(INK);
+        heading.setGravity(Gravity.CENTER); heading.setTextSize(13); heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END); root.addView(heading,-1,dp(30));
+        LinearLayout top=row();
+        address=field("输入网址",InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        address.setSelectAllOnFocus(true); address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setOnEditorActionListener((v,id,event)->{
+            if (id==EditorInfo.IME_ACTION_GO || (event!=null && event.getKeyCode()==KeyEvent.KEYCODE_ENTER &&
+                event.getAction()==KeyEvent.ACTION_DOWN)) { navigate(v.getText().toString()); return true; }
+            return false;
+        });
+        GradientDrawable bg=new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(16));
+        address.setBackground(bg); address.setPadding(dp(14),0,dp(10),0);
+        top.addView(address,new LinearLayout.LayoutParams(0,dp(44),1));
+        top.addView(action("→","访问",()->navigate(address.getText().toString())),dp(48),dp(48));
+        root.addView(top,-1,dp(56));
+        page=new Page(); root.addView(page,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bar=row();
+        back=action("‹","后退",()->send(2)); next=action("›","前进",()->send(3));
+        back.setEnabled(false); next.setEnabled(false);
+        for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
+                action("↻","刷新",()->send(4)),action("⋯","菜单",this::menu)})
+            bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
+        root.addView(bar,-1,dp(52));
+        setContentView(root); page.requestFocus();
+        if (started.compareAndSet(false,true)) {
+            File folder=getFilesDir();
+            new Thread(null,()->{
+                try { exportRoots(folder); start(utf(folder.getAbsolutePath())); startupError="浏览器已停止"; }
+                catch(Exception e) { startupError="启动失败，请检查系统证书和应用存储"; }
+            },"MiniBlink",16*1024*1024).start();
+        }
+        update(0,null,null,null);
+    }
+    private static void exportRoots(File folder) throws Exception {
+        KeyStore roots=KeyStore.getInstance("AndroidCAStore"); roots.load(null);
+        File tmp=new File(folder,"roots.tmp");
+        int n=0;
+        try(OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))) {
+            for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {
+                String name=e.nextElement();
+                if (!name.startsWith("system:")) continue;
+                java.security.cert.Certificate cert=roots.getCertificate(name);
+                if (cert==null) continue;
+                out.write(utf("-----BEGIN CERTIFICATE-----\n"));
+                out.write(Base64.encode(cert.getEncoded(),Base64.DEFAULT));
+                out.write(utf("-----END CERTIFICATE-----\n")); n++;
+            }
+        }
+        if (n==0) throw new IOException("Missing Android system roots");
+        Files.move(tmp.toPath(),new File(folder,"roots.pem").toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
+    @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
+    @Override protected void onPause() { visible=false; ui.removeCallbacks(pump); super.onPause(); }
+    private final Runnable pump=new Runnable() {
+        public void run() {
+            if (!visible) return;
+            if (startupError!=null) { heading.setText(brand+" · "+startupError); return; }
+            if (page.bitmap!=null && loaded) {
+                boolean first=!attached;
+                if (first && command(0,page.bitmap.getWidth(),page.bitmap.getHeight(),0,null)) {
+                    attached=true; command(9,0,0,zoom,null);
+                    if (!opened) { opened=true; openHome(); }
+                }
+                if (attached) {
+                    byte[][] m=status(first);
+                    if (m!=null) {
+                        heading.setText(brand+"  ·  "+new String(m[0],UTF_8));
+                        current=new String(m[1],UTF_8);
+                        if (!address.hasFocus()) address.setText(current);
+                        int flags=m[2][0]-'0';
+                        back.setEnabled((flags&1)!=0); next.setEnabled((flags&2)!=0);
+                        back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
+                        if (m[3].length>0) notice(new String(m[3],UTF_8));
+                    }
+                    if (copy(page.bitmap)) page.invalidate();
+                }
+            }
+            ui.postDelayed(this,attached?32:100);
+        }
+    };
+    private void send(int op) { if (!command(op,0,0,0,null)) notice("内核正在启动"); }
+    private void openHome() { if (home.isEmpty()) send(10); else navigate(home); }
+    private void navigate(String url) {
+        try {
+            if (!command(1,0,0,0,utf(url))) { notice("内核正在启动"); return; }
+            address.setText(url); page.requestFocus();
+            getSystemService(InputMethodManager.class).hideSoftInputFromWindow(page.getWindowToken(),0);
+        } catch(IllegalArgumentException e) { notice("请输入有效的 HTTP 或 HTTPS 网址"); }
+    }
+    @Override public void onBackPressed() {
+        if (address.hasFocus()) { address.setText(current); page.requestFocus(); }
+        else if (back.isEnabled()) send(2);
+        else super.onBackPressed();
+    }
+
+    private class Page extends View {
+        Bitmap bitmap;
+        final GestureDetector gestures;
+        Page() {
+            super(Browser.this); setFocusableInTouchMode(true); setBackgroundColor(Color.WHITE);
+            gestures=new GestureDetector(Browser.this,new GestureDetector.SimpleOnGestureListener(){
+                @Override public boolean onDown(MotionEvent e){ return true; }
+                @Override public boolean onSingleTapUp(MotionEvent e) {
+                    requestFocus(); performClick();
+                    return command(5,px(e),py(e),0,null);
+                }
+                @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
+                    return command(6,px(b),py(b),Math.round(-dy*3),null);
+                }
+                @Override public void onLongPress(MotionEvent e) {
+                    requestFocus(); command(5,px(e),py(e),0,null);
+                    getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
+                }
+            });
+        }
+        int px(MotionEvent e){ return (int)(e.getX()*bitmap.getWidth()/getWidth()); }
+        int py(MotionEvent e){ return (int)(e.getY()*bitmap.getHeight()/getHeight()); }
+        @Override public boolean onTouchEvent(MotionEvent e){ return bitmap!=null && gestures.onTouchEvent(e); }
+        @Override public boolean performClick(){ super.performClick(); return true; }
+        @Override public boolean onCheckIsTextEditor(){ return true; }
+        @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+            info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+            info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+            return new BaseInputConnection(this,false) {
+                @Override public boolean commitText(CharSequence text,int cursor) {
+                    for(int i=0;i<text.length();i++) command(7,0,0,text.charAt(i),null);
+                    return true;
+                }
+                @Override public boolean deleteSurroundingText(int before,int after) {
+                    for(int i=0;i<Math.min(before,256);i++) command(8,0,0,8,null);
+                    for(int i=0;i<Math.min(after,256);i++) command(8,0,0,46,null);
+                    return true;
+                }
+                @Override public boolean performEditorAction(int action) { return command(8,0,0,13,null); }
+            };
+        }
+        @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+            if (w<1 || h<1) return;
+            float scale=Math.max(Math.max(w,h)/4096f,Math.max(1f,getResources().getDisplayMetrics().density/1.5f));
+            bitmap=Bitmap.createBitmap(Math.max(1,Math.round(w/scale)),Math.max(1,Math.round(h/scale)),Bitmap.Config.ARGB_8888);
+            attached=false;
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            if (bitmap!=null) canvas.drawBitmap(bitmap,null,new Rect(0,0,getWidth(),getHeight()),null);
+        }
+    }
+
+    private void menu() {
+        String[] entries={"添加当前页到书签","打开或删除书签","将当前页设为主页","缩放 · "+zoom+"%",
+            "从文件导入配置","导出配置到文件","从 WebDAV 拉取","推送到 WebDAV","打开网页键盘"};
+        new AlertDialog.Builder(this).setTitle(brand).setItems(entries,(dialog,i)->{
+            switch (i) {
+            case 0: case 2:
+                if (current.isEmpty()) notice("请先打开网页");
+                else update(i==0?4:5,utf(current),null,null);
+                break;
+            case 1:
+                if (favorites.length==0) { notice("暂无书签"); break; }
+                String[] urls=favorites;
+                new AlertDialog.Builder(this).setTitle("书签").setItems(urls,(d,k)->
+                    new AlertDialog.Builder(this).setMessage(urls[k])
+                        .setPositiveButton("访问",(a,b)->navigate(urls[k]))
+                        .setNegativeButton("删除",(a,b)->update(7,utf(urls[k]),null,null)).show()).show();
+                break;
+            case 3:
+                String[] levels={"50","75","90","100","110","125","150","175","200","250","300"};
+                new AlertDialog.Builder(this).setTitle("缩放百分比").setItems(levels,
+                    (d,k)->update(6,utf(levels[k]),null,null)).show();
+                break;
+            case 4:
+                confirm(()->document(IMPORT)); break;
+            case 5: document(EXPORT); break;
+            case 6: confirm(()->sync(2)); break;
+            case 7: sync(3); break;
+            case 8: page.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(page,0); break;
+            }
+        }).show();
+    }
+    private void confirm(Runnable task) {
+        new AlertDialog.Builder(this).setMessage("将替换本机主页、书签和缩放设置。继续吗？")
+            .setNegativeButton("取消",null).setPositiveButton("继续",(d,i)->task.run()).show();
+    }
+    private void document(int op) {
+        Intent intent=new Intent(op==IMPORT?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType(op==IMPORT?"*/*":"application/octet-stream");
+        if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
+        try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) { notice("系统没有文件选择器"); }
+    }
+    private void sync(int op) {
+        if (!attached) { notice("内核正在启动"); return; }
+        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        EditText url=field("https://…/profile.mmb",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        EditText user=field("用户名",InputType.TYPE_CLASS_TEXT);
+        EditText pass=field("密码，仅本次使用",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(url); form.addView(user); form.addView(pass);
+        new AlertDialog.Builder(this).setTitle(op==2?"拉取 WebDAV 配置":"推送 WebDAV 配置")
+            .setView(form).setNegativeButton("取消",null).setPositiveButton("同步",(d,k)->{
+                byte[] secret=utf(pass.getText().toString());
+                pass.getText().clear(); update(op,utf(url.getText().toString()),utf(user.getText().toString()),secret);
+            }).show();
+    }
+    private void update(int op,byte[] input,byte[] user,byte[] password) {
+        files.execute(()->{
+            try { apply(op,settings(dir,op,input,user,password)); }
+            catch(Exception e) { report(e); }
+            finally { if(password!=null) Arrays.fill(password,(byte)0); }
+        });
+    }
+    private void apply(int op,byte[] data) {
+        String[] lines=new String(data,UTF_8).split("\n");
+        ui.post(()->{
+            if (isDestroyed()) return;
+            home=lines[1].substring(5); zoom=Integer.parseInt(lines[2].substring(5));
+            favorites=new String[lines.length-3];
+            for(int i=3;i<lines.length;i++) favorites[i-3]=lines[i].substring(9);
+            loaded=true;
+            if (attached) command(9,0,0,zoom,null);
+            if (op!=0) notice("配置已更新");
+        });
+    }
+    private void report(Exception e) {
+        ui.post(()->{
+            if (isDestroyed()) return;
+            loaded=true;
+            notice(e instanceof IllegalArgumentException?e.getMessage():"文件读写失败");
+        });
+    }
+    @Override protected void onActivityResult(int op,int result,Intent intent) {
+        super.onActivityResult(op,result,intent);
+        if ((op!=IMPORT && op!=EXPORT) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
+        Uri uri=intent.getData();
+        if (!"content".equals(uri.getScheme())) { notice("请选择系统文件"); return; }
+        files.execute(()->{
+            ContentResolver resolver=getContentResolver();
+            try {
+                if (op==IMPORT) {
+                    ByteArrayOutputStream buf=new ByteArrayOutputStream();
+                    try(InputStream in=resolver.openInputStream(uri)) {
+                        if (in==null) throw new IOException();
+                        byte[] block=new byte[8192];
+                        for(int n;(n=in.read(block))!=-1;) {
+                            if (n==0 || buf.size()+n>262144) throw new IOException();
+                            buf.write(block,0,n);
+                        }
+                    }
+                    apply(1,settings(dir,1,buf.toByteArray(),null,null));
+                } else {
+                    byte[] profile=settings(dir,0,null,null,null);
+                    try(OutputStream out=resolver.openOutputStream(uri,"wt")) {
+                        if (out==null) throw new IOException();
+                        out.write(profile);
+                    }
+                    ui.post(()->{ if(!isDestroyed()) notice("已导出配置"); });
+                }
+            } catch(Exception e) { report(e); }
+        });
+    }
+}

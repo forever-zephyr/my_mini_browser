@@ -1,0 +1,26 @@
+name: Android host source checks
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', 'ci/android-input.sh', '.github/workflows/android-host.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - env:
+          TARGET: android
+          RUN: '52497622980'
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/get-network.sh
+      - run: bash ci/android-input.sh

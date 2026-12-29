@@ -147,3 +147,11 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 [Windows 构建 52503116664](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503116664) 已在压缩前后通过本机 HTTP 服务加载页面，执行网页脚本并从标题确认结果。该历史构建仍含上游调试接口，请勿用于外部网页。后续源码移除了网页和 Worker 的 `mbConsoleLog` 调试入口，导航测试会在发现该入口时失败。Linux 参数与配置验证已通过 [52503101307](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52503101307)，完整页面还需独立的静态链接及运行验证。
 
 Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52502659391](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52502659391) 有 59 个文件未通过。后续完整构建使用与 Linux 一致的 Chromium 离屏接口和 epoll，NDK 仍面向 Android API 26、ARM64、Bionic 及 Android V8。测试运行器可用 `MMB_FONT_DIR` 指定字体，设备默认读取 `/system/fonts`。独立平台探针继续检查上游的 Android 专用接口。
+
+### Android ARM64 开发端
+
+`android/Browser.java` 使用系统控件和位图视图。地址栏访问 HTTP(S)，底栏支持前进、后退、主页、刷新和菜单。长按网页输入位置可调出键盘。菜单可管理书签、主页和缩放，通过系统文件选择器导入导出，或使用 HTTPS WebDAV 文件地址同步。同步只替换配置，不传输网站数据和密码。应用只使用 AndroidCAStore 的系统信任根，启动时在私有目录原子更新证书文件。系统证书不可用时会停止启动。
+
+`android/host.cpp` 在独立线程运行 MiniBlink，由 UI 消费最新位图。应用进程持有唯一会话，Activity 重建不保留 Java 界面引用。静态链接浏览器和 C++ 依赖进入 `libmmb.so`，Android 平台通过 JNI 加载它。仅允许 libc、libm、libdl、liblog、libandroid、libjnigraphics 系统库。APK 和 JNI 动态库不使用 UPX。开发包使用隔离包名 `org.minibrowser.mmb.dev` 和单次 CI 临时签名，不可用作正式升级包。
+
+[Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-host.yml) 编译 Java、DEX、清单、JNI 和共享配置代码。完整链接另由内核工作流完成，检查依赖、16 KiB 对齐和签名。源码检查、内核运行、APK 安装和真机操作是不同的验证步骤。当前尚无真机验收结果。

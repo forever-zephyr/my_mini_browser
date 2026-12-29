@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+cc="$ndk/aarch64-linux-android26-clang++"
+sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+bt="$ANDROID_HOME/build-tools/35.0.0"
+mkdir -p app/{classes,dex,lib/arm64-v8a}
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -d app/classes android/Browser.java
+"$bt/d8" --lib "$sdk" --min-api 26 --output app/dex app/classes/org/minibrowser/mmb/dev/*.class
+"$bt/aapt2" link -I "$sdk" --manifest android/AndroidManifest.xml -o app/base.apk
+revision=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
+for name in mbvip/core/mb.h linux/windows.h; do
+  curl --create-dirs -fsSL --retry 3 --max-time 60 -o "headers/$name" "https://raw.githubusercontent.com/weolar/miniblink132/$revision/$name"
+done
+flags=(-std=c++20 -Oz -fPIC -fvisibility=hidden -fdata-sections -ffunction-sections -Inet/include)
+"$cc" "${flags[@]}" -fms-extensions -DENABLE_MB=1 -Iheaders -Iheaders/linux -Wno-ignored-attributes -c android/host.cpp -o app/host.o
+for unit in profile webdav; do
+  "$cc" "${flags[@]}" -c "core/$unit.cpp" -o "app/$unit.o"
+done

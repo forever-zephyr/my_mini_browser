@@ -15,7 +15,8 @@ jobs:
     timeout-minutes: 55
     env:
       TARGET: ${{ inputs.target }}
-      SOURCE: ${{ inputs.target == 'linux' && '52502638465' || '52502659391' }}
+      SOURCE: ${{ inputs.target == 'linux' && '52502638465' || '52506194609' }}
+      BASE_REVISION: ${{ inputs.target == 'linux' && '53d2b8a4cc797896c27c6ffa0070dd019820f037' || 'd7e1fd562d67b7eef2063385eeb37ce551fd69cf' }}
       V8: ${{ inputs.target == 'linux' && '52489036348' || '52489050919' }}
       RUN: '52497622980'
       PART: '20'
@@ -30,7 +31,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" | jq -e --arg repo "$GITHUB_REPOSITORY" \
             '.path==".github/workflows/ports.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
-             .event=="workflow_dispatch" and .head_sha=="53d2b8a4cc797896c27c6ffa0070dd019820f037"'
+             .event=="workflow_dispatch" and .head_sha==env.BASE_REVISION'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$V8" | jq -e --arg repo "$GITHUB_REPOSITORY" \
             '.path==".github/workflows/elf-v8.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
              .event=="workflow_dispatch" and .conclusion=="success"'
@@ -60,12 +61,20 @@ jobs:
         with:
           path: objects
           key: repair-${{ env.SOURCE }}-${{ github.run_id }}
+      - if: inputs.target == 'android'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: inputs.target == 'android'
+        run: bash ci/android-link.sh
       - uses: actions/upload-artifact@v4
         if: "!cancelled()"
         with:
           name: diagnostics
           path: |
             link.log
+            android-link.log
             compiled/*json
             compiled/*txt
           retention-days: 3
@@ -77,6 +86,7 @@ jobs:
           path: |
             page-check
             mmb
+            app/MiniBrowser-dev.apk
           retention-days: 3
   page:
     needs: repair
@@ -97,6 +107,13 @@ jobs:
           }
       - if: inputs.target == 'linux'
         run: bash ci/cli-check.sh
+      - if: inputs.target == 'android'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-development
+          path: app/MiniBrowser-dev.apk
+          if-no-files-found: error
+          retention-days: 7
       - if: inputs.target == 'linux'
         uses: actions/upload-artifact@v4
         with:
