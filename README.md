@@ -4,15 +4,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 01:53 至 02:34 到期。Windows 已按标签分进程，Android 开发包仍共用进程。各端仍缺少经过验证的权限沙箱和完整的依赖及许可复核。Android 旧版曾在关闭标签时退出，新版仍需长期验证，动态页面有一次加载停顿。
+下表是已通过公开网页回归的开发构建。登录 GitHub 后可下载，ZIP 校验值对应 Actions 提供的压缩包。链接预计在北京时间 2027-01-06 01:53 至 02:49 到期。Windows 已按标签分进程，Android 开发包仍共用进程。各端仍缺少经过验证的权限沙箱和完整的依赖及许可复核。Android 旧版曾在关闭标签时退出，新版仍需长期验证，动态页面有一次加载停顿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · cb521b6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52586073629) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52586073629/artifacts/18173385234)，运行 `MyMiniBrowser.exe` | `4a618c46edefaef5afbe0fdb6b4566534d143785a162d23b710e413c8ea4b1e5` |
-| [Linux x64 · 7d3ea20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578866546) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578866546/artifacts/18167419372)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `add763c2b40b009a4898a16018291f69eef6a0591bf8e02325868035cc3d3b25` |
+| [Linux x64 · 80625d3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52589184878) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52589184878/artifacts/18174810364)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `9aa557212caa7b9e0b03daef853eeb1a9967364c6abb0f6583a680c3a21f1c78` |
 | [Android arm64 · 7d3ea20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578880978) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578880978/artifacts/18167978546)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `8d126e64cf8c4edd90b89abde0f55b4a35018417ba340aa43429182d6fb00f6c` |
 
-Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,771,648 字节压缩至 28,530,176 字节。Linux 以 `072b619` 为基准，重编 WebSocket 通道与线程相关文件后重新链接，UPX 后为 34,024,772 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，包含相同的 WebSocket 修正，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `4dae3fc98c860be9f15896d30a2660c0b8c0d7e2f1a3e72dc98f11dbbef980bb`，`mmb` 的 SHA-256 为 `8ebfb5b28011b04b061352f80de1a22a9278f5fdcd3615c8b10fdad18543522e`，APK 的 SHA-256 为 `3ceff2d65877dd2e0893b3cb0c666b218172da51bdfd0c2f19f22eca7376472e`。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,771,648 字节压缩至 28,530,176 字节。Linux 以 `072b619` 为基准，重编 WebSocket 通道与线程相关文件后重新链接，UPX 后为 34,026,964 字节。Android 以 `5a2a6ff` 的全量构建为基准重链，包含相同的 WebSocket 修正，未启用互斥锁跟踪。解压后 `MyMiniBrowser.exe` 的 SHA-256 为 `4dae3fc98c860be9f15896d30a2660c0b8c0d7e2f1a3e72dc98f11dbbef980bb`，`mmb` 的 SHA-256 为 `8192462f800879785714284834661b8394aef10230ea2c87a113da537c62a26d`，APK 的 SHA-256 为 `3ceff2d65877dd2e0893b3cb0c666b218172da51bdfd0c2f19f22eca7376472e`。Android 开发包按次签名，升级前请导出要保留的配置。
 
 ### 早期开发包，仅用于追溯
 
@@ -164,6 +164,10 @@ bookmark=https://example.org/docs
 两个独立的 Linux 配置目录已在 [Apache mod_dav_fs 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52533841947)中通过 HTTPS 和 Basic 认证完成创建、拉取、更新、拒绝过期写入和重新拉取。Apache 在文件刚修改时可能暂时返回弱 ETag。客户端等待 1.1 秒后只重读一次，只有文件内容完全相同且取得强 ETag 时才保存可用于覆盖的版本。持续返回弱 ETag 时无法安全覆盖。自建 HTTPS 测试还覆盖了证书拒绝和读取期间内容变化。
 
 ## Linux CLI 开发入口
+
+从 `80625d3` 起，访问网页时 `linux/worker.hpp` 使用 `/proc/self/exe` 启动同一静态程序的页面进程，需要可用的 procfs。`--page-worker` 仅供内部使用。浏览参数通过匿名 Unix 套接字传递，下载路径和 WebDAV 环境变量留在主进程。`--timeout` 从启动页面进程起计时，包含初始化和 `--wait-ms`，不包括此前的配置同步。页面进程异常退出、超时或结果不完整时，命令返回 2，不输出该页正文或保存附件。`-d` 可查看页面进程号。
+
+[静态 CLI 构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52589184878)在压缩前后各测试一次 HTTP 传输途中终止或暂停页面进程，检查超时回收、错误日志、没有残缺文件和下次加载成功。另已通过[公开页面、动态应用、附件和 Apache 同步](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52589692466)及 [WS 和 WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52589677615)。
 
 `linux/command.cpp` 解析参数，读取本地配置并执行同步。默认路径是 `$XDG_CONFIG_HOME/my-mini-browser/settings.mmb`，未定义时使用 `$HOME/.config/my-mini-browser/settings.mmb`。`linux/main.cpp` 用离屏 MiniBlink 获取主文档的正文或标题，页面输出到 stdout，带时间戳的日志输出到 stderr。解压开发包后先执行 `chmod +x mmb`。正文模式优先读取 innerText，布局尚未就绪时遍历可见文本节点。
 
