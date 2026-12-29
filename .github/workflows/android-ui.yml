@@ -15,6 +15,11 @@ permissions:
   contents: read
 jobs:
   activity:
+    name: ${{ matrix.suite == 'profile' && 'profile' || 'activity' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.public_sites && '["public"]' || '["browsing","profile"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -66,6 +71,7 @@ jobs:
       - name: Install, open the start page and run the selected browsing checks
         env:
           MMB_PUBLIC_SITES: ${{ inputs.public_sites }}
+          MMB_UI_SUITE: ${{ matrix.suite }}
         run: python3 tests/android_ui.py
       - if: always()
         run: "$ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL emu kill || true"

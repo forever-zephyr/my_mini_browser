@@ -18,7 +18,7 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
-def find(label, timeout=60, *, picker=False):
+def find(label, timeout=60, *, picker=False, button=False):
     deadline = monotonic() + timeout
     texts = []
     while monotonic() < deadline:
@@ -31,6 +31,11 @@ def find(label, timeout=60, *, picker=False):
             nodes = [n for n in root.iter('node') if n.get('package') in allowed]
             texts = [n.get('text') for n in nodes]
             for node in nodes:
+                if button:
+                    if (node.get('class') == 'android.widget.Button' and node.get('text') == label
+                            and node.get('enabled') == 'true'):
+                        return node
+                    continue
                 if picker and label == 'Save':
                     if node.get('text','').casefold()=='save' and node.get('enabled')=='true':
                         return node
@@ -148,8 +153,16 @@ def profile_round_trip():
     tap(find('菜单'))
     find('缩放 · 100%')
     tap(find('从文件导入配置'))
-    tap(find('继续'))
-    tap(find('profile.mmb', 30, picker=True))
+    # The same word is also part of the explanatory paragraph.
+    tap(find('继续', button=True))
+    try:
+        document = find('profile.mmb', 9, picker=True)
+    except RuntimeError:
+        # Some DocumentsUI versions open an empty Recent view after pm clear.
+        tap(find('Show roots', 10, picker=True))
+        tap(find('Downloads', 10, picker=True))
+        document = find('profile.mmb', 20, picker=True)
+    tap(document)
     tap(find('菜单', 30))
     find('缩放 · 125%')
     adb('shell', 'am', 'force-stop', package)
@@ -201,6 +214,10 @@ try:
         tap(find('菜单'))
         tap(find('打开或删除书签'))
         find('http://127.0.0.1:8765/page')
+        if os.getenv('MMB_UI_SUITE') == 'profile':
+            profile_round_trip()
+            server.shutdown()
+            sys.exit(0)
         adb('shell', 'am', 'force-stop', package)
         start()
         find('·  Mini Browser', 100)
@@ -284,7 +301,6 @@ try:
         adb('shell','input','tap',x,y)
         find('Field-focused',20)
         print('Live tab state, switching, close and retained input verified',flush=True)
-        profile_round_trip()
         server.shutdown()
 except Exception:
     for pid in pids:
