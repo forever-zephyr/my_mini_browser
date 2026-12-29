@@ -4,6 +4,7 @@ import re
 import sys
 from build132 import archive, inputs, project, root
 from embed132 import prepare_renderer
+from tls_defaults import secure_sources
 from view_defaults import prepare_browser_sources, restrict_defaults
 from windows_kernel_network import prepare
 
@@ -14,9 +15,9 @@ if not 0 <= index < parts:
 network = prepare(root)
 prepare_renderer(root)
 restrict_defaults(root)
-prepare_browser_sources(root)
-from tls_defaults import secure_sources
+# Match bridge.py. Remove the source BOM before adding any C++ declarations.
 secure_sources(root, windows=True)
+prepare_browser_sources(root)
 
 built = {p for _, p in inputs()}
 units = {}
