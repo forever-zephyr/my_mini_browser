@@ -24,7 +24,7 @@ public final class Browser extends Activity {
     private static native byte[] version();
     private static native void start(byte[] dir);
     private static native boolean command(int kind,int x,int y,int arg,byte[] url);
-    private static native boolean copy(Bitmap bitmap);
+    private static native boolean copy(Bitmap bitmap,boolean refresh);
     private static native byte[][] status(boolean refresh);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
@@ -155,7 +155,7 @@ public final class Browser extends Activity {
                         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
                         if (m[3].length>0) notice(new String(m[3],UTF_8));
                     }
-                    if (copy(page.bitmap)) page.invalidate();
+                    if (copy(page.bitmap,first)) page.invalidate();
                 }
             }
             ui.postDelayed(this,attached?32:100);
@@ -215,6 +215,18 @@ public final class Browser extends Activity {
                     return true;
                 }
                 @Override public boolean performEditorAction(int action) { return command(8,0,0,13,null); }
+                @Override public boolean sendKeyEvent(KeyEvent event) {
+                    int key;
+                    switch(event.getKeyCode()) {
+                    case KeyEvent.KEYCODE_DEL: key=8; break;
+                    case KeyEvent.KEYCODE_FORWARD_DEL: key=46; break;
+                    case KeyEvent.KEYCODE_ENTER: key=13; break;
+                    case KeyEvent.KEYCODE_DPAD_LEFT: key=37; break;
+                    case KeyEvent.KEYCODE_DPAD_RIGHT: key=39; break;
+                    default: return super.sendKeyEvent(event);
+                    }
+                    return event.getAction()!=KeyEvent.ACTION_DOWN || command(8,0,0,key,null);
+                }
             };
         }
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {

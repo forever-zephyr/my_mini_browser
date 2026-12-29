@@ -141,8 +141,17 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass, jboolean refresh) {
     }
     return out;
 }
-API jboolean JNICALL NAME(copy)(JNIEnv* env, jclass, jobject bitmap) {
-    auto frame = frames.take();
+API jboolean JNICALL NAME(copy)(JNIEnv* env, jclass, jobject bitmap, jboolean refresh) {
+    // Called exclusively on the Android main thread. On Activity recreation
+    // a same-size view may never receive fresh damage from the compositor.
+    static mini::Frame frame;
+    static bool pending = false;
+    auto update = frames.take();
+    if (update.pixels) {
+        frame = std::move(update);
+        pending = true;
+    }
+    if (!pending && !refresh) return false;
     if (!frame.pixels) return false;
     AndroidBitmapInfo info{};
     if (AndroidBitmap_getInfo(env, bitmap, &info) || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
@@ -152,7 +161,9 @@ API jboolean JNICALL NAME(copy)(JNIEnv* env, jclass, jobject bitmap) {
     for (unsigned y = 0; y < info.height; ++y)
         std::memcpy(static_cast<unsigned char*>(data) + size_t(y) * info.stride,
                     frame.pixels.get() + size_t(y) * info.width * 4, info.width * 4);
-    return AndroidBitmap_unlockPixels(env, bitmap) == 0;
+    if (AndroidBitmap_unlockPixels(env, bitmap)) return false;
+    pending = false;
+    return true;
 }
 
 API jbyteArray JNICALL NAME(settings)(JNIEnv* env, jclass, jbyteArray folder, jint op, jbyteArray input,

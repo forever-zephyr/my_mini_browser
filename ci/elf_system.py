@@ -38,7 +38,9 @@ def services(root, target, units, changed, patch):
     patch("base/strings/string_util.cc", lambda s: "#define WCHAR_T_IS_32_BIT 1\nstatic_assert(sizeof(wchar_t)==4);\n" + s)
     patch("base/time/time_exploded_icu.cc", lambda s: s.replace("#if BUILDFLAG(IS_FUCHSIA)", "#if BUILDFLAG(IS_POSIX)"))
     units[base + "debug/stack_trace_linux.cc"] = "platform"
-    patch("mbvip/core/mb.cpp", lambda s: s.replace("::PostMessageW(webview->getHostWnd(), WM_CLOSE, 0, 0);", ""))
+    patch("mbvip/core/mb.cpp", lambda s: s.replace(
+          "::PostMessageW(webview->getHostWnd(), WM_CLOSE, 0, 0);", "").replace(
+          "::ClientToScreen(hWnd, &screenPoint);", "// Bitmap coordinates are already relative to the viewport."))
     patch("components/viz/host/renderer_settings_creation.cc", lambda s:
           cut(s, "#if BUILDFLAG(IS_OZONE)\n    if (command_line->HasSwitch(switches::kEnableHardwareOverlays))",
               "#endif", "#if BUILDFLAG(IS_OZONE)\n    renderer_settings.overlay_strategies.clear();\n"))
@@ -121,6 +123,10 @@ static_assert(sizeof(ScopedEVP_MD_CTX) == sizeof(EVP_MD_CTX));
     patch("content/viz/OffscreenDisplayClient.cpp", lambda s:
           re.sub(r"m_isLayeredWnd = m_hwnd && \(WS_EX_LAYERED .*?;", "m_isLayeredWnd = false;", s))
     def view(s):
+        # The Activity handles capture and window gestures. Keep Blink's
+        # widget focus and mouse delivery, without any Win32 caption routing.
+        s = cut(s, "bool MbWebView::doDraggableRegionNcHitTest(", "void MbWebView::onImeComposition(")
+        s = cut(s, "        bool isNotInDraggableRegion =", "    //onCursorChange();", "    }\n\n")
         s = cut(s, "    clearUiHwnd(m_hWnd,", "    CHECK(ThreadCall::isBlinkThread());")
         s = cut(s, "    ::RevokeDragDrop(m_hWnd);", "    return true;")
         s = cut(s, "    if (!m_isTransparent)\n        m_isTransparent = !!", "    mbWebView webviewHandle")
