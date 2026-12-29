@@ -2,12 +2,15 @@
 #define CURL_STATICLIB
 #include <curl/curl.h>
 #include <memory>
+#include <chrono>
+#include <thread>
 
 namespace mini {
 namespace {
 struct Reply {
     std::string body, etag;
     long status{};
+    bool weak = false;
 };
 
 bool strong_etag(std::string_view value) {
@@ -28,13 +31,18 @@ size_t header(char* data, size_t size, size_t count, void* userdata) noexcept {
     if (size != 1) return 0;
     auto& reply = *static_cast<Reply*>(userdata);
     std::string_view value(data, count);
-    if (value.starts_with("HTTP/")) reply.etag.clear();
+    if (value.starts_with("HTTP/")) {
+        reply.etag.clear();
+        reply.weak = false;
+    }
     if (count < 5 || !curl_strnequal(data, "ETag:", 5)) return count;
     value.remove_prefix(5);
     while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.remove_prefix(1);
     while (!value.empty() && std::string_view("\r\n \t").find(value.back()) != value.npos) value.remove_suffix(1);
-    if (strong_etag(value)) {
-        if (!reply.etag.empty()) return 0;
+    if (!reply.etag.empty() || reply.weak) return 0;
+    if (value.starts_with("W/") && strong_etag(value.substr(2))) {
+        reply.weak = true;
+    } else if (strong_etag(value)) {
         try { reply.etag.assign(value); } catch (...) { return 0; }
     }
     return count;
@@ -111,6 +119,19 @@ Reply request(const DavEndpoint& server, const std::string* upload, const std::s
     return reply;
 }
 
+Reply read_revision(const DavEndpoint& server) {
+    auto reply = request(server, nullptr, {});
+    // Apache httpd can mark a fresh file as weak for its first second.
+    // Only accept a strong validator actually issued for the same bytes.
+    if (reply.weak) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+        auto next = request(server, nullptr, {});
+        if (next.body != reply.body) throw std::runtime_error("WebDAV conflict during version check");
+        return next;
+    }
+    return reply;
+}
+
 fs::path metadata(fs::path local) {
     local += ".dav";
     return local;
@@ -121,7 +142,7 @@ void remember(const fs::path& local, const DavEndpoint& server, const std::strin
 }
 
 void pull_profile(const fs::path& local, const DavEndpoint& remote) {
-    const auto result = request(remote, nullptr, {});
+    const auto result = read_revision(remote);
     import_profile(local, result.body);
     remember(local, remote, result.etag);
 }
@@ -142,7 +163,7 @@ void push_profile(const fs::path& local, const DavEndpoint& remote) {
         // RFC 9110 permits a successful PUT without a validator. Adopt a new
         // one only if GET confirms that the server kept exactly these bytes.
         remember(local, remote, {});
-        result = request(remote, nullptr, {});
+        result = read_revision(remote);
         if (result.body != body) throw std::runtime_error("Remote configuration differs after upload");
     }
     remember(local, remote, result.etag);

@@ -13,7 +13,7 @@ for url, title, snippet in cases:
     with TemporaryDirectory() as home:
         env = dict(HOME=home, PATH="/usr/bin:/bin", LANG="C.UTF-8", MMB_FONT_DIR="/usr/share/fonts")
         for args, match in [(["--title"], title), ([], snippet)]:
-            result = run([app, "--timeout", "35", *args, url], cwd=home, env=env,
+            result = run([app, "-d", "--timeout", "35", *args, url], cwd=home, env=env,
                          capture_output=True, timeout=45)
             assert result.returncode == 0, (url, args, result.returncode, result.stderr[-600:])
             assert match.casefold() in result.stdout.decode().casefold(), (url, args, len(result.stdout))

@@ -58,20 +58,45 @@ def remove_debug_bridge(root):
                 # A failed provisional navigation never commits a new frame,
                 # so Blink's document-finished callback may never fire. Notify
                 # the host on its UI thread without retaining the network job.
-                src = b'#include "content/common/ThreadCall.h"\n' + src
+                src = b'''#include "content/common/ThreadCall.h"
+// Accessed only on the host UI thread, for the duration of the failure callback.
+static int mmb_error_reason = 0;
+extern "C" int mmbNavigationError() { return mmb_error_reason; }
+''' + src
+                reason = b"resourceError->reason = -3;"
+                if src.count(reason) != 1:
+                    raise ValueError("Review the native network error conversion")
+                src = src.replace(reason, b"""switch (msg->data.result) {
+                case CURLE_COULDNT_RESOLVE_HOST: resourceError->reason = net::ERR_NAME_NOT_RESOLVED; break;
+                case CURLE_COULDNT_CONNECT: resourceError->reason = net::ERR_CONNECTION_FAILED; break;
+                case CURLE_OPERATION_TIMEDOUT: resourceError->reason = net::ERR_TIMED_OUT; break;
+                case CURLE_SSL_CACERT_BADFILE:
+                case CURLE_PEER_FAILED_VERIFICATION: resourceError->reason = net::ERR_CERT_INVALID; break;
+                case CURLE_SSL_CONNECT_ERROR: resourceError->reason = net::ERR_SSL_PROTOCOL_ERROR; break;
+                case CURLE_TOO_MANY_REDIRECTS: resourceError->reason = net::ERR_TOO_MANY_REDIRECTS; break;
+                case CURLE_BAD_CONTENT_ENCODING: resourceError->reason = net::ERR_CONTENT_DECODING_FAILED; break;
+                case CURLE_RECV_ERROR: resourceError->reason = net::ERR_CONNECTION_RESET; break;
+                case CURLE_ABORTED_BY_CALLBACK: resourceError->reason = net::ERR_ABORTED; break;
+                default: resourceError->reason = net::ERR_FAILED; break;
+                }""")
                 marker = b"    handleExternalProtocol(url);"
                 if src.count(marker) != 1:
                     raise ValueError("Review the provisional navigation failure path")
                 src = src.replace(marker, b"""    if (job->m_frameType == blink::mojom::RequestContextFrameType::kTopLevel) {
         const auto id = job->m_mbwebviewId;
-        content::ThreadCall::callUiThreadAsync(MB_FROM_HERE, [id, address = url.spec()] {
+        content::ThreadCall::callUiThreadAsync(MB_FROM_HERE, [id, address = url.spec(), reason = error.reason()] {
             auto* ids = common::LiveIdDetect::getMbWebviewIds();
             auto* view = static_cast<content::MbWebView*>(ids->getPtrLocked(id));
             if (!view) return;
             auto callback = view->getClosure().m_LoadUrlFailCallback;
             auto* param = view->getClosure().m_LoadUrlFailParam;
             ids->unlock(id, view);
-            if (callback) callback(id, param, address.c_str(), nullptr);
+            if (callback) {
+                int previous = mmb_error_reason;
+                mmb_error_reason = reason;
+                callback(id, param, address.c_str(), nullptr);
+                mmb_error_reason = previous;
+            }
         });
     }""")
             src = src.replace(b"CURLOPT_PROTOCOLS, kAllowedProtocols",

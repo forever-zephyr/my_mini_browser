@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/bitmap.h>
 #include "../core/frame.hpp"
+#include "../core/navigation.hpp"
 #include "../core/webdav.hpp"
 #include <atomic>
 #include <cstdlib>
@@ -132,7 +133,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
     mbOnLoadingFinish(view, finished, nullptr);
     mbOnLoadUrlFail(view, [](mbWebView, void*, const char*, void*) {
         std::lock_guard guard(metadata);
-        error = "页面加载失败，请检查网址、网络和证书";
+        error = mini::navigation_error(mmbNavigationError());
         dirty = true;
     }, nullptr);
     running.store(true);

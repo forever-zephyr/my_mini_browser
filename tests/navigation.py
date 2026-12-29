@@ -65,7 +65,8 @@ def check(tls=None, ca=None):
             for args, expected in cases:
                 server.requested = False
                 try:
-                    proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE)
+                    proc = subprocess.run([app, *args], timeout=45, env=env, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE if negative and not (windows or ndk) else None)
                 finally:
                     if windows and Path("gui-check.log").exists():
                         print(Path("gui-check.log").read_text(errors="replace")[-1500:], flush=True)
@@ -74,6 +75,8 @@ def check(tls=None, ca=None):
                     assert any(reason and ("UNKNOWN_CA" in reason or "CERTIFICATE" in reason)
                                for reason in server.rejections), server.rejections
                     assert proc.returncode == (5 if windows else 2), proc.returncode
+                    if not (windows or ndk):
+                        assert b"Network error -207" in proc.stderr, proc.stderr
                     print("Untrusted TLS certificate refused", server.rejections, flush=True)
                 else:
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)

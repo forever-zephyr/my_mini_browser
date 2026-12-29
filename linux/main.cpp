@@ -6,6 +6,7 @@
 #include <iostream>
 #include <memory>
 #include <unistd.h>
+#include "../core/navigation.hpp"
 
 namespace {
 struct Page;
@@ -98,7 +99,9 @@ int main(int argc,char** argv) try {
     if (!view) throw std::runtime_error("View creation failed");
     mbOnDocumentReadyInBlinkThread(view,ready,&page);
     mbOnLoadUrlFail(view,[](mbWebView, void*, const char*, void*) {
-        mini::log_line("Main document request failed");
+        auto reason=mmbNavigationError();
+        mini::log_line(std::string("Main document request failed: ")+mini::navigation_error(reason));
+        mini::log_line("Network error "+std::to_string(reason),true);
         mbExitMessageLoop();
     },nullptr);
     mini::log_line("Loading page");

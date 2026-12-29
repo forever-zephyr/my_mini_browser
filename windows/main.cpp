@@ -9,6 +9,7 @@
 #include <cstdio>
 #include "mb.h"
 #include "../core/webdav.hpp"
+#include "../core/navigation.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
@@ -69,7 +70,7 @@ void MB_CALL_TYPE finished(mbWebView,void*,mbWebFrameHandle,const char*,mbLoadin
 }
 void MB_CALL_TYPE failed(mbWebView,void*,const char*,void*) {
     if (checking) std::fputs("Top-level navigation failed\n",stderr);
-    PostMessageW(window,loadFailed,0,0);
+    PostMessageW(window,loadFailed,0,mmbNavigationError());
 }
 void home() {
     if (!settings.home.empty()) {
@@ -180,7 +181,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     case loadFailed:
         if (checking) PostMessageW(h,WM_CLOSE,0,0);
-        else title(view,nullptr,"加载失败，请检查网址、网络和证书");
+        else title(view,nullptr,mini::navigation_error(static_cast<int>(l)));
         return 0;
     case WM_CLOSE: mbExitMessageLoop(); return 0;
     }

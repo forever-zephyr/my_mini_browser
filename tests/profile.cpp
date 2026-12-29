@@ -75,6 +75,11 @@ int main(int argc, char** argv) try {
     }
     for (auto file : {"second/config", "second/config.dav"})
         expect(read_file(file).find(server.password) == std::string::npos, "password persisted");
+    server.url = base + "/changing";
+    auto oldTag = read_file("second/config.dav");
+    reject([&]{ pull_profile(b, server); }, "conflict");
+    expect(load_profile(b) == settings && read_file("second/config.dav") == oldTag,
+           "unstable validator changed local data");
     server.url = base + "/weak";
     pull_profile(b, server);
     reject([&]{ push_profile(b, server); }, "strong ETag");

@@ -39,6 +39,11 @@ class Resources(BaseHTTPRequestHandler):
             return self.reply(200, b"x" * 262145)
         if self.path == "/weak":
             return self.reply(200, resource.read_bytes(), 'W/"weak"')
+        if self.path == "/changing":
+            self.server.reads += 1
+            if self.server.reads == 1:
+                return self.reply(200, resource.read_bytes(), 'W/"initial"')
+            return self.reply(200, b"MMB/1\nhome=\nzoom=180\n", '"updated"')
         if self.path != "/settings" or not resource.exists():
             return self.reply(404)
         self.reply(200, resource.read_bytes(), revision())
@@ -66,6 +71,7 @@ def revision():
 
 with tempfile.TemporaryDirectory() as directory, HTTPServer(("127.0.0.1", 0), Resources) as server:
     resource = Path(directory, "remote")
+    server.reads = 0
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain("test.crt", "test.key")
     server.socket = tls.wrap_socket(server.socket, server_side=True)
