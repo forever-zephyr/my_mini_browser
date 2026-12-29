@@ -6,11 +6,13 @@
 
 #if defined(__ANDROID__)
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
+extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbKeyboardMode(mbWebView,int mode) { std::printf("Keyboard mode %d\n",mode); }
 #endif
 namespace {
 bool title_ok, pixels_ok;
 bool editing;
+bool scrolling;
 bool pipe_check;
 bool tabs;
 int cycles;
@@ -82,6 +84,30 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
         return;
     }
 #if defined(__ANDROID__)
+    if (scrolling && value) {
+        std::printf("Scroll title: %s\n",value);
+        if (phase==0 && !std::strcmp(value,"Scroll-ready")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                // Right-hand document: three updates of unequal distance.
+                mmbScroll(active,480,240,-7*65536,true);
+                mmbScroll(active,480,240,-42*65536,false);
+                mmbScroll(active,480,240,-88*65536,false);
+                mmbScroll(active,480,240,0,false);
+            },nullptr,400);
+        } else if (phase==1 && !std::strcmp(value,"Scroll-137-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                // New gesture on another scroll node, moving horizontally.
+                mmbScroll(active,100,240,static_cast<uint16_t>(-51),true);
+                mmbScroll(active,100,240,0,false);
+            },nullptr,150);
+        } else if (phase==2 && !std::strcmp(value,"Scroll-137-51")) {
+            title_ok=true;
+            mbExitMessageLoop();
+        }
+        return;
+    }
     if (editing && value) {
         static int step = 0;
         std::printf("Form title: %s\n",value);
@@ -142,6 +168,16 @@ void MB_CALL_TYPE load(void* handle, void*) {
             "document.onclick=()=>document.title='Retained-'+(++count);document.title='First'</script>","about:blank");
         return;
     }
+    if (scrolling) {
+        mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><style>
+            body{margin:0;height:4000px} #panel{position:fixed;inset:0 auto 0 0;width:200px;overflow:auto}
+            #panel div{width:2000px;height:100px}</style>
+            <div id="panel"><div></div></div><script>
+            const box=document.querySelector('#panel');
+            window.onscroll=box.onscroll=()=>document.title='Scroll-'+scrollY+'-'+box.scrollLeft;
+            document.title='Scroll-ready';</script>)HTML","about:blank");
+        return;
+    }
     if (editing) {
         mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><meta charset="utf-8"><title>Ready</title>
             <input style="position:fixed;inset:10%;height:75%;width:75%"
@@ -167,6 +203,7 @@ int main(int argc, char** argv) {
 #if defined(__ANDROID__)
     if (network_url && !std::strcmp(network_url,"--tab-cycles")) { network_url=nullptr; tabs=true; cycles=24; }
     if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
+    if (network_url && !std::strcmp(network_url,"--scroll")) { network_url=nullptr; scrolling=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
 #endif
@@ -203,7 +240,7 @@ int main(int argc, char** argv) {
     if (second) mbDestroyWebView(second);
     mbDestroyWebView(view);
     mbUninit();
-    if (editing || tabs || pipe_check) return title_ok ? 0 : 2;
+    if (editing || scrolling || tabs || pipe_check) return title_ok ? 0 : 2;
     std::printf("DOM title %d, green center %d\n", title_ok, pixels_ok);
     return title_ok && pixels_ok ? 0 : 2;
 }

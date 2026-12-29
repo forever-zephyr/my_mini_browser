@@ -214,6 +214,7 @@ public final class Browser extends Activity {
     }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
     @Override protected void onPause() {
+        page.stopScroll();
         visible=attached=false;
         ui.removeCallbacks(pump);
         pages.pause();
@@ -244,6 +245,8 @@ public final class Browser extends Activity {
         }
     };
     private void showPage(Pages.Tab tab) {
+        if (tab.id!=activeTab || (tab.flags&4)!=0 || !tab.error.isEmpty() || !tab.url.equals(current))
+            page.stopScroll();
         if (tab.id!=activeTab) {
             activeTab=tab.id;
             page.setKeyboardMode(0);
@@ -279,7 +282,10 @@ public final class Browser extends Activity {
         page.setKeyboardMode(failed || loading?0:tab.keyboard);
         if (!tab.download.isEmpty()) offerDownload(tab.download,tab.offer,tab.size);
     }
-    private void send(int op) { if (!command(op,0,0,0,null)) notice("内核正在启动"); }
+    private void send(int op) {
+        page.stopScroll();
+        if (!command(op,0,0,0,null)) notice("内核正在启动");
+    }
     private void showTabs() {
         if (tabTitles.length==0) { notice("内核正在启动"); return; }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("标签页")
@@ -311,6 +317,7 @@ public final class Browser extends Activity {
             }).show();
     }
     private void switchTab(int op,int index) {
+        page.stopScroll();
         content.requestFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(content.getWindowToken(),0);
         if (!command(op,0,0,index,null)) notice("无法切换标签页");
@@ -318,6 +325,7 @@ public final class Browser extends Activity {
     private void openHome() { if (home.isEmpty()) send(10); else navigate(home); }
     private void navigate(String url) {
         try {
+            page.stopScroll();
             if (!command(1,0,0,0,utf(url))) { notice("内核正在启动"); return; }
             address.setText(url);
             if (!page.requestFocus()) content.requestFocus();
@@ -337,18 +345,84 @@ public final class Browser extends Activity {
         private InputConnection editor;
         long lastTap=-10000;
         final GestureDetector gestures;
+        private final OverScroller fling=new OverScroller(Browser.this,null,false);
+        private long gestureTab;
+        private int anchorX,anchorY,lastX,lastY;
+        private float remainderX,remainderY;
+        private boolean scrolling,stopTap;
+
+        // One Blink gesture per drag, including its momentum. Keep the
+        // hit-test point fixed and carry fractional bitmap pixels forward.
+        private boolean moveBy(float dx,float dy) {
+            if (gestureTab==0 || gestureTab!=activeTab || !visible || !attached) return false;
+            remainderX+=dx*bitmap.getWidth()/getWidth();
+            remainderY+=dy*bitmap.getHeight()/getHeight();
+            int x=Math.round(remainderX),y=Math.round(remainderY);
+            remainderX-=x;
+            remainderY-=y;
+            if (x==0 && y==0) return true;
+            // Two signed 16-bit offsets. Zero closes the gesture.
+            int packed=(Math.max(-32767,Math.min(32767,y))<<16) |
+                       (Math.max(-32767,Math.min(32767,x))&0xffff);
+            if (!pages.command(gestureTab,6,anchorX,anchorY,packed,null)) return false;
+            scrolling=true;
+            return true;
+        }
+        private final Runnable coast=new Runnable() {
+            @Override public void run() {
+                if (fling.computeScrollOffset()) {
+                    int x=fling.getCurrX(),y=fling.getCurrY();
+                    if (moveBy(x-lastX,y-lastY) && !fling.isFinished()) {
+                        lastX=x;
+                        lastY=y;
+                        postOnAnimation(this);
+                        return;
+                    }
+                }
+                stopScroll();
+            }
+        };
+        void stopScroll() {
+            removeCallbacks(coast);
+            fling.forceFinished(true);
+            if (scrolling) pages.command(gestureTab,6,anchorX,anchorY,0,null);
+            scrolling=false;
+            gestureTab=0;
+            remainderX=remainderY=0;
+        }
+        @Override public void onWindowFocusChanged(boolean focused) {
+            super.onWindowFocusChanged(focused);
+            if (!focused) stopScroll();
+        }
         Page() {
             super(Browser.this); setFocusableInTouchMode(true); setBackgroundColor(Color.WHITE);
             gestures=new GestureDetector(Browser.this,new GestureDetector.SimpleOnGestureListener(){
-                @Override public boolean onDown(MotionEvent e){ return true; }
+                @Override public boolean onDown(MotionEvent e) {
+                    stopTap=!fling.isFinished();
+                    stopScroll();
+                    gestureTab=activeTab;
+                    anchorX=px(e);
+                    anchorY=py(e);
+                    return true;
+                }
                 @Override public boolean onSingleTapUp(MotionEvent e) {
+                    if (stopTap || gestureTab!=activeTab) return true;
                     requestFocus(); performClick(); lastTap=SystemClock.uptimeMillis();
                     return command(5,px(e),py(e),0,null);
                 }
                 @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
-                    return command(6,px(b),py(b),Math.round(-dy*3),null);
+                    return moveBy(-dx,-dy);
+                }
+                @Override public boolean onFling(MotionEvent a,MotionEvent b,float vx,float vy) {
+                    if (!scrolling || gestureTab!=activeTab) return false;
+                    lastX=lastY=0;
+                    fling.fling(0,0,Math.round(vx),Math.round(vy),
+                        Integer.MIN_VALUE,Integer.MAX_VALUE,Integer.MIN_VALUE,Integer.MAX_VALUE);
+                    postOnAnimation(coast);
+                    return true;
                 }
                 @Override public void onLongPress(MotionEvent e) {
+                    if (stopTap || gestureTab!=activeTab) return;
                     requestFocus(); lastTap=SystemClock.uptimeMillis();
                     command(5,px(e),py(e),0,null);
                     if(keyboardMode!=0) getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
@@ -357,7 +431,14 @@ public final class Browser extends Activity {
         }
         int px(MotionEvent e){ return (int)(e.getX()*bitmap.getWidth()/getWidth()); }
         int py(MotionEvent e){ return (int)(e.getY()*bitmap.getHeight()/getHeight()); }
-        @Override public boolean onTouchEvent(MotionEvent e){ return bitmap!=null && gestures.onTouchEvent(e); }
+        @Override public boolean onTouchEvent(MotionEvent e) {
+            if (bitmap==null) return false;
+            boolean handled=gestures.onTouchEvent(e);
+            int action=e.getActionMasked();
+            if (action==MotionEvent.ACTION_CANCEL || (action==MotionEvent.ACTION_UP && fling.isFinished()))
+                stopScroll();
+            return handled;
+        }
         @Override public boolean performClick(){ super.performClick(); return true; }
         void setKeyboardMode(int mode) {
             if (keyboardMode==mode) return;
@@ -449,6 +530,7 @@ public final class Browser extends Activity {
             };
         }
         @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
+            stopScroll();
             if (w<1 || h<1) return;
             float scale=Math.max(Math.max(w,h)/4096f,Math.max(1f,getResources().getDisplayMetrics().density/1.5f));
             bitmap=Bitmap.createBitmap(Math.max(1,Math.round(w/scale)),Math.max(1,Math.round(h/scale)),Bitmap.Config.ARGB_8888);

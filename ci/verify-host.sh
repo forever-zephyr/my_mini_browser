@@ -17,4 +17,5 @@ else
   timeout 60 ./page-check --tab-cycles
   python3 tests/navigation.py ./page-check
   MMB_CHECK_INPUT=1 timeout 35 ./page-check --edit
+  timeout 35 ./page-check --scroll
 fi

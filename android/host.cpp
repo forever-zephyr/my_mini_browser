@@ -15,6 +15,7 @@
 #include "mbvip/core/mb.h"
 #include "../core/attachment.hpp"
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
+extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
 
 // Each bound page service owns one view for its entire lifetime. Only the
@@ -104,8 +105,14 @@ bool createTab() {
 }
 struct Command { int kind, x, y, value; std::string text; };
 void MB_CALL_TYPE execute(void* ptr, void*) {
+    // Only this page's MiniBlink UI thread owns the current scroll sequence.
+    static bool scrolling=false;
     std::unique_ptr<Command> cmd(static_cast<Command*>(ptr));
     const auto& [kind,x,y,value,text]=*cmd;
+    if (scrolling && (kind==14 || kind==15)) {
+        mmbScroll(view,0,0,0,false);
+        scrolling=false;
+    }
     switch (kind) {
     case 17: mmbPageVisible(view,x!=0); break;
     case 16: mini::sites::receive(text); break;
@@ -132,7 +139,10 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         mbFireMouseEvent(view, MB_MSG_LBUTTONDOWN, x, y, MB_LBUTTON);
         mbFireMouseEvent(view, MB_MSG_LBUTTONUP, x, y, 0);
         break;
-    case 6: mbFireMouseWheelEvent(view, x, y, value, 0); break;
+    case 6:
+        if (value || scrolling) mmbScroll(view,x,y,value,!scrolling);
+        scrolling=value!=0;
+        break;
     case 7: case 11: case 12: case 13: case 18:
         mmbEdit(view, kind, x, y, text.c_str());
         break;

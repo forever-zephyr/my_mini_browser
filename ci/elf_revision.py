@@ -87,7 +87,26 @@ def revise(root, target, units, *, android):
         import android_teardown
         android_teardown.apply(patch)
         editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
-        patch("mbvip/core/mb.cpp", lambda s: s + "\n" + editing)
+        # Route touch displacements through the existing per-view UI entry.
+        # The high word of the 64-bit argument distinguishes this from a
+        # desktop wheel packet, which has only 32 bits. No header/ABI changes.
+        patch("mbvip/core/mb.cpp", lambda s: s + "\n" + editing + """
+extern "C" void mmbScroll(mbWebView id, int x, int y, int deltas, bool first)
+{
+    static_assert(sizeof(WPARAM) == 8);
+    auto* view = (content::MbWebView*)common::LiveIdDetect::getMbWebviewIds()->getPtr(id);
+    if (!view) return;
+    WPARAM packet = (WPARAM(first ? 1 : 2) << 32) | static_cast<uint32_t>(deltas);
+    view->fireWheelEventOnUiThread(packet, MAKELPARAM(x, y));
+}
+""")
+        scroll = Path(__file__).with_name("android-scroll.inc").read_text(encoding="ascii")
+        def gestures(code):
+            anchor = "LRESULT PlatformEventHandler::fireWheelEvent(HWND hWnd, WPARAM wParam, LPARAM lParam)\n{\n"
+            if code.count(anchor) != 1:
+                raise RuntimeError("Review the Android gesture entry")
+            return code.replace(anchor, anchor + scroll + "\n")
+        patch("content/renderer/PlatformEventHandler.cpp", gestures)
         # Android apps have no /dev/shm. Keep Chromium's private, unlinked
         # files and read-only descriptor checks in the app's cache directory.
         patch("base/files/file_util_posix.cc", lambda s: s.replace(
