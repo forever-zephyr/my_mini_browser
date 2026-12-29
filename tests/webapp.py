@@ -34,6 +34,7 @@ assets = {
         ctx.fillRect(1, 1, 3, 3);
         if (ctx.getImageData(2, 2, 1, 1).data.join() !== '197,74,23,255') throw Error('pixels');
         document.title = 'History';
+        const traverse = location.hash === '#traverse';
         history.pushState({amount}, '', '/basket/' + amount);
         if (history.state.amount !== amount || location.pathname !== '/basket/42') throw Error('route');
         document.title = 'Saving';
@@ -46,12 +47,16 @@ assets = {
         let route = 0;
         addEventListener('popstate', event => {
           ++route;
-          if (route === 1 && event.state === null && location.pathname === '/app')
+          if (route === 1 && event.state === null && location.pathname === '/app' &&
+              location.hash === (traverse ? '#traverse' : '')) {
             document.title = 'Items-back';
-          else if (route === 2 && event.state?.amount === amount && location.pathname === '/basket/42')
+            if (traverse) setTimeout(() => history.forward(), 30);
+          } else if (route === 2 && document.title === 'Items-back' && event.state?.amount === amount &&
+                     location.pathname === '/basket/42' && !location.hash)
             document.title = 'Basket-forward';
           else document.title = 'Unexpected-route-' + route;
         });
+        if (traverse) setTimeout(() => history.back(), 30);
       }
       load().catch(error => { result.textContent = document.title += '-' + error.message; });
     '''),
@@ -103,10 +108,12 @@ def site():
 if __name__ == '__main__':
     app = Path(sys.argv[1]).resolve()
     with TemporaryDirectory() as root:
-        for args, expected in [(['--title'], title), ([], summary)]:
+        for args, fragment, expected in [(['--title'], '', title), ([], '', summary),
+                                         (['--title'], '#traverse', 'Basket-forward')]:
             with site() as port:
                 result = run([app, '-d', '--wait-ms', '1800', '--timeout', '15', *args,
-                              f'http://127.0.0.1:{port}/app'], cwd=root,
+                              f'http://127.0.0.1:{port}/app{fragment}'], cwd=root,
                              env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
                              timeout=30, stdout=-1, text=True)
                 assert result.returncode == 0 and result.stdout.strip() == expected, result
+                print('Linux rendered', expected, flush=True)
