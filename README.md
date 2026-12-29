@@ -20,7 +20,22 @@
 | [FFmpeg MSVC static](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/native-media.yml) | 49 的 Windows 原生静态媒体库和消费端补丁 | 检查 `mb49-static.diff`、目标文件指令及运行结果 |
 | [MiniBlink 132 source probes](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/engine.yml) | 编译 Blink HTML 解析、文本、嵌入接口、渲染线程及 V8 工具的八个源文件 | 只验证编译，未链接浏览器 |
 | [ICU source data](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/icu.yml) | 使用 Unicode 项目源码生成小端资源包 | 检查 `entries.txt`、`SHA256SUMS`，记录本次运行 ID |
-| [V8 snapshot from MiniBlink 132](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/snapshot.yml) | 用 132 的 V8 源码构建并运行 mksnapshot | 手动输入同仓库成功的 ICU 运行 ID。最后一步生成快照并编译嵌入汇编 |
+| [V8 snapshot from MiniBlink 132](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/snapshot.yml) | 从 132 的 V8 源码编译 mksnapshot，生成快照和内嵌机器码 | 使用新资源独立执行 JavaScript 和中文数字格式化 |
+| [MiniBlink 132 static kernel](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel.yml) | 直接静态链接其余内核源码与离线页面验证程序 | 检查导入表、DOM 计算的页面标题及进程退出码 |
+
+### 在 GitHub Actions 从头构建 Windows x64
+
+1. 在 `main` 运行 `Source dependencies` 和 `ICU source data`，分别记下运行页面 URL 末尾的数字。前者提供从源码编译的 YY-Thunks，后者提供 ICU 数据。
+2. 运行 `V8 snapshot from MiniBlink 132`，填写 `icu_run`，留空 `parts_run`。12 组编译完成后，生成器构建 V8 启动数据。验证程序在独立目录运行，目录中没有外置的 ICU 文件和快照。
+3. 运行 `MiniBlink 132 static kernel`，依次填写 `snapshot_run`、`icu_run`、`deps_run`，留空 `kernel_run`。V8 和内核必须使用同一份 ICU 数据。仅在排查链接问题时填写可选的分片运行 ID。运行产物到期后请重新构建。
+4. 核对 `link` 日志。离线测试通过 `mbLoadHtmlWithBaseUrl` 载入 HTML，脚本读出 DOM 中的 7 并乘以 6。程序必须收到 `Blink-42` 标题并正常退出。此测试不访问外部网站，也不能说明线上浏览安全。
+
+### 已有验证记录
+
+- [网络、字体、兼容层、MinGW 媒体库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52453481942)和 [MSVC 静态媒体库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52454738867)均通过各自的消费端测试。
+- [ICU 71.1 数据](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52453481981)由源码生成。完整数据包为 30,418,768 字节。要缩减体积，应在数据构建阶段裁剪并重新测试所支持的语言。
+- [V8 13.2.1010152](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52457254243/job/162277928990)已输出 `JavaScript and zh-CN Intl: OK`。本次验证程序直接导入的 DLL 为 KERNEL32、WINMM、ADVAPI32、dbghelp。生成器与运行时分别链接不同的初始化对象，验证程序只使用本次生成的资源。
+- [渲染线程等八个编译单元](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52456820368)已通过，渲染线程使用新生成的快照长度。
 
 ## 依赖取舍
 

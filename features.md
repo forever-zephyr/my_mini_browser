@@ -8,7 +8,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 当前能力
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
-- **132 Windows x64 · in progress**　`ci/engine.py` 验证八个编译单元，`ci/inventory.py` 检查 Release 清单。下一步使用重新生成的 ICU 数据、V8 快照和兼容对象进行完整链接、页面启动与退出测试。单文件编译通过不代表内核可运行。
+- **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
+- **132 V8 与 ICU · implemented**　`ci/snapshot.py`、`ci/generate.py` 和 `ci/embed132.py` 从源码生成资源，静态链接独立程序并验证 JavaScript 运算及中文数字格式。完整 ICU 数据超过 30 MB，需评估裁剪。
+- **132 Windows x64 · in progress**　`ci/kernel.py` 分组编译其余内核源码，`ci/link132.py` 直接链接，`ci/page-check.cpp` 验证离线 DOM、标题回调和退出。尚待完整内核运行通过。
 
 ## 计划功能
 - **浏览器 · planned**　共享 C++ 导航与配置，Win32 原生界面、Android 原生界面和 Linux CLI。界面标题显示版本，CLI 支持 `--version`、`--verison`、`-h`、`-d` 和独立的 `-color`。验收真实页面加载、前进、后退和错误提示。
@@ -24,3 +26,4 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 变更记录
 - 2026-12-29　建立依赖验证工作流，核查两个上游源码树，记录多端交付条件。
+- 2026-12-29　完成两种工具链的媒体静态验证和 V8 源码快照运行验证，加入 132 静态内核工作流。

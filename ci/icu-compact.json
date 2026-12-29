@@ -1,0 +1,10 @@
+{
+  "localeFilter": {
+    "filterType": "language",
+    "includelist": ["root", "en", "zh"]
+  },
+  "featureFilters": {
+    "translit": "exclude",
+    "unames": "exclude"
+  }
+}

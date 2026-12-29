@@ -1,8 +1,14 @@
 name: ICU source data
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: ICU locale data set
+        type: choice
+        options: [full, compact]
+        default: full
   push:
-    paths: ['.github/workflows/icu.yml', 'ci/icu.sh']
+    paths: ['.github/workflows/icu.yml', 'ci/icu.sh', 'ci/icu-compact.json']
 permissions:
   contents: read
 jobs:
@@ -14,6 +20,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash ci/icu.sh
+        env:
+          ICU_PROFILE: ${{ inputs.profile || 'full' }}
       - uses: actions/upload-artifact@v4
         with:
           name: icu71-data
