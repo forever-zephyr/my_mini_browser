@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The local Apache CA belongs to one test-only APK on a fresh Actions AVD.
+# The local Apache or WSS CA belongs to one test-only APK on a fresh Actions AVD.
 # Do not install a system CA, change TLS verification or publish this package.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-test "$MMB_UI_SUITE" = dav
+[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
@@ -36,7 +36,7 @@ unzip -q MiniBrowser-dev.apk "$so" -d "$work"
 (cd "$work" && zip -q -0 base.apk "$so")
 "$bt/zipalign" -P 16 -f 4 "$work/base.apk" "$work/aligned.apk"
 keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass android -alias test \
-  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable DAV emulator'
+  -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable TLS emulator'
 "$bt/apksigner" sign --ks "$work/test.jks" --ks-pass pass:android --out "$work/test.apk" "$work/aligned.apk"
 "$bt/apksigner" verify "$work/test.apk"
 unzip -p "$work/test.apk" "$so" | cmp - "$work/$so"

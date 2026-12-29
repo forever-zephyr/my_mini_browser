@@ -18,16 +18,29 @@ page = """<!doctype html><meta charset="utf-8"><title>Connecting</title>
 <script>
 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const ws = new WebSocket(protocol + '//' + location.host + '/messages');
-let reply = false;
+ws.binaryType = 'arraybuffer';
+let reply = false, binary = false;
 ws.onopen = () => { document.title = 'Opened'; ws.send('合计 42 元'); };
 ws.onmessage = event => {
-  reply = event.data === '已收到 42';
-  document.title = reply ? 'Received' : 'Unexpected reply';
+  if (!reply && event.data === '已收到 42') {
+    reply = true;
+    document.title = 'Received';
+    // Exercise the byte offset of an ArrayBuffer view as well as the
+    // extended frame length, null bytes and high-bit data.
+    const buffer = new Uint8Array(260).fill(42);
+    const view = buffer.subarray(2, 258);
+    for (let i = 0; i < view.length; ++i) view[i] = i;
+    ws.send(view);
+    return;
+  }
+  binary = event.data instanceof ArrayBuffer && event.data.byteLength === 256 &&
+           new Uint8Array(event.data).every((b, i) => b === 255-i);
+  document.title = binary ? 'Binary OK' : 'Unexpected reply';
   ws.close(1000, 'done');
 };
 ws.onerror = () => { document.title = 'Socket error'; };
 ws.onclose = event => {
-  document.title = reply && event.wasClean && event.code === 1000 && event.reason === 'done'
+  document.title = reply && binary && event.wasClean && event.code === 1000 && event.reason === 'done'
     ? 'Mini-42' : 'Close-' + event.code + '-' + event.wasClean;
 };
 </script>""".encode()
@@ -37,9 +50,11 @@ class Conversation(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
 
     def client_frame(self, opcode, expected):
-        # This test uses only short, final, uncompressed client frames.
-        header = self.rfile.read(2)
-        assert header == bytes([0x80 | opcode, 0x80 | len(expected)]), header
+        # Single final uncompressed frames, using the shortest length field.
+        size = len(expected)
+        length = bytes([0x80 | size]) if size < 126 else b'\xfe'+size.to_bytes(2, 'big')
+        header = self.rfile.read(1+len(length))
+        assert header == bytes([0x80 | opcode])+length, header
         mask = self.rfile.read(4)
         payload = self.rfile.read(len(expected))
         assert len(mask) == 4
@@ -74,6 +89,10 @@ class Conversation(BaseHTTPRequestHandler):
         print('Received the browser text frame', flush=True)
         reply = '已收到 42'.encode()
         self.wfile.write(bytes([0x81, len(reply)]) + reply)
+        binary = bytes(range(256))
+        self.client_frame(2, binary)
+        print('Received the exact 256-byte browser binary frame', flush=True)
+        self.wfile.write(b'\x82\x7e\x01\x00' + binary[::-1])
         close = (1000).to_bytes(2, 'big') + b'done'
         self.client_frame(8, close)
         print('Received the browser close frame', flush=True)
@@ -101,8 +120,8 @@ def site(tls=None, device_port=None):
         try:
             # The Win32 --check-http runner accepts exactly this loopback path.
             yield server.server_port, server.origin + '/page'
-            assert server.completed.wait(2), 'Missing text or close frame'
-            print('WebSocket origin, UTF-8 exchange and normal close verified', scheme, flush=True)
+            assert server.completed.wait(2), 'Missing text, binary or close frame'
+            print('WebSocket origin, UTF-8, binary exchange and normal close verified', scheme, flush=True)
         finally:
             server.shutdown()
 

@@ -7,6 +7,7 @@ from time import monotonic, sleep
 from urllib.parse import parse_qs
 import os
 import re
+import ssl
 import struct
 import subprocess
 import sys
@@ -417,11 +418,24 @@ def close_extra_tabs():
         assert find('标签页').get('text') == str(n)
 
 
-def dav_round_trip(root, endpoint, remote, port):
+def install_tls_copy(root):
     # This temporary app trusts this runner's loopback certificate in addition
     # to system roots. The original APK and the AVD trust store are untouched.
     subprocess.run(['bash', 'ci/android-dav.sh', str(root)], check=True)
     assert 'Success' in adb('install', '-t', '--no-streaming', str(root / 'test.apk'))
+
+
+def socket_exchange(tls=None):
+    import realtime
+    with realtime.site(tls, device_port=8767) as (port, url):
+        adb('reverse', 'tcp:8767', f'tcp:{port}')
+        visit(url)
+        find('·  Mini-42', 30)
+        assert find('android.widget.EditText').get('text') == url
+
+
+def dav_round_trip(root, endpoint, remote, port):
+    install_tls_copy(root)
     adb('reverse', 'tcp:8768', f'tcp:{port}')
     start()
     find('·  Mini Browser', 100)
@@ -575,6 +589,20 @@ try:
         adb('root')
         adb('wait-for-device')
         assert adb('shell', 'id', '-u') == '0'
+    if os.getenv('MMB_UI_SUITE') == 'wss':
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            key, cert = root/'key.pem', root/'root.pem'
+            subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048',
+                            '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost',
+                            '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, capture_output=True)
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(cert, key)
+            install_tls_copy(root)
+            start()
+            find('0.1.0-dev  ·  Mini Browser', 100)
+            socket_exchange(tls)
+        sys.exit(0)
     if os.getenv('MMB_UI_SUITE') == 'dav':
         from apache_dav import apache
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
@@ -604,12 +632,7 @@ try:
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'websocket':
-            import realtime
-            with realtime.site(device_port=8767) as (port, url):
-                adb('reverse', 'tcp:8767', f'tcp:{port}')
-                visit(url)
-                find('·  Mini-42', 30)
-                assert find('android.widget.EditText').get('text') == url
+            socket_exchange()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'history':
