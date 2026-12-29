@@ -16,20 +16,25 @@ public class PageService extends Service {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
+    // A new Service instance can be created in the same Linux process.
+    // MiniBlink can be started only once there, even if the host restarts.
+    private static boolean engineStarted;
     private boolean foreground,stopping;
 
     @Override public IBinder onBind(Intent intent) { return inbox.getBinder(); }
 
     private void terminate() {
-        // This service is the sole component in this process. MiniBlink may
-        // initialize once per process, including after a rapid close/reopen.
         android.os.Process.killProcess(android.os.Process.myPid());
     }
     @Override public void onDestroy() {
         stopping=true;
-        ui.removeCallbacks(pump);
-        Browser.dispatch(15,0,0,0,null);
-        ui.postDelayed(this::terminate,1500);
+        // A binding cancelled before HELLO never owned an engine. A delayed
+        // kill from such a service could terminate its successor.
+        if (host!=null) {
+            ui.removeCallbacks(pump);
+            Browser.dispatch(15,0,0,0,null);
+            ui.postDelayed(this::terminate,1500);
+        }
         super.onDestroy();
     }
     private final Runnable pump=new Runnable() {
@@ -46,11 +51,19 @@ public class PageService extends Service {
         }
     };
     private boolean receive(Message msg) {
-        if (stopping || msg.sendingUid!=android.os.Process.myUid()) return true;
+        if (msg.sendingUid!=android.os.Process.myUid()) return true;
+        if (stopping) {
+            // The host sent HELLO and is waiting for this Binder to die,
+            // but Android delivered onDestroy before the queued message.
+            if (msg.what==HELLO && !engineStarted) terminate();
+            return true;
+        }
         Bundle data=msg.getData();
         switch(msg.what) {
         case HELLO:
             if (host!=null) break;
+            if (engineStarted) { terminate(); break; }
+            engineStarted=true;
             host=msg.replyTo;
             new Thread(null,()->{
                 try {

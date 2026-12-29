@@ -12,6 +12,9 @@ import static org.minibrowser.mmb.dev.PageService.*;
 // Connections use the application context so rotation keeps the live tabs.
 final class Pages {
     private static final Class<?>[] slots={PageService.class,Second.class,Third.class,Fourth.class};
+    // A slot belongs to a process, even across closing and reopening the
+    // Activity. Do not start another engine in a process that is exiting.
+    private static final IBinder[] retiring=new IBinder[slots.length];
     private final Context context;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ArrayList<Tab> tabs=new ArrayList<>();
@@ -31,13 +34,14 @@ final class Pages {
         return url;
     }
 
-    final class Tab implements ServiceConnection {
+    final class Tab implements ServiceConnection, IBinder.DeathRecipient {
         final int slot;
         final long id=++generation;
         final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
         final Runnable timeout=this::expired;
         final long created=SystemClock.elapsedRealtime();
-        Messenger service;
+        private Messenger service;
+        private IBinder previous;
         boolean bound,ready,dead;
         int writes;
         String title="",url="",error="",pending;
@@ -50,22 +54,49 @@ final class Pages {
             pending=url=target;
         }
         void bind() {
+            ui.postDelayed(timeout,45000);
+            previous=retiring[slot];
+            if (previous!=null) {
+                try {
+                    previous.linkToDeath(this,0);
+                    android.util.Log.i("MiniBrowser","Waiting for previous page in slot "+slot);
+                    return;
+                } catch (RemoteException alreadyExited) { /* Safe to reuse now. */ }
+            }
+            connect();
+        }
+        @Override public void binderDied() {
+            // A close or timeout may have cancelled this tab while the death
+            // notification was in transit from a Binder thread.
+            ui.post(()->{ if (previous!=null) connect(); });
+        }
+        private void connect() {
+            previous=retiring[slot]=null;
+            dirty=true;
             Intent intent=new Intent(context,slots[slot]);
             android.util.Log.i("MiniBrowser","Binding page slot "+slot);
             bound=context.bindService(intent,this,Context.BIND_AUTO_CREATE);
             if (!bound) lost();
-            else ui.postDelayed(timeout,45000);
+        }
+        String startupPhase() {
+            if (previous!=null) return "等待上一页退出";
+            return service==null?"连接页面服务":ready?"加载内置首页":"启动浏览内核";
         }
         void expired() {
-            String phase=service==null?"连接页面服务":ready?"加载内置首页":"启动浏览内核";
+            String phase=startupPhase();
             android.util.Log.w("MiniBrowser","Page timeout in slot "+slot+" after "+
                 (SystemClock.elapsedRealtime()-created)+" ms, phase "+phase);
             failed("页面启动超时",phase+"超时，请重新访问。");
         }
         void release() {
             ui.removeCallbacks(timeout);
+            if (previous!=null) {
+                previous.unlinkToDeath(this,0);
+                previous=null;
+            }
             if (bound) {
                 android.util.Log.i("MiniBrowser","Releasing page slot "+slot);
+                if (service!=null) retiring[slot]=service.getBinder();
                 bound=false;
                 context.unbindService(this);
             }

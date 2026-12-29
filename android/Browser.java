@@ -260,7 +260,7 @@ public final class Browser extends Activity {
         failed=!tab.error.isEmpty();
         String caption=tab.title;
         if (!tab.dead) {
-            if (!tab.ready) caption=tab.service==null?"正在连接页面服务…":"正在启动浏览内核…";
+            if (!tab.ready) caption="正在"+tab.startupPhase()+"…";
             else if (failed) caption="访问失败";
             else if (loading) caption="正在访问…";
         }

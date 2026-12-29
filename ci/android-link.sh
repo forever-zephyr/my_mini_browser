@@ -40,4 +40,5 @@ keytool -genkeypair -keystore "$RUNNER_TEMP/dev.jks" -storepass android -keypass
 "$bt/zipalign" -c -P 16 4 MiniBrowser-dev.apk
 "$bt/aapt" dump xmltree MiniBrowser-dev.apk AndroidManifest.xml > manifest.txt
 grep -F 'package="org.minibrowser.mmb.dev"' manifest.txt
+wc -c MiniBrowser-dev.apk
 sha256sum MiniBrowser-dev.apk
