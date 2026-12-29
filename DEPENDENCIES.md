@@ -20,17 +20,20 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52593553820](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52593553820)针对 Windows `cb521b6`、Linux `80625d3`、Android `17932f6`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52593553820/artifacts/18175019404)，SHA-256 为 `7492969a14af3c85a4d3eb16a7b1d1ffd6e1484e7cc787da8e7ffc1fef0bdc29`，预计北京时间 2027-01-29 03:13 到期。
+[运行 52600049573](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52600049573)针对 Windows `68e6c1c`、Linux `8de7d69`、Android `2740f32`。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52600049573/artifacts/18178875734)，SHA-256 为 `d4aa42c655b176e73a4f4b0c3e61f238b172cfa3481db1b89d60c62c7fa2c4ce`，预计北京时间 2027-01-29 03:49 到期。
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
-- `comparison.tsv` 逐文件对照三端清单的路径并集，比较平台补丁应用前的原始字节。缺失表示一方没有同路径文件，差异可能包含换行或格式变化。外部许可标记为 `comparison_only`，版本号相同也不能据此认定许可适用。
+- Windows 另由 [ci/bridge.py](ci/bridge.py) 重编 12 个直接链接的对象。除原有 10 个外，[ci/pipe_wait.py](ci/pipe_wait.py) 修改了 `mojo_lite.cc` 和 `system/wait.cc`。[ci/link132.py](ci/link132.py) 核对检查程序和 GUI 的链接映射，确认同步读取函数来自 `boundary-10.obj`。这些对象的重编信息需另查脚本和构建记录。
+- `comparison.tsv` 逐文件对照三端清单的路径并集，比较平台补丁应用前的原始字节。差异可能包含换行或格式变化。`path_match` 的 `same_path`、`candidate`、`unresolved` 分别表示同名路径、异名候选和缺少参照。下表的字节比较和声明比较均含候选。`headers/` 按 SHA-256 去重，收录了 41 份文件开头的声明。
 
-| 组件及比对依据 | 原始字节相同 | 原始字节不同 | 路径缺失 |
-| --- | ---: | ---: | ---: |
-| [Chromium DEPS](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/DEPS) 对应的 [V8](https://github.com/v8/v8/tree/625e932f21c984db3f9fba8b56b9afa4e977994c) | 1 | 1,006 | 10 |
-| [Chromium 组件记录](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/third_party/abseil-cpp/README.chromium) 对应的 [Abseil](https://github.com/abseil/abseil-cpp/tree/4794821d8b081c66829b40a6b3608616b35be9d2) | 0 | 7 | 1 |
-| MiniBlink 版本头对应的 [libuv 1.50.0](https://github.com/libuv/libuv/tree/8fb9cb919489a48880680a56efecff6a7dfb4504) | 0 | 36 | 0 |
+| 组件及比对依据 | 同路径 | 异名候选 | 缺少参照 | 全文字节相同 | 全文字节不同 | 首段声明相同 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Chromium DEPS](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/DEPS) 对应的 [V8](https://github.com/v8/v8/tree/625e932f21c984db3f9fba8b56b9afa4e977994c) | 1,007 | 9 | 1 | 1 | 1,015 | 1,016 |
+| [Chromium 组件记录](https://github.com/chromium/chromium/blob/c252d6a429e2ccfd21d062e643983b145e8bf0a7/third_party/abseil-cpp/README.chromium) 对应的 [Abseil](https://github.com/abseil/abseil-cpp/tree/4794821d8b081c66829b40a6b3608616b35be9d2) | 7 | 1 | 0 | 0 | 8 | 8 |
+| MiniBlink 版本头对应的 [libuv 1.50.0](https://github.com/libuv/libuv/tree/8fb9cb919489a48880680a56efecff6a7dfb4504) | 36 | 0 | 0 | 0 | 36 | 36 |
+
+1,061 个路径中，1,050 个能按同路径比对，10 个仅有[异名候选](ci/notices.py)。唯一缺少参照的 [default-platform-wrap.cc](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/v8/src/libplatform/default-platform-wrap.cc) 在文件开头没有许可或版权声明，指定 V8 版本中也没有同名文件，需要另查来源及适用许可。异名匹配不能证明来源，首段声明一致也不能证明实现一致。标为 `comparison_only` 的外部许可只供比对。
 
 重跑[许可工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml)前确认原始分片仍可下载。更换开发包或分片时，需要同步更新 [ci/notices.py](ci/notices.py) 的构建号、修订和来源，以及 [tests/notices.py](tests/notices.py) 的对应检查。旧材料仅适用于上述构建。
 
