@@ -47,6 +47,23 @@ def tap(node):
     adb('shell', 'input', 'tap', str(x), str(y))
 
 
+def visit(url):
+    field = 'android.widget.EditText'
+    tap(find(field))
+    assert find(field, 10).get('focused') == 'true', 'Address did not receive focus'
+    for attempt in range(3):
+        if attempt:
+            adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
+            sleep(0.3)
+        adb('shell', 'input', 'text', url)
+        actual = find(field, 10).get('text')
+        if actual == url:
+            tap(find('访问'))
+            return
+        print('AVD address injection mismatch', attempt+1, repr(actual), flush=True)
+    raise RuntimeError(('Address input failed', url, actual))
+
+
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/page':
@@ -91,9 +108,7 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
-        tap(find('android.widget.EditText'))
-        adb('shell', 'input', 'text', 'http://127.0.0.1:8765/page')
-        tap(find('访问'))
+        visit('http://127.0.0.1:8765/page')
         find('Android-42')
         assert server.seen
         print('HTTP navigation and script title passed', flush=True)
@@ -125,9 +140,7 @@ try:
         adb('shell', 'input', 'swipe', x, str((top+3*footer)//4), x, str((3*top+footer)//4), '450')
         find('Scrolled-OK', 25)
         print('Reopened bookmark and verified DOM scroll position', flush=True)
-        tap(find('android.widget.EditText'))
-        adb('shell', 'input', 'text', 'http://127.0.0.1:8765/form')
-        tap(find('访问'))
+        visit('http://127.0.0.1:8765/form')
         find('Form-ready')
         adb('shell', 'input', 'tap', x, y)
         find('Field-focused', 25)
@@ -147,9 +160,7 @@ try:
         find('已提交-42', 25)
         print('Back and forward reached both documents', flush=True)
         # No listener on this second emulator port until the retry.
-        tap(find('android.widget.EditText'))
-        adb('shell', 'input', 'text', 'http://127.0.0.1:8766/page')
-        tap(find('访问'))
+        visit('http://127.0.0.1:8766/page')
         find('访问失败', 25)
         retry = find('重新访问')
         server.seen = False
