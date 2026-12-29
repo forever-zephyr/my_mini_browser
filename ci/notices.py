@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52612351387, "f905bd3d9123dac5600cb42990d3599f25547a05", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52607456025, "ae9f3645d92826dfe1ab6f11ef09966edb45d52a", "linux-x64-development", "mmb"),
-    "android": (52615163293, "12586a6017ab23ecaf0fb6ff86357a56a19a51f7", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52624397155, "ce34c0d1f6095dda3ebd7e0007cde2eb936ecfce", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52621727370, "928fac766a62baed66b3cc921c4403a9b22fa0af", "linux-x64-development", "mmb"),
+    "android": (52622084721, "09b06585b868054ace9083d8774e1d992db4ef07", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,6 +105,12 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
+    # Match the start of the defined function name, excluding references in
+    # nested lambdas. Both ELF toolchains use the Itanium C++ ABI.
+    for key, prefix in (("mini::sites::list", b"_ZN4mini5sites4list"),
+                        ("mini::sites::erase", b"_ZN4mini5sites5erase"),
+                        ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
+        counts[key] = listing.count(b" " + prefix)
     print("Linked ELF symbol matches", platform, counts, flush=True)
     return dict(item, member=member, sha256=sha256(listing).hexdigest(), matches=counts)
 

@@ -20,6 +20,9 @@ for target, package in evidence["packages"].items():
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]
         assert symbols["matches"]["mbCreateWebView"] > 0
         assert (symbols["matches"]["mmbPageVisible"] > 0) == (target == "android")
+        assert symbols["matches"]["mini::sites::list"] > 0
+        assert symbols["matches"]["mini::sites::erase"] > 0
+        assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         assert not symbols["matches"]["DefaultPlatformWrap"]
         assert not symbols["matches"]["nodeCreateDefaultPlatform"]
 print("Verified package links, commit IDs, ZIP and executable hashes against README")
