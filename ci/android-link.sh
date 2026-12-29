@@ -2,8 +2,12 @@
 set -euo pipefail
 source ci/android-input.sh
 so=app/lib/arm64-v8a/libmmb.so
+trace=()
+if [[ "${MMB_TRACE_MUTEX:-false}" == true ]]; then
+  trace=(-DMMB_TRACE_MUTEX -Wl,--wrap=pthread_mutex_init,--wrap=pthread_mutex_destroy,--wrap=pthread_mutex_trylock)
+fi
 echo '{ global: Java_org_minibrowser_mmb_dev_Browser_*; local: *; };' > app/jni.map
-"$cc" -shared -fPIC -std=c++20 -Oz -static-libstdc++ -Wl,--wrap=abort -Wl,-soname,libmmb.so,--no-undefined,--gc-sections,--error-limit=0 \
+"$cc" -shared -fPIC -std=c++20 -Oz -static-libstdc++ "${trace[@]}" -Wl,--wrap=abort -Wl,-soname,libmmb.so,--no-undefined,--gc-sections,--error-limit=0 \
   -Wl,-z,max-page-size=16384,-z,relro,-z,now,-z,noexecstack,--version-script=app/jni.map \
   -o "$so" app/{host,profile,webdav}.o ci/android-diagnostic.cpp -Wl,--start-group kernel*.a libminiv8.a fonts/android/libfreetype.a \
   net/lib/lib{curl,ssl,crypto}.a -Wl,--end-group -ljnigraphics -llog -landroid -ldl -lm 2>&1 | tee android-link.log

@@ -25,3 +25,41 @@ extern "C" [[noreturn]] void __wrap_abort() {
     _Unwind_Backtrace(frame, &limit);
     __real_abort();
 }
+
+#ifdef MMB_TRACE_MUTEX
+// Optional CI diagnostics. The translator's abort stack can contain only
+// system frames. Remember recent successful destroys and collect the caller
+// before entering libc. Never dereference the mutex or change libc's result.
+#include <atomic>
+#include <pthread.h>
+namespace {
+std::atomic<pthread_mutex_t*> retired[65521]{};
+auto& slot(pthread_mutex_t* mutex) {
+    return retired[(reinterpret_cast<uintptr_t>(mutex) >> 3) % 65521];
+}
+}
+extern "C" int __real_pthread_mutex_init(pthread_mutex_t*, const pthread_mutexattr_t*);
+extern "C" int __real_pthread_mutex_destroy(pthread_mutex_t*);
+extern "C" int __real_pthread_mutex_trylock(pthread_mutex_t*);
+extern "C" int __wrap_pthread_mutex_init(pthread_mutex_t* mutex, const pthread_mutexattr_t* attr) {
+    int status = __real_pthread_mutex_init(mutex, attr);
+    auto* expected = mutex;
+    if (!status) slot(mutex).compare_exchange_strong(expected, nullptr);
+    return status;
+}
+extern "C" int __wrap_pthread_mutex_destroy(pthread_mutex_t* mutex) {
+    int status = __real_pthread_mutex_destroy(mutex);
+    if (!status) slot(mutex).store(mutex);
+    return status;
+}
+extern "C" int __wrap_pthread_mutex_trylock(pthread_mutex_t* mutex) {
+    auto* expected = mutex;
+    if (slot(mutex).load(std::memory_order_relaxed) == mutex &&
+        slot(mutex).compare_exchange_strong(expected, nullptr)) {
+        int limit = 32;
+        __android_log_print(ANDROID_LOG_ERROR, "MiniBrowser", "Checking recently retired mutex address");
+        _Unwind_Backtrace(frame, &limit);
+    }
+    return __real_pthread_mutex_trylock(mutex);
+}
+#endif

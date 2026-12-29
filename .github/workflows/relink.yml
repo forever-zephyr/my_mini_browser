@@ -6,6 +6,10 @@ on:
         type: choice
         options: [linux, android]
         required: true
+      trace_mutex:
+        type: boolean
+        default: false
+        description: Trace Android mutex lifetime on a disposable emulator
 permissions:
   actions: read
   contents: read
@@ -15,8 +19,8 @@ jobs:
     timeout-minutes: 55
     env:
       TARGET: ${{ inputs.target }}
-      SOURCE: ${{ inputs.target == 'linux' && '52502638465' || '52506194609' }}
-      BASE_REVISION: ${{ inputs.target == 'linux' && '53d2b8a4cc797896c27c6ffa0070dd019820f037' || 'd7e1fd562d67b7eef2063385eeb37ce551fd69cf' }}
+      SOURCE: ${{ inputs.target == 'linux' && '52558592435' || '52558571908' }}
+      BASE_REVISION: b9b8067e90be4f332a11d42d120c60cffa881cab
       V8: ${{ inputs.target == 'linux' && '52489036348' || '52489050919' }}
       RUN: '52532530728'
       PART: '20'
@@ -31,7 +35,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" | jq -e --arg repo "$GITHUB_REPOSITORY" \
             '.path==".github/workflows/ports.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
-             .event=="workflow_dispatch" and .head_sha==env.BASE_REVISION'
+             .event=="workflow_dispatch" and .conclusion=="success" and .head_sha==env.BASE_REVISION'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$V8" | jq -e --arg repo "$GITHUB_REPOSITORY" \
             '.path==".github/workflows/elf-v8.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
              .event=="workflow_dispatch" and .conclusion=="success"'
@@ -68,6 +72,8 @@ jobs:
           java-version: '17'
       - if: inputs.target == 'android'
         run: bash ci/android-link.sh
+        env:
+          MMB_TRACE_MUTEX: ${{ inputs.trace_mutex }}
       - uses: actions/upload-artifact@v4
         if: "!cancelled()"
         with:
