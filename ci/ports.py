@@ -1,7 +1,10 @@
 """Inventory upstream port inputs without executing the legacy build scripts."""
 import json
+import os
 from pathlib import Path
 import re
+import shlex
+import subprocess
 
 root = Path("upstream")
 report = {}
@@ -21,10 +24,6 @@ Path("inventory.json").write_text(json.dumps(report, indent=2))
 
 # Compile rather than just listing missing files. These diagnostics target the
 # actual API entry and renderer and are distinct from the shared C++ self-test.
-import os
-import subprocess
-import shlex
-
 cfg = (root / "fastmake/buildcfg/blink_build.js").read_text(errors="replace")
 flags = re.findall(r'^\s*"(-D[^"]+)"', cfg.split('"cmd":[')[-1], re.M)
 paths = re.findall(r'^\s*"\$\{srcPath\}/([^"$]*)"', cfg.split("...constVal.includePaths,")[-1].split("],")[0], re.M)
@@ -32,7 +31,9 @@ includes = list(dict.fromkeys([".", "linux", "gen", "v8", "v8/include", "third_p
                                "base/allocator/partition_allocator/src", "gen/base/allocator/partition_allocator/src",
                                "third_party/zlib", "third_party/boringssl/src/include", *paths]))
 ndk = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
-gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
+gtk = []
+if os.environ.get("WITH_GTK") == "true":
+    gtk = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "gtk+-3.0"], text=True))
 results = {}
 for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-linux-android26-clang++"))]:
     opts = ["-std=c++20", "-fms-extensions", "-DNDEBUG", "-w", "-ferror-limit=4"]

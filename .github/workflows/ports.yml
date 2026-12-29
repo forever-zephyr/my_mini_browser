@@ -1,6 +1,11 @@
 name: Linux and Android source inputs
 on:
   workflow_dispatch:
+    inputs:
+      gtk:
+        type: boolean
+        description: Also install the old Linux GTK host headers for comparison
+        default: false
   push:
     paths: ['ci/port-check.cpp', 'ci/ports.py', 'core/**', '.github/workflows/ports.yml']
 permissions:
@@ -23,8 +28,12 @@ jobs:
             -std=c++20 -Os -static-libstdc++ ci/port-check.cpp -o android-check
           readelf -h android-check | grep AArch64
       - name: Install Linux platform headers
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libdrm-dev
+        if: inputs.gtk
+        timeout-minutes: 5
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libgtk-3-dev libdrm-dev
       - name: Compare literal FastMake paths to the pinned source tree
+        env:
+          WITH_GTK: ${{ inputs.gtk || false }}
         run: |
           set -euo pipefail
           mkdir upstream
