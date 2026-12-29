@@ -308,6 +308,9 @@ for target, compiler in [("linux", "clang++"), ("android", str(ndk / "aarch64-li
     except (ValueError, FileNotFoundError) as ex:
         results[target + "-manifest"] = {"status": 1, "diagnostics": str(ex)}
         print(target, "manifest blocked", ex, flush=True)
+    if os.environ.get("FULL_TARGET"):
+        Path(f"compile-{target}.json").write_text(json.dumps(opts))
+        continue
     units = ("v8/src/base/platform/platform-posix.cc", out + "/" + interface + ".mojom-shared.cc",
                  "mbvip/core/mb.cpp", "content/renderer/RenderThreadImpl.cpp",
                  "content/common/ThreadCall.cpp", "content/browser/MbWebview.cpp",

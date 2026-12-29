@@ -2,6 +2,15 @@ name: Linux and Android source inputs
 on:
   workflow_dispatch:
     inputs:
+      kernel:
+        type: choice
+        description: Compile every source in the selected target manifest
+        options: [probes, linux, android]
+        default: probes
+      v8:
+        type: string
+        description: Successful ELF V8 run for this target (required for full link)
+        required: false
       gtk:
         type: boolean
         description: Also install the old Linux GTK host headers for comparison
@@ -31,7 +40,7 @@ jobs:
           python3 -m pip install 'ply==3.11' 'Jinja2==3.1.6' 'MarkupSafe==3.0.3'
           mkdir upstream
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
-          curl -fsSL --retry 3 --max-time 180 -o source.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
+          curl -fsSL --retry 3 --retry-all-errors --speed-limit 65536 --speed-time 30 --max-time 180 -o source.tar.gz "https://codeload.github.com/weolar/miniblink132/tar.gz/$rev"
           tar -xzf source.tar.gz -C upstream --strip-components=1 --exclude='*.lib' --exclude='*.obj' --exclude='*.dll' --exclude='*.exe' --exclude='*.a' --exclude='*.o' --exclude='*.pyc'
           cd upstream
           # Match gen/base/version_info/version_info_values.h (132.0.6834.111).
@@ -83,9 +92,24 @@ jobs:
       - name: Regenerate target bindings and compile the engine entry points
         env:
           WITH_GTK: ${{ inputs.gtk || false }}
+          FULL_TARGET: ${{ inputs.kernel != 'probes' && inputs.kernel || '' }}
         run: |
           set -euo pipefail
           python3 ci/ports.py
+      - name: Stage the patched 132 source tree
+        if: inputs.kernel == 'linux' || inputs.kernel == 'android'
+        run: |
+          set -euo pipefail
+          tar -I 'zstd -T3 -3' -cf tree.tar.zst --exclude='*.bin' --exclude='*.dat' --exclude='*.pyc' \
+            --exclude='upstream/gen/v8*/embedded.*' --exclude='upstream/content/resources/*Snapshot*' \
+            upstream manifest-*.json compile-*.json freetype/include ft-*/include
+      - uses: actions/upload-artifact@v4
+        if: inputs.kernel == 'linux' || inputs.kernel == 'android'
+        with:
+          name: kernel-tree
+          path: tree.tar.zst
+          compression-level: 0
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -110,3 +134,92 @@ jobs:
           chmod +x android/font-check android/android-check
           android/font-check /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           android/android-check
+  compile:
+    needs: sources
+    if: inputs.kernel == 'linux' || inputs.kernel == 'android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 135
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    env:
+      TARGET: ${{ inputs.kernel }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: kernel-tree
+      - run: tar --zstd -xf tree.tar.zst
+      - uses: actions/cache/restore@v4
+        with:
+          path: objects
+          key: kernel-elf-1-${{ inputs.kernel }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: kernel-elf-1-${{ inputs.kernel }}-${{ matrix.part }}-
+      - run: python3 ci/elf_kernel.py
+      - uses: actions/cache/save@v4
+        if: "!cancelled()"
+        with:
+          path: objects
+          key: kernel-elf-1-${{ inputs.kernel }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: kernel-${{ inputs.kernel }}-${{ matrix.part }}
+          path: compiled/
+          retention-days: 3
+  link:
+    needs: compile
+    if: "!cancelled() && needs.compile.result != 'skipped'"
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    env:
+      TARGET: ${{ inputs.kernel }}
+      V8: ${{ inputs.v8 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$V8" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$V8" | jq -e --arg repo "$GITHUB_REPOSITORY" \
+            '.path==".github/workflows/elf-v8.yml" and .head_branch=="main" and .head_repository.full_name==$repo and .event=="workflow_dispatch" and .conclusion=="success"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: libminiv8-${{ inputs.kernel }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.v8 }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: elf-fonts
+          path: fonts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kernel-${{ inputs.kernel }}-*
+          merge-multiple: true
+      - run: bash ci/elf-page.sh
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled()"
+        with:
+          name: page-${{ inputs.kernel }}
+          path: |
+            page-check
+            link.log
+            failures.txt
+          retention-days: 3
+  page:
+    needs: link
+    runs-on: ${{ inputs.kernel == 'android' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: page-${{ inputs.kernel }}
+      - run: chmod +x page-check && timeout 90 ./page-check
