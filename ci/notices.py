@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52597959702, "68e6c1c", "windows-x64-development"),
     "linux": (52597506283, "8de7d69", "linux-x64-development"),
-    "android": (52597492209, "8de7d69", "android-arm64-development"),
+    "android": (52599485937, "2740f32", "android-arm64-development"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -29,6 +29,19 @@ references = {
     "v8": ("v8/v8", "625e932f21c984db3f9fba8b56b9afa4e977994c"),
     "third_party/abseil-cpp": ("abseil/abseil-cpp", "4794821d8b081c66829b40a6b3608616b35be9d2"),
     "third_party/libuv": ("libuv/libuv", "8fb9cb919489a48880680a56efecff6a7dfb4504"),
+}
+
+# Manually reviewed path candidates in the pinned trees. The local platform
+# wrapper has neither a matching path nor a source notice; keep it unresolved.
+alternates = {
+    "v8/src/codegen/assembler-codegen.cc": "v8/src/codegen/assembler.cc",
+    **{f"v8/src/heap/base/asm/{arch}/push_registers_asm_{arch}.cc":
+       f"v8/src/heap/base/asm/{arch}/push_registers_asm.cc" for arch in ("arm64", "x64")},
+    **{f"v8/src/heap/cppgc/{name}-cppgc.cc": f"v8/src/heap/cppgc/{name}.cc"
+       for name in ("free-list", "heap", "sweeper", "testing")},
+    "v8/src/libplatform/tracing/recorder-empty.cc": "v8/src/libplatform/tracing/recorder-win.cc",
+    "v8/src/torque/utils-torque.cc": "v8/src/torque/utils.cc",
+    "third_party/abseil-cpp/absl/hash/internal/hash_absl.cc": "third_party/abseil-cpp/absl/hash/internal/hash.cc",
 }
 
 
@@ -162,9 +175,10 @@ def compare(rows, paths, embedded):
     with (out/"comparison.tsv").open("w", newline="") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(["component", "path", "reference", "miniblink_sha256", "reference_sha256", "result",
-                         "miniblink_header", "reference_header", "header_result"])
+                         "miniblink_header", "reference_header", "header_result", "reference_path", "path_match"])
         for prefix, (repo, rev) in references.items():
             selected = {p for p in paths if component(p) == prefix}
+            wanted = selected | {alternates[p] for p in selected if p in alternates}
             other = {}
             archive = fetch(f"https://codeload.github.com/{repo}/tar.gz/{rev}")
             with tarfile.open(fileobj=BytesIO(archive), mode="r|gz") as tree:
@@ -175,21 +189,26 @@ def compare(rows, paths, embedded):
                     if re.fullmatch(r"LICENSE([.-][a-zA-Z0-9]+)?", name):
                         record(rows, repo, rev, name, tree.extractfile(entry).read())
                         rows[-1]["comparison_only"] = True
-                    elif prefix+"/"+name in selected:
+                    elif prefix+"/"+name in wanted:
                         other[prefix+"/"+name] = source_evidence(tree.extractfile(entry).read())
             count = Counter()
             headers = Counter()
+            matches = Counter()
             for path in sorted(selected):
                 a, h = embedded.get(path, ("", ""))
-                b, k = other.get(path, ("", ""))
+                target = path if path in other else alternates.get(path, "")
+                b, k = other.get(target, ("", ""))
+                match = "same_path" if path == target else "candidate" if b else "unresolved"
+                matches[match] += 1
                 label = "missing" if not a or not b else "identical" if a == b else "different"
                 header = ("not_collected" if not h else "no_reference_notice" if not k
                           else "identical" if h == k else "different")
                 headers[header] += 1
                 count[label] += 1
-                writer.writerow([prefix, path, repo+"@"+rev, a, b, label, h, k, header])
+                writer.writerow([prefix, path, repo+"@"+rev, a, b, label, h, k, header, target, match])
             print("Comparison", prefix, dict(count), flush=True)
             print("Opening notices", prefix, dict(headers), flush=True)
+            print("Path matches", prefix, dict(matches), flush=True)
 
 
 def notices():
@@ -253,7 +272,7 @@ provenance.json 记录开发包及源码清单的构建来源。inputs 保存内
 
 notices.json 记录固定来源、修订和文本摘要。texts 保存候选许可文件和标明来源的文件头摘录，包括未启用的上游组件。外部网络库、FreeType、ICU、Chromium 补充源码、YY-Thunks 的文本单列。FreeType 的声明见项目 DEPENDENCIES.md。
 
-comparison.tsv 对照 MiniBlink 源码与 Chromium 132 所指 V8、Abseil 以及 libuv 1.50.0，比较应用补丁前的同路径原始文件。只要有一侧缺失就标记为 missing。comparison_only 标记的文本只供参考，不能直接认定适用于内含版本。
+comparison.tsv 对照 MiniBlink 源码与 Chromium 132 所指 V8、Abseil 以及 libuv 1.50.0，比较应用补丁前的原始字节。path_match 区分相同路径、显式指定的异名候选和未找到参照的文件。reference_path 是加组件前缀的对照路径。异名候选只用于复核，不能证明源流关系。只要有一侧缺失就标记为 missing。comparison_only 标记的文本只供参考，不能直接认定适用于内含版本。
 
 headers 按原始字节摘要保存上述三组源文件开头的许可或版权注释。comparison.tsv 的 miniblink_header 和 reference_header 对应 headers/<摘要>.txt。header_result 为 not_collected 表示没取到内含声明，no_reference_notice 表示只取到内含声明。只比较首段注释，不覆盖后文、其他文件或全部权利人。声明相同不表示实现相同。
 

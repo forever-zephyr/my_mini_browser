@@ -36,8 +36,15 @@ assert len(compared) > 900
 assert {row["component"] for row in compared} == {"v8", "third_party/libuv", "third_party/abseil-cpp"}
 headers = set()
 covered = set()
+assert Counter(row["path_match"] for row in compared) == {
+    "same_path": 1050, "candidate": 10, "unresolved": 1}
 for item in compared:
     a, b = item["miniblink_sha256"], item["reference_sha256"]
+    if item["path_match"] == "unresolved":
+        assert not b and item["path"] == "v8/src/libplatform/default-platform-wrap.cc"
+    else:
+        assert b and item["reference_path"].startswith(item["component"]+"/")
+        assert (item["path"] == item["reference_path"]) == (item["path_match"] == "same_path")
     assert item["result"] == ("missing" if not a or not b else "identical" if a == b else "different")
     h, k = item["miniblink_header"], item["reference_header"]
     assert item["header_result"] == ("not_collected" if not h else "no_reference_notice" if not k
