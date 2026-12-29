@@ -16,13 +16,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 05:56 至 06:41 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
+三端开发包已通过公开网页回归，支持[按网站查看和清理本地存储](#查看或清除一个网站的本地存储)。登录 GitHub 后可下载。链接预计在北京时间 2027-01-06 06:33 至 07:06 到期。三端均未完成全面的权限隔离和再分发许可复核。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · 1b6ebf4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628871572/artifacts/18189523705)，运行 `MyMiniBrowser.exe` | `5eb4b97d9f70617f940036fa2e823cc75cd0bbdff2fa6678bdf4665c64a0c5d3` |
 | [Linux x64 · cd4639e](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630/artifacts/18188469542)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `64c7324288ea8df83a02f9842f5171e2e0f08f7ff11b5da35dc4e72b399db0af` |
-| [Android arm64 · 09b0658](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622084721) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622084721/artifacts/18185519380)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `50b14688d64c105349ce220c18821e9f363c734d8a2d15c395ef0acd22bca45a` |
+| [Android arm64 · 33c7700](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633220820) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633220820/artifacts/18191212869)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `65541386a83de376a234b295ff036e8cc01751870b393d3cd770a3c1da8a7ed5` |
 
 解压后可以用下表核对单个文件。
 
@@ -30,11 +30,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,549,632 | `9386cca39386545ab2c2719959f52dae0df4abfc76a344c1409bc12f2b71e17c` |
 | `mmb` | 34,044,280 | `b52dfe6d663d245ef17a6b2c24e5645436d2bcbf3581d3f8916e2cc8eae7a5a0` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `0b432cec1784d3a1dfbfd24c0efe9c8b38fa323fcbfe3e3c026252d3e46e945c` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `9c41998aaecac8144df926a76d4d99b2e38bf6f571f0a3aa81f4b759f482d7b5` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接，UPX 将程序从 71,814,656 字节压缩至 28,549,632 字节。已通过[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629744036)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629758417)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52629772631)检查。
 - Linux 基于 `072b619` 重编网页通信、共享内存、管道和网页存储相关文件。UPX 将静态程序从 90,300,712 字节压缩至 34,044,280 字节。已通过[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628509890)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628538779) 检查。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。已完成[模拟器验证](#android-14-模拟器验证--09b0658)，真机启动、内存和多页稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。已完成[模拟器验证](#android-14-模拟器验证--33c7700)，真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -367,6 +367,28 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 页面进程退出后，点“重新访问”会用新进程重开原地址，未保存的表单和脚本状态无法恢复。返回键可能退回前一页或将应用移入后台。菜单中的“退出浏览器”需要确认，确认后关闭所有页面并移除当前任务，再次打开会从主页开始。配置、缩放和书签仍保留。
 
+快速关闭再新建标签时，如果要用的页面服务还没退出，标题会显示“正在等待上一页退出…”。[标签管理器](android/Pages.java)通过 Android 的 [Binder 退出通知](https://developer.android.com/reference/android/os/IBinder#linkToDeath(android.os.IBinder.DeathRecipient,%20int))等待旧进程结束，再绑定同一服务。等待时可以关闭新标签。已经发出的访问不会自动重试。
+
+### Android 14 模拟器验证 · 33c7700
+
+在一次性 x86_64 模拟器上转译执行 ARM64 开发包。[公开 HTTPS 检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633760248)核对了 example.org 和 IANA 示例域名说明页的标题与地址。以下结果不代表真机上的启动速度、内存占用或输入法兼容性。
+
+#### 快速重开标签
+
+[普通旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52631415650)连续重开三次均成功。为了检验退出较慢的情况，`suite=slowexit` 仅在临时测试副本中将第二页的进程终止推迟 9 秒，保持主线程可响应。副本使用原 APK 中逐字节相同的 JNI 库，退出延迟不进入开发包。
+
+[旧版 09b0658 的测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52631402134/job/162870416443)在解绑约 1.3 秒后再次绑定同一个进程，随后该进程的 `RenderThreadImp` 收到 `SIGSEGV`。修复后的 [06b6f4d 测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52632467528/job/162874061515)连续三次换用新进程。第四次在等待期间按返回键，旧进程退出后没有创建新页，第一页的点击计数继续增加。这项测试不能解释早前首次启动第四页时的偶发退出。
+
+新版 [普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633711569) 和[延迟退出副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633670595)都通过了三次重开。普通包三次操作分别用时 2.07、1.64、2.04 秒，计时到发出新建操作并检查日志为止，不含等待网页加载。副本还验证了等待中按返回键取消。两组均核对了新旧进程、第一页的脚本和回环服务器的请求次数。
+
+#### 网页输入
+
+`deleteSurroundingText` 按 UTF-16 单元计数。输入法调用 `deleteSurroundingTextInCodePoints` 时，[页面服务](android/PageService.java)通过 [JNI](android/host.cpp) 将范围交给 [Blink 的码点删除接口](ci/android-editing.inc)。文字、组词、按键和提交操作会核对当前输入连接、标签和焦点。多个码点组成的表情仍可能被分开删除。
+
+[旧包的系统输入法测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52632905103/job/162875479598)在“测试42”后插入“🚀𠮷”，把光标留在二者之间。请求向两边各删一个码点后，两个字符仍在。修复后的 [ARM64 独立测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633220820/job/162877270481)记录到网页值依次变为“测试42🚀𠮷”“测试42𠮷”和“测试42”。
+
+[新版普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633657319/job/162877973412)通过独立的[测试键盘](ci/ime/TestKeyboard.java)完成组词、候选替换、退格、插入和双向删除。网页显示“测试42”，提交后回环服务器收到相同的 UTF-8 内容并返回 HTTP 200。
+
 ### Android 14 模拟器验证 · 09b0658
 
 以下检查在临时 x86_64 模拟器上运行 ARM64 开发包。真机的启动、输入、文件选择和内存表现仍待验证。
@@ -435,7 +457,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 ### Android 14 模拟器验证 · 2740f32
 
-[上一版首次启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52598132435)耗尽 45 秒后显示“页面已退出”，当时尚未进入故障恢复测试。[Pages.java](android/Pages.java) 现在分别给服务连接、内核启动和内置首页加载 45、90 和 30 秒。超时提示会指明阶段，启动日志记录槽位及从创建起的耗时。页面服务意外断开时仍显示“页面已退出”。
+[上一版首次启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52598132435)耗尽 45 秒后显示“页面已退出”，当时尚未进入故障恢复测试。[Pages.java](android/Pages.java) 现在给旧进程退出与服务连接合计 45 秒，另给内核启动 90 秒、内置首页加载 30 秒。超时提示会指明阶段，启动日志记录槽位及从创建起的耗时。页面服务意外断开时仍显示“页面已退出”。
 
 [普通 APK 故障恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52599965989)验证了第二页退出、第一页脚本继续运行、第二页重开后再次收到请求、取消退出、确认退出和重新启动。[界面回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52599976269)覆盖浏览、文件选择器、中文输入、配置恢复、旋转和后台返回。[公网检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52599990017)核对 example.org 和 IANA 的地址和标题。[分段脚本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52600044490)连续完成 40 次加载及 POST 回执。
 
