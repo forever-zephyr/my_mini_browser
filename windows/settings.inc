@@ -88,7 +88,7 @@ void action(UINT id) {
     auto updated=settings;
     switch (id) {
     case bookmark: case saveHome: {
-        if (nav.loading || !nav.error.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
+        if (selected->nav.loading || !selected->nav.error.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
         const char* value=mbGetUrl(view);
         auto url=mini::address(value ? value : "");
         if (url.empty()) throw std::runtime_error("Open an HTTP or HTTPS page first");
@@ -97,7 +97,7 @@ void action(UINT id) {
         break;
     }
     case resetHome: updated.home.clear(); break;
-    case clearRecent: nav.recent.clear(); return;
+    case clearRecent: selected->nav.recent.clear(); return;
     case clearBookmarks:
         if (!confirm(L"清空所有书签吗？")) return;
         updated.favorites.clear(); break;
@@ -135,7 +135,7 @@ void showMenu() {
     AppendMenuW(links,MF_SEPARATOR,0,nullptr);
     AppendMenuW(links,MF_STRING,clearBookmarks,L"清空书签…");
     AppendMenuW(menu,MF_POPUP|(settings.favorites.empty()?MF_GRAYED:0),reinterpret_cast<UINT_PTR>(links),L"我的书签");
-    const auto recent=nav.recent;
+    const auto recent=selected->nav.recent;
     HMENU history=CreatePopupMenu();
     for (UINT i=0;i<recent.size();++i) {
         auto label=wide(recent[i].c_str()).substr(0,80);

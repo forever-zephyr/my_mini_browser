@@ -4,6 +4,7 @@
 #include <commctrl.h>
 #include <commdlg.h>
 #include <thread>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <cstdio>
@@ -15,7 +16,7 @@
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 namespace {
-HWND window, field, page, retryButton, buttons[6];
+HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
 mbWebView view;
 int dpi = 96;
@@ -29,8 +30,36 @@ constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
 constexpr UINT retryVisit = 110;
 std::vector<std::string> visits;
-mini::Navigation nav(visits);
-std::string lastTitle;
+constexpr UINT addTab=111, closeTab=112, cycleTab=113;
+struct DesktopTab {
+    mbWebView id{};
+    HWND child{};
+    mini::Navigation nav{visits};
+    std::string caption;
+};
+std::vector<std::unique_ptr<DesktopTab>> tabs;
+DesktopTab* selected{};
+mini::Attachments downloads;
+int tabCheck=0;
+DesktopTab* findTab(mbWebView id) {
+    for (const auto& tab:tabs) if (tab->id==id) return tab.get();
+    return nullptr;
+}
+void labelTab(DesktopTab* tab) {
+    for (size_t i=0;i<tabs.size();++i) if (tabs[i].get()==tab) {
+        auto text=tab->nav.error.empty() ? tab->caption : std::string("访问失败");
+        if (text.empty()) text="新标签页";
+        int size=MultiByteToWideChar(CP_UTF8,0,text.c_str(),-1,nullptr,0);
+        if (!size) return;
+        std::wstring label(size,0);
+        MultiByteToWideChar(CP_UTF8,0,text.c_str(),-1,label.data(),size);
+        TCITEMW item{};
+        item.mask=TCIF_TEXT;
+        item.pszText=label.data();
+        TabCtrl_SetItem(tabBar,int(i),&item);
+        return;
+    }
+}
 void visit(std::string url);
 
 int px(int n) { return MulDiv(n, dpi, 96); }
@@ -54,14 +83,36 @@ std::string typed() {
 }
 void refreshCaption() {
     auto caption = L"My Mini Browser  " + wide(mini::version);
-    if (!nav.error.empty()) caption += L"    ·    访问失败";
-    else if (nav.loading) caption += L"    ·    正在访问…";
-    else if (!lastTitle.empty()) caption += L"    ·    " + wide(lastTitle.c_str()).substr(0, 180);
+    if (!selected) { SetWindowTextW(window,caption.c_str()); return; }
+    if (!selected->nav.error.empty()) caption += L"    ·    访问失败";
+    else if (selected->nav.loading) caption += L"    ·    正在访问…";
+    else if (!selected->caption.empty()) caption += L"    ·    " + wide(selected->caption.c_str()).substr(0, 180);
     SetWindowTextW(window, caption.c_str());
 }
-void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
-    lastTitle = text ? std::string(text).substr(0, 768) : "";
+void MB_CALL_TYPE title(mbWebView source, void*, const char* text) {
+    auto* tab=findTab(source);
+    if (!tab) return;
+    tab->caption=text ? std::string(text).substr(0,768) : "";
+    labelTab(tab);
+    if (tab!=selected) return;
     refreshCaption();
+    if (tabCheck==1 && tab->caption=="Mini-42") {
+        tabCheck=2;
+        PostMessageW(window,WM_COMMAND,addTab,0);
+        return;
+    }
+    if (tabCheck==2 && tab->caption=="Other-100") {
+        tabCheck=3;
+        PostMessageW(window,WM_COMMAND,closeTab,0);
+        return;
+    }
+    if (tabCheck==3 && tab->caption=="Retained-43") {
+        verified=tabs.size()==1 && TabCtrl_GetItemCount(tabBar)==1 && IsWindowVisible(page);
+        if (verified) std::fputs("Live Win32 tab survived close and retained state\n",stderr);
+        PostMessageW(window,WM_CLOSE,0,0);
+        return;
+    }
+    if (tabCheck) return;
     if (checking && text && std::string_view(text) == "Mini-42") {
         wchar_t value[256]{};
         GetWindowTextW(window, value, 256);
@@ -71,33 +122,39 @@ void MB_CALL_TYPE title(mbWebView, void*, const char* text) {
     }
 }
 void reflectNavigation() {
-    bool failed=!nav.error.empty();
-    if (GetFocus()!=field) SetWindowTextW(field,wide(nav.display().c_str()).c_str());
-    EnableWindow(buttons[0],nav.back || failed);
-    EnableWindow(buttons[1],nav.forward && !failed);
-    ShowWindow(page,failed || nav.loading ? SW_HIDE : SW_SHOWNOACTIVATE);
-    ShowWindow(retryButton,failed && !nav.requested.empty() ? SW_SHOWNOACTIVATE : SW_HIDE);
+    bool failed=!selected->nav.error.empty();
+    if (GetFocus()!=field) SetWindowTextW(field,wide(selected->nav.display().c_str()).c_str());
+    EnableWindow(buttons[0],selected->nav.back || failed);
+    EnableWindow(buttons[1],selected->nav.forward && !failed);
+    ShowWindow(page,failed || selected->nav.loading ? SW_HIDE : SW_SHOWNOACTIVATE);
+    ShowWindow(retryButton,failed && !selected->nav.requested.empty() ? SW_SHOWNOACTIVATE : SW_HIDE);
     refreshCaption();
     InvalidateRect(window,nullptr,TRUE);
 }
 void visit(std::string url) {
     if (url.empty()) return;
-    nav.begin(url);
+    selected->nav.begin(url);
     reflectNavigation();
     mbLoadURL(view,url.c_str());
 }
-void MB_CALL_TYPE changed(mbWebView, void*, const char* url, BOOL back, BOOL forward) {
-    nav.commit(url,back,forward);
-    reflectNavigation();
+void MB_CALL_TYPE changed(mbWebView source, void*, const char* url, BOOL back, BOOL forward) {
+    auto* tab=findTab(source);
+    if (!tab) return;
+    tab->nav.commit(url,back,forward);
+    labelTab(tab);
+    if (tab==selected) reflectNavigation();
 }
-void MB_CALL_TYPE failed(mbWebView,void*,const char* url,void*) {
+void MB_CALL_TYPE failed(mbWebView source,void*,const char* url,void*) {
+    auto* tab=findTab(source);
     int reason=mmbNavigationError();
-    if (reason==-3) return;
-    nav.fail(url,reason);
+    if (reason==-3 || !tab) return;
+    tab->nav.fail(url,reason);
+    labelTab(tab);
+    if (tab!=selected) return;
     reflectNavigation();
     if (checking) {
         if (reason==-207 && IsWindowVisible(retryButton) && !IsWindowVisible(page) &&
-            nav.requested==typed() && nav.recent.empty())
+            selected->nav.requested==typed() && selected->nav.recent.empty())
             std::fputs("Certificate error panel and retry address verified\n",stderr);
         PostMessageW(window,WM_CLOSE,0,0);
     }
@@ -111,7 +168,12 @@ void attachment(mini::Attachment file,void*) {
         PostMessageW(window,WM_CLOSE,0,0);
         return;
     }
-    if (nav.requested==file.url) { nav.dismiss(); reflectNavigation(); }
+    auto* tab=findTab(file.source);
+    if (!tab) return;
+    if (tab->nav.loading) {
+        tab->nav.dismiss();
+        if (tab==selected) reflectNavigation();
+    }
     if (file.error) { report(file.error); return; }
     auto origin=file.url.substr(0,file.url.find_first_of("/?#",file.url.find("://")+3));
     auto message=wide(origin.c_str())+L" 发来一个附件（"+std::to_wstring(file.data.size())+
@@ -128,7 +190,7 @@ void home() {
         return;
     }
     SetWindowTextW(field, L"");
-    nav.dismiss();
+    selected->nav.dismiss();
     reflectNavigation();
     mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><html lang="zh-CN">
 <meta charset="utf-8"><title>新标签页</title><style>
@@ -148,13 +210,20 @@ void layout() {
     for (int i=0; i<6; ++i)
         MoveWindow(buttons[i], i>=4 ? w-px(i==4 ? 88 : 46) : px(8 + i*38), px(10), px(36), px(36), TRUE);
     MoveWindow(field, px(178), px(17), std::max(1,w-px(285)), px(24), TRUE);
-    MoveWindow(page, 0, px(56), w, std::max(1,h-px(56)), TRUE);
+    MoveWindow(tabBar,px(8),px(55),w-px(103),px(34),TRUE);
+    MoveWindow(addButton,w-px(88),px(55),px(36),px(30),TRUE);
+    MoveWindow(closeButton,w-px(46),px(55),px(36),px(30),TRUE);
+    MoveWindow(page,0,px(90),w,std::max(1,h-px(90)),TRUE);
     MoveWindow(retryButton,(w-px(120))/2,h/2+px(46),px(120),px(36),TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
 LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (m == WM_KEYDOWN && w == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
         PostMessageW(window, focusAddress, 0, 0);
+        return 0;
+    }
+    if (m==WM_KEYDOWN && (GetKeyState(VK_CONTROL)&0x8000) && (w=='T'||w=='W'||w==VK_TAB)) {
+        PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
         return 0;
     }
     if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {
@@ -164,6 +233,7 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (h == field && m == WM_CHAR && w == VK_RETURN) return 0;
     return DefSubclassProc(h,m,w,l);
 }
+#include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_GETMINMAXINFO:
@@ -181,8 +251,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto brush=SelectObject(dc,GetStockObject(WHITE_BRUSH));
         RoundRect(dc,px(162),px(9),rc.right-px(96),px(47),px(25),px(25));
         SelectObject(dc,brush); SelectObject(dc,old); DeleteObject(pen);
-        if (nav.loading || !nav.error.empty()) {
-            auto message=nav.loading ? std::wstring(L"正在访问网页…") : wide(nav.error.c_str());
+        if (selected && (selected->nav.loading || !selected->nav.error.empty())) {
+            auto message=selected->nav.loading ? std::wstring(L"正在访问网页…") : wide(selected->nav.error.c_str());
             RECT area{px(16),px(56),rc.right-px(16),rc.bottom-px(42)};
             auto previous=SelectObject(dc,font);
             SetBkMode(dc,TRANSPARENT); SetTextColor(dc,RGB(32,60,72));
@@ -210,16 +280,42 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (item->itemState & ODS_FOCUS) DrawFocusRect(dc,&r);
         RestoreDC(dc,saved); return TRUE;
     }
+    case WM_NOTIFY:
+        if (reinterpret_cast<NMHDR*>(l)->hwndFrom==tabBar &&
+            reinterpret_cast<NMHDR*>(l)->code==TCN_SELCHANGE) {
+            selectTab(TabCtrl_GetCurSel(tabBar));
+            return 0;
+        }
+        break;
     case WM_COMMAND:
         switch (LOWORD(w)) {
+        case addTab:
+            if (!createTab()) { MessageBeep(MB_ICONWARNING); return 0; }
+            if (tabCheck==2)
+                mbLoadHtmlWithBaseUrl(view,"<!doctype html><script>window.n=100;document.title='Other-'+n</script>","about:blank");
+            else { home(); SendMessageW(window,focusAddress,0,0); }
+            return 0;
+        case closeTab:
+            closeCurrentTab();
+            if (tabCheck==3)
+                mbPostToUiThreadDelay([](mbWebView,void*) {
+                    mbSetFocus(view);
+                    mbFireMouseEvent(view,MB_MSG_MOUSEMOVE,120,100,0);
+                    mbFireMouseEvent(view,MB_MSG_LBUTTONDOWN,120,100,MB_LBUTTON);
+                    mbFireMouseEvent(view,MB_MSG_LBUTTONUP,120,100,0);
+                },nullptr,2600);
+            return 0;
+        case cycleTab:
+            if (!tabs.empty()) selectTab((TabCtrl_GetCurSel(tabBar)+1)%int(tabs.size()));
+            return 0;
         case commands:
-            if (nav.error.empty()) mbGoBack(view);
-            else { nav.dismiss(); reflectNavigation(); }
+            if (selected->nav.error.empty()) mbGoBack(view);
+            else { selected->nav.dismiss(); reflectNavigation(); }
             return 0;
         case commands+1: mbGoForward(view); return 0;
-        case retryVisit: visit(nav.requested); return 0;
+        case retryVisit: visit(selected->nav.requested); return 0;
         case commands+2:
-            if (!nav.error.empty()) visit(nav.requested);
+            if (!selected->nav.error.empty()) visit(selected->nav.requested);
             else mbReload(view);
             return 0;
         case commands+3: home(); return 0;
@@ -288,7 +384,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         CW_USEDEFAULT,CW_USEDEFAULT,1060,760,nullptr,nullptr,instance,nullptr);
     if (!window) return 2;
     HDC dc=GetDC(window); dpi=GetDeviceCaps(dc,LOGPIXELSX); ReleaseDC(window,dc);
-    title(0,nullptr,nullptr);
+    refreshCaption();
     font=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     icons=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe MDL2 Assets");
     for (int i=0;i<6;++i)
@@ -304,16 +400,20 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     SendMessageW(field,EM_SETLIMITTEXT,8192,0);
     SendMessageW(field,EM_SETCUEBANNER,TRUE,(LPARAM)L"输入网址");
     if (!field || !SetWindowSubclass(field,edit,1,0)) return 7;
-    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,window,0,px(56),900,650);
-    if (!view) return 8;
-    page=mbGetHostHWND(view);
-    if (!page) return 9;
-    if (!SetWindowSubclass(page,edit,1,0)) return 10;
-    if (checking) std::fputs("Child window ready\n", stderr);
-    mbOnTitleChanged(view,title,nullptr); mbOnURLChanged(view,changed,nullptr);
-    mbOnLoadUrlFail(view,failed,nullptr);
-    mini::Attachments downloads;
-    downloads.listen(view,attachment);
+    tabBar=CreateWindowExW(0,WC_TABCONTROLW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|TCS_FIXEDWIDTH,
+        0,0,0,0,window,nullptr,instance,nullptr);
+    addButton=CreateWindowW(L"BUTTON",L"+",WS_CHILD|WS_VISIBLE|WS_TABSTOP,0,0,0,0,
+        window,reinterpret_cast<HMENU>(INT_PTR(addTab)),instance,nullptr);
+    closeButton=CreateWindowW(L"BUTTON",L"×",WS_CHILD|WS_VISIBLE|WS_TABSTOP,0,0,0,0,
+        window,reinterpret_cast<HMENU>(INT_PTR(closeTab)),instance,nullptr);
+    if (!tabBar || !addButton || !closeButton) return 8;
+    for (HWND control:{tabBar,addButton,closeButton}) {
+        SendMessageW(control,WM_SETFONT,(WPARAM)font,FALSE);
+        if (!SetWindowSubclass(control,edit,1,0)) return 9;
+    }
+    TabCtrl_SetItemSize(tabBar,px(158),px(30));
+    if (!createTab()) return 10;
+    if (checking) std::fputs("Child window ready\n",stderr);
     layout(); ShowWindow(page,SW_SHOW); ShowWindow(window,show);
     if (checking) {
         mbPostToUiThreadDelay([](mbWebView,void*) {
@@ -322,9 +422,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         },nullptr,12000);
         SetWindowTextW(field,L"example.org");
         if (typed()!="https://example.org" || !mini::address("javascript:alert(1)").empty()) return 4;
-        if (checkUrl.empty())
-            mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>document.title='Mini-'+(6*x.textContent)</script>","about:blank");
-        else {
+        if (checkUrl.empty()) {
+            tabCheck=1;
+            mbLoadHtmlWithBaseUrl(view,"<!doctype html><p id=x>7</p><script>window.n=6*x.textContent;"
+                "document.onclick=()=>document.title='Retained-'+(++n);document.title='Mini-'+n</script>","about:blank");
+        } else {
             SetWindowTextW(field,wide(checkUrl.c_str()).c_str());
             PostMessageW(window,navigate,0,0);
         }
@@ -351,8 +453,11 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     mbRunMessageLoop();
     if (transfer.joinable()) transfer.join();
     if (checking) std::fputs("Exiting GUI\n", stderr);
-    RemoveWindowSubclass(page,edit,1);
-    mbDestroyWebView(view); DestroyWindow(window); mbUninit();
+    for (const auto& tab:tabs) {
+        RemoveWindowSubclass(tab->child,edit,1);
+        mbDestroyWebView(tab->id);
+    }
+    DestroyWindow(window); mbUninit();
     DeleteObject(icons); DeleteObject(font);
     return checking && !verified ? 5 : 0;
 }
