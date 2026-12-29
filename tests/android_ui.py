@@ -701,23 +701,68 @@ def dav_round_trip(root, endpoint, remote, port):
     print('Apache WebDAV create, update, conflict and pull survived Android restart', flush=True)
 
 
-def sleep_tabs(server):
+def open_test_tab(slot, visit_number=1):
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    find('·  Mini Browser', stop='页面已退出')
+    visit(f'http://127.0.0.1:8765/tab/{slot}')
+    find(f'·  Tab-{slot}-visit-{visit_number}', stop='Storage-error-')
+    assert find('标签页').get('text') == str(slot+1)
+
+
+def prepare_three_tabs(server):
     server.rotations = 0
     server.tab_visits = []
     server.confirming, server.moved = Event(), Event()
-    root = 'http://127.0.0.1:8765'
-    visit(root+'/rotate')
+    visit('http://127.0.0.1:8765/rotate')
     find('·  Session-0')
     screen(False)
     first = processes()
     assert set(first) == {'host', 'page0'}
-    paths = ['/tab/1', '/tab/2', '/tab/3']
-    pending = iter(paths)
+    open_test_tab(1)
+    open_test_tab(2)
+    return first
 
-    def open_page():
-        path = next(pending)
-        visit(root+path)
-        find('·  Tab-'+path[-1]+'-visit-1', stop='Storage-error-')
+
+def fourth_tab_startup(server):
+    # Recreate the state immediately before the fourth service failed in
+    # run 52617596882. Do not sleep, rotate or retry a failed launch.
+    first = prepare_three_tabs(server)
+    retained = processes()
+    assert set(retained) == {'host', 'page0', 'page1', 'page2'}
+    assert all(retained[key] == pid for key, pid in first.items())
+    seen = set()
+    for trial in range(1, 5):
+        print('Starting fourth Android tab', trial, 'retained', retained, flush=True)
+        open_test_tab(3, trial)
+        current = processes()
+        fourth = current['page3']
+        assert current == dict(retained, page3=fourth) and fourth not in seen
+        seen.add(fourth)
+        assert server.tab_visits == ['/tab/1', '/tab/2'] + ['/tab/3']*trial
+        tap(find('标签页'))
+        tap(find('关闭当前页'))
+        find('·  Tab-2-visit-1')
+        deadline = monotonic()+20
+        while processes() != retained:
+            if monotonic() > deadline:
+                raise RuntimeError(('Unexpected tabs after closing fourth page', processes()))
+            sleep(.4)
+        print('Fourth Android tab loaded and released', trial, fourth, flush=True)
+    tap(find('标签页'))
+    tap(find('1  ·  Session-0'))
+    find('·  Session-0')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-1')
+    assert server.rotations == 1 and processes() == retained
+    print('Four fresh fourth-page processes, original document and click verified', flush=True)
+
+
+def sleep_tabs(server):
+    root = 'http://127.0.0.1:8765'
+    paths = ['/tab/1', '/tab/2', '/tab/3']
+    first = prepare_three_tabs(server)
+    open_test_tab(3)
 
     def switch(label):
         tap(find('标签页'))
@@ -730,7 +775,6 @@ def sleep_tabs(server):
         find('未保存的表单')
         tap(find(action, button=True))
 
-    fill_tabs(open_page)
     switch('1  ·  Session-0')
     screen(False)
     before = memory('four-before-sleep')
@@ -926,6 +970,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'tabstart':
+            fourth_tab_startup(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'sleep':
             sleep_tabs(server)
             server.shutdown()

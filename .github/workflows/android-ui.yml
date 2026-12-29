@@ -13,14 +13,14 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, memory, stability, endurance, modules, streaming, startup, dav, websocket, recovery, wss, storage, visibility, sleep]
+        options: [all, browsing, profile, lifecycle, ime, history, memory, stability, endurance, modules, streaming, startup, dav, websocket, recovery, wss, storage, visibility, sleep, tabstart]
         default: all
 permissions:
   actions: read
   contents: read
 jobs:
   native-memory:
-    if: inputs.suite == 'memory' && !inputs.public_sites
+    if: (inputs.suite == 'memory' || inputs.suite == 'tabstart') && !inputs.public_sites
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 7
     steps:
@@ -32,6 +32,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ inputs.build }}
           MMB_FONT_DIR: /usr/share/fonts
+          TRIALS: ${{ inputs.suite == 'tabstart' && '4' || '1' }}
         run: |
           set -euo pipefail
           [[ "$BUILD" =~ ^[0-9]+$ ]]
@@ -47,7 +48,10 @@ jobs:
           unset GH_TOKEN
           chmod +x native/page-check
           sha256sum native/page-check native/app/MiniBrowser-dev.apk
-          python3 tests/android_native_memory.py native/page-check
+          for ((trial=1; trial<=TRIALS; ++trial)); do
+            echo "Static ARM64 four-page trial $trial of $TRIALS"
+            python3 tests/android_native_memory.py native/page-check
+          done
   activity:
     name: ${{ matrix.suite == 'browsing' && 'activity' || matrix.suite }}
     strategy:
