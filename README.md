@@ -16,11 +16,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-Windows 开发包来自 `641499a`，Linux 和 Android 来自 `a1f4cde`。三端支持[保存和清除持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 按标签实际尺寸创建网页控件，页面进程使用[低完整性令牌](#windows-原型)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 10:20 至 11:11 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 开发包来自 `c0327d6`，Linux 和 Android 来自 `a1f4cde`。三端支持[保存和清除持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 的[低完整性页面](#windows-原型)在导航和切换标签后可以[继续输入](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 10:20 至 12:04 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 641499a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668334343) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668334343/artifacts/18206487136)，运行 `MyMiniBrowser.exe` | `2f94aed44e16f9b54abd039bd69df84521ba83590d8d78c75588dd80ad2ec84c` |
+| [Windows x64 · c0327d6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675163018) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675163018/artifacts/18210316063)，运行 `MyMiniBrowser.exe` | `27ff12a7d5311c9eb8b04688316bd867664ce366faa8c95c00de0836cf6f57fc` |
 | [Linux x64 · a1f4cde](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661678403) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661678403/artifacts/18204033156)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `97b50c1493f16dcf346d90863128add33000a3a534b85dff43b9418d47b77125` |
 | [Android arm64 · a1f4cde](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661689986) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661689986/artifacts/18204456529)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `5849cf1e8d6a28da86dcf38d50727e076ebbb79280dc3edb9b0e18a00db51707` |
 
@@ -28,11 +28,11 @@ Windows 开发包来自 `641499a`，Linux 和 Android 来自 `a1f4cde`。三端�
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,558,336 | `d603ec173bdcdf34c9c1c29de80478687c28f7e736810676e605e67d04b5b533` |
+| `MyMiniBrowser.exe` | 28,558,848 | `cc1b5608c3b67f9bd0c9715e54d8bbe5817fd481c4a91390953a106474703286` |
 | `mmb` | 34,049,100 | `840a94bda4caeca82bc4d4b337e6284ebfb09a201bdad817e0388aa1307077d3` |
 | `MiniBrowser-dev.apk` | 95,810,056 | `f6868594a967c546bbfe99f6373ced9bee92d5b64118836defe6901d65683fdd` |
 
-- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,833,088 字节压缩至 28,558,336 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668988360)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669014087)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669031954)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669044376)。
+- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,830,528 字节压缩至 28,558,848 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676006051)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676025408)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676037387)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675995058)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676048153)。
 - Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,317,096 字节压缩至 34,049,100 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662208253)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662219549)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662233125)。
 - Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661689986/job/162972151433)检查静态 NDK 程序。普通 APK 在 Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662171370)、[8 次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662229582)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662184728)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662242060)和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662196033)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662208646) 和 [Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52662219096)。真机启动、内存和多页稳定性仍待确认。
 
@@ -71,6 +71,16 @@ Windows 开发包来自 `641499a`，Linux 和 Android 来自 `a1f4cde`。三端�
 `windows/main.cpp` 使用 Win32 控件和 MiniBlink 子窗口。标题显示版本，工具栏依次提供后退、前进、刷新、主页和前往。按 `Ctrl+L` 聚焦地址栏，输入完整 HTTP 或 HTTPS 网址并回车。省略协议时默认使用 HTTPS。`core/browser.hpp` 负责版本和输入处理。地址栏的协议限制仅对用户输入生效，不能替代网页隔离。
 
 仅在 GitHub Actions 内使用 `MyMiniBrowser.exe --check` 进行窗口自检。自检不访问网络，检查原生子窗口、地址栏、JavaScript 和标题回调。正式发布前还需扩大网站兼容性测试、验证页面权限边界、更新依赖和完成许可复核。点击地址栏右侧的更多菜单，可添加或清空书签、修改主页和缩放、导入导出配置及同步。配置位于 `%LOCALAPPDATA%\MyMiniBrowser\settings.mmb`。启动前通过环境变量 `MMB_DAV_URL` 设置 HTTPS 文件地址，可选 `MMB_DAV_USER` 和 `MMB_DAV_PASSWORD`。同步在后台执行，下载前会提示确认。
+
+### Windows 键盘与焦点
+
+在网页中按 `Ctrl+L` 可选中当前网址，输入新地址后按回车访问。等待网页加载时，可以再按 `Ctrl+L` 起草下一个地址。上一页的响应到达时，地址栏保留草稿和焦点。按 `Ctrl+T` 新建标签会聚焦地址栏。按 `Ctrl+Tab` 切换或按 `Ctrl+W` 关闭标签后，可继续编辑切回的网页。
+
+[主窗口](windows/main.cpp)在网页加载期间接收快捷键，并把网页控件的焦点变化传给 Blink。[页面进程](windows/renderer.inc)在执行异步请求时检查主窗口是否仍在前台、网页是否可见、焦点是否还在主窗口。[菜单补丁](ci/windows_menu.py)仅移除创建隐藏菜单窗口时的前台请求，仍保留用户右击时的弹出菜单。
+
+在 [compatibility.yml](.github/workflows/compatibility.yml) 中指定 `platform=windows`、`suite=keyboard` 和内核构建号。测试在 GitHub 托管的临时 Windows 运行器上启动压缩后的程序，访问[本地编辑页](tests/windows_keyboard.py)。[界面测试](tests/windows_ui.py)核对网页控件已画出的背景色，每次发送按键前用 [GetGUIThreadInfo](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getguithreadinfo) 检查前台和焦点。按键由 [SendInput](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-sendinput) 合成，右击通过窗口消息触发。中文使用 Unicode 事件，尚未测试实体键盘、拼音组词或候选窗口。
+
+最小化再还原时，网页输入框和地址栏都可接着输入。[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52674433159)在预加载菜单时丢失焦点，[中间版本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675402971)在还原窗口时将地址栏输入交给了网页。[新版验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675995058)与[重复验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676184157)覆盖两页编辑、中文退格、四个快捷键、右键菜单和慢响应期间的地址草稿。关闭浏览器会丢弃未提交的草稿。
 
 ## 多标签和附件
 
@@ -237,7 +247,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 | 平台 | `ac91564` 的表现 | 新包验证 |
 | --- | --- | --- |
-| Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669003612)覆盖新标签、退出重开、取消和确认清理。确认后仅余一项临时设置，再重启后为空 |
+| Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676015885)覆盖新标签、退出重开、取消和确认清理。确认后仅余一项临时设置，再重启后为空 |
 | Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [22 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52664237881)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、主动清除和同名无关文件 |
 | Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663205386)覆盖新标签、关闭全部页面后重启、取消和确认清理。会话设置随页面进程结束而消失 |
 
