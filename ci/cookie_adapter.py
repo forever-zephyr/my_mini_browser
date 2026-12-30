@@ -181,5 +181,11 @@ namespace mbnet {""")
     if (!document || !document->SiteForCookies().IsFirstPartyWithSchemefulMode((GURL)url, true))
         return {};
 """ + before)
+    # This string goes directly into an HTTP upgrade request. The DOM
+    # and Cookie Store paths still exclude HttpOnly records.
+    before = "return cookieJar->cookieRequestHeaderFieldValue(url, /*document.FirstPartyForCookies()*/ blink::WebURL());"
+    if code.count(before) != 1:
+        raise ValueError("Review WebSocket request header assembly")
+    code = code.replace(before, "return cookieJar->getCookiesForSession(url, true);")
     path.write_bytes(code.encode("latin1"))
     return manager, handshake

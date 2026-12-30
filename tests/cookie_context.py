@@ -50,6 +50,14 @@ function socket(url) {
     await probe(test.path+'-normal', 'same-origin');
     await socket('ws://'+location.host+test.path+'-ws');
   }
+  if (test.differentPort) {
+    for (const [target, credentials] of [[test.differentPort+'/same-site', 'include'],
+        [test.differentPort+'/same-origin', 'same-origin'], [test.thirdParty+'/cross', 'include']]) {
+      await fetch(target, {mode:'no-cors', credentials, cache:'no-store'});
+      check('different-origin');
+    }
+    await socket(test.thirdParty.replace('http:', 'ws:')+'/cross-ws');
+  }
   if (test.redirect) {
     const image = new Image();
     await new Promise(resolve=>{
@@ -157,8 +165,13 @@ def scenario(reverse=None):
                     plan[origin+path+'-include'] = dict(expected=sent, updates=changes if blocked else [])
                     plan[origin+path+'-omit'] = dict(expected=[], updates=changes)
                     plan[origin+path+'-normal'] = dict(expected=sent)
-                    plan[origin+path+'-ws'] = dict(expected=[] if blocked else [visible], socket=True)
+                    plan[origin+path+'-ws'] = dict(expected=sent, socket=True)
                 if label == 'redirect':
+                    page.update(differentPort=same, thirdParty=other)
+                    plan[same+'/same-site'] = dict(expected=sent)
+                    plan[same+'/same-origin'] = dict(expected=[], updates=changes)
+                    plan[other+'/cross'] = dict(expected=[], updates=changes)
+                    plan[other+'/cross-ws'] = dict(expected=[], socket=True)
                     page['redirect'] = first+'/start'
                     plan[first+'/start'] = dict(expected=sent, location=other+'/away')
                     plan[other+'/away'] = dict(expected=[], location=first+'/return', updates=changes)
