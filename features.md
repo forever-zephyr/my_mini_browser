@@ -8,7 +8,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、303 和 307 重定向。尚未覆盖文件上传、子框架和真实交易流程。
+- **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。尚未覆盖文件上传、子框架和真实交易流程。
 
 - **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815607826) 和[版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815594106) 覆盖安装版本 3，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
@@ -46,7 +46,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
-- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动，`8de6889` 也曾连续两次在启动时退出，随后同一 APK 通过[表单复测和 8 次冷启动](README.md#android-冷启动与显示)。故障原因和真机表现仍待核实。
+- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动。`8de6889` 也曾连续两次在启动时退出，随后同一 APK 通过[表单复测、8 次冷启动和四页测试](README.md#android-冷启动与显示)。故障原因和真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
 - **网页通信 · implemented**　[真实网页](README.md#websocket-二进制消息)通过 WS 和 WSS 交换中文和二进制消息。三端均已验证带偏移的视图、组合 Blob、嵌套切片、64 KiB 帧、空消息、缓冲量归零及关闭顺序。Android 14 模拟器在普通包测 WS，临时证书副本测 WSS。文件型 Blob、大消息内存、长时间断线重连和真机待验证。
@@ -93,6 +93,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Android 公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056) 和[临时副本启动恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819775991)通过。模拟器检查现在会[筛选应用的原生崩溃栈](tests/android_crashes.py)，恢复后仍报告捕获到的故障。
+- 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817624441) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)各验证 42 次页面请求。待确认的表单结果自行跳转后，点击旧确认框不会重发原 POST。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817873805) 也覆盖五种重定向后的脚本刷新。Android [四次新建第四页和 ARM64 独立渲染](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818348703)通过。
 - 2026-12-31　[轻量预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818287758)通过三端文件改动、编译器及独立基线检查。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818333046)验证预检匹配的三份链接包和 84 份基线 ZIP，拒绝摘要不符的输入。发布作业已跳过。
 - 2026-12-31　Android 版本 1、2 分别[覆盖升级到版本 3](README.md#android-覆盖安装与数据保留)，核对偏好迁移、保留草稿和会话清理。[三端复核材料](DEPENDENCIES.md#三端开发构建的复核材料)已更新 APK 成员摘要、表单确认标记和 ELF 入口。
 - 2026-12-31　[开发包](README.md#010-dev-开发包)更新到 Windows `57cf808`、Linux `d1f02c6` 和 Android `8de6889`。Android 安装版本号升到 3，升级检查可以选择旧版 1 或 2。新增[重提确认](README.md#重新提交表单)的使用说明和二进制复核项。

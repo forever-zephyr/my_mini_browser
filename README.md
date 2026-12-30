@@ -40,7 +40,7 @@ Windows、Android 在刷新或前进后退需要再次发送表单时，会先�
 
 - Windows `57cf808` 从 71,887,872 字节压至 28,585,984 字节，压缩后通过[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814756496)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814770281)、[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814785325)、[窗口与附件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814802429)和[导航草稿保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814815451)。
 - Linux `d1f02c6` 从 90,353,960 字节压至 34,072,512 字节，压缩后通过[脚本刷新表单](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813014126)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813026879)、[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813042976)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813059416) 和 [公网 HTTPS、附件、模块和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814859170)。
-- Android `8de6889` 通过[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815009255)和 [ARM64 独立页面检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815020257)。与上一批安装版本 2 的 APK 相比，更新了表单重提确认和页面历史处理。 Android 14 模拟器已通过[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815469650)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815437661)、[刷新与重新访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815453927)以及[两条覆盖安装路径](#android-覆盖安装与数据保留)。
+- Android `8de6889` 通过[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815009255)和 [ARM64 独立页面检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815020257)。与上一批安装版本 2 的 APK 相比，更新了表单重提确认和页面历史处理。Android 14 模拟器已通过[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815469650)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815437661)、[刷新与重新访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815453927)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056)、[五种表单跳转](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)以及[两条覆盖安装路径](#android-覆盖安装与数据保留)。
 - Android [首次表单检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815424020)在打开首页时连续两次退出，未进入表单操作。同一 APK 随后通过[表单复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816563857)和 [8 次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816576980)。详见[故障与复测范围](#android-冷启动与显示)。
 - [开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815890068)核对了三端包及编译清单、Android 表单确认界面标记、Linux 和 Android 内核的表单入口。解压后的 APK 成员大小和摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。
 
@@ -508,13 +508,18 @@ Android 模拟器工作流也可选择 `suite=diskfull`。[Android 14 实测](ht
 [阅读页测试](tests/cookie_history.py)设置两项持久偏好和一项会话偏好。旧版 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52778773626) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52778787116) 在首次刷新、重复刷新和跳转后刷新时都多发了两项 Strict 偏好。修复后的 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780647021) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780405105) 各通过 19 次请求，包含前进、后退和手动重新访问。Windows 页面进程退出、Android 后台标签休眠后，再打开只读到两项持久偏好。
 
 [Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780836723) 没有刷新按钮。三个独立进程共验证 9 次请求，覆盖跨站链接、302 往返后的脚本刷新和重新打开。
+
 ### 重新提交表单
 
 刷新订单回执、通过前进或后退回到表单结果时，浏览器可能需要重新发送原来的 POST。Windows 和 Android 会在原生对话框中显示目标网站。选择“取消”会保留当前页面，选择“重新提交”可能再次下单或发布。若只想查看结果，请先取消，再从网站的订单列表或记录页查看。
 
-[页面进程](ci/form-navigation.inc)把请求正文保留在内存中，界面只接收请求编号和网站来源。离开原页面或更换待确认请求后，先前的确认失效。303 将 POST 转成 GET 后刷新无需重提，307 保留正文时仍需确认。此处理适用于顶层页面的历史导航及刷新，无法阻止网站自行发起新的提交或脚本请求。
+[页面进程](ci/form-navigation.inc)把请求正文保留在内存中，界面只接收请求编号和网站来源。离开原页面或更换待确认请求后，先前的确认失效。本项目处理 301、302、303 时会把 POST 转成 GET，刷新结果页无需重提。307 和 308 保留 POST 正文，刷新时仍需确认。此处理适用于顶层页面的历史导航及刷新，无法阻止网站自行发起新的提交或脚本请求。
 
 [回环测试](tests/form_history.py)逐次核对请求方法、表单正文、偏好和页面地址。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814756496) 与 [Android 模拟器的首轮修复验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52812397760)覆盖取消、重提、前进后退、重定向及跨站表单。[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813014126) 在回执脚本请求刷新时只提交一次，标准输出仍为第一次的页面标题，标准错误提示 `Form resubmission skipped in non-interactive mode`。
+
+扩展后的 `suite=formhistory` 在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817624441) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)各核对 42 次页面请求。测试让订单回执在确认框打开后跳转。新文档执行脚本并报告加载完成后，测试再点击原来的“重新提交”。服务器只收到一次对原地址的 POST，新页面的首次访问和刷新均为 GET。[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817873805) 也通过五种重定向检查，只有保留 POST 的 307 和 308 在脚本刷新时提示已跳过重提。
+
+[Windows 首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817234075)和 [Android 首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817218049)在等待新页面时超时。测试页原来使用一次跨越刷新的 Fetch 等待通知，后来改为定时检查。新旧测试使用相同的程序，均要求收到新页面的回执后才能点击旧确认框。
 
 ### 保存和清除持久 Cookie
 
@@ -922,7 +927,13 @@ Android 14 模拟器分别通过了[版本 1 升到 3](https://github.com/foreve
 
 `8de6889` 的[首次表单测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815424020)在内核就绪前两次退出，第一次退出后应用自动重试了一次。Android 14 x86_64 模拟器将 ARM64 代码转译执行，两个页面进程的 `RenderThreadImp` 都收到 `SIGSEGV`，栈中均有 `libndk_translation.so` 的 `ndk_translation_HandleNoExec`。日志不足以确定故障源头。测试现在看到“页面已退出”就直接报告失败。
 
+[模拟器测试](tests/android_ui.py)会在结束时读取最近的崩溃记录。[筛选程序](tests/android_crashes.py)按报告进程和应用进程名匹配主程序及四个页面服务。即使服务自动重启后页面正常显示，匹配到的原生崩溃也会在 Actions 中产生警告。日志缓冲区有长度限制，缺少进程名的片段不会归入本应用。
+
+[启动恢复检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819775991)在临时副本中让第一个服务主动退出。宿主保留了原标签，自动更换了服务。第二页延迟 55 秒启动，约 62.8 秒后报告就绪。第三页连续两次退出后，应用停止重试。手动输入新地址后，服务在就绪前又退出一次，替代服务只发出一次请求，前两页仍能使用。此检查和[普通包联网检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056)均验证了日志筛选程序能区分截断、交错及复用报告进程号的样例。主动退出不等同于复现首次原生崩溃。
+
 相同 APK 在另一台[模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816563857)完成了 26 次表单相关请求。[独立冷启动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816576980)中，准备阶段和 8 次重启都未触发自动重试，每次重启后主进程和页面进程均已更换。每轮只有一次主页请求，地址、可见标题和页面动画回执均匹配。尚未在真机复核。
+
+[同一 APK 的四页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818348703/job/163497464958)在保留前三页的情况下连续四次打开、访问并关闭第四页。四次均使用新的页面进程，主进程及前三页保持不变，回到第一页仍能点击更新计数。另在 [ARM64 Linux 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818348703/job/163497464288)上执行四轮静态 NDK 程序，每轮检查四页渲染、三个动态 POST 回执及正常退出。这项检查不运行 APK。
 
 `45ed34c` 的[首次冷启动验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)未通过。准备阶段和第一次重新启动时，页面服务各在就绪前退出一次。两次自动重试都报告了内核就绪。第一次重新启动后，回环服务收到了一次主页请求，但自动化工具在 150 秒内未读到预期的 `Visit-3` 标题，最后一次也没有读到应用控件。系统崩溃记录包含 `RenderThreadImp` 和 `libndk_translation.so`。现有记录无法确定具体原因。
 
