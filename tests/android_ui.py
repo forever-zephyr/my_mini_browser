@@ -109,6 +109,45 @@ class Page(BaseHTTPRequestHandler):
               html,body{margin:0;height:100%;background:#df4422}</style>
               <script>let n=0; document.title='Session-0';
               document.onclick=()=>document.title='Session-'+(++n);</script>'''
+        elif self.path == '/heap':
+            self.server.heap_visits += 1
+            body = b'''<!doctype html><meta charset=utf-8><title>Heap-ready</title>
+                <style>html{background:#df4422}</style><input id="field">
+                <script>
+                const field = document.querySelector('input');
+                const live = new Uint32Array(16384).fill(42);
+                let round = 0, work = null;
+                document.onclick = () => {
+                  if (work || field.value !== 'x'.repeat(round) ||
+                      !live.every(x => x === 42)) {
+                    document.title = 'Heap-lost';
+                    return;
+                  }
+                  ++round;
+                  field.value += 'x';
+                  work = Array.from({length:3}, (_, i) => new Array(1048576).fill(i + 0.25));
+                  document.title = 'Heap-live-' + round;
+                };
+                document.addEventListener('visibilitychange', () => {
+                  if (document.hidden && work) {
+                    if (!work.every((a,i) => a.length === 1048576 && a[1048575] === i + 0.25)) {
+                      document.title = 'Heap-lost';
+                      return;
+                    }
+                    work = null;
+                    document.title = 'Heap-rest-' + round;
+                    fetch('/dropped/' + round);
+                  } else if (!document.hidden && round) {
+                    document.title = !work && field.value === 'x'.repeat(round) &&
+                        live.every(x => x === 42) ? 'Heap-back-' + round : 'Heap-lost';
+                  }
+                });
+                </script>'''
+        elif self.path in ('/dropped/1', '/dropped/2'):
+            self.server.dropped[int(self.path[-1])].set()
+            self.send_response(204)
+            self.end_headers()
+            return
         elif self.path in ('/image/1', '/image/2'):
             self.server.image_visits.append(self.path)
             n = self.path[-1]
@@ -1639,6 +1678,56 @@ def retained_images(server):
     print('Four tab restores verified with independent pixels, live form fields and one request each', flush=True)
 
 
+def page_heap(server):
+    # Compare two ordinary switches in the same processes. The second also
+    # receives a synthetic low-memory signal on the disposable emulator.
+    server.heap_visits = 0
+    server.dropped = {n: Event() for n in (1, 2)}
+    visit('http://127.0.0.1:8765/heap')
+    find('·  Heap-ready')
+    pid = processes()['page0']
+
+    def sample(label):
+        report = adb('shell', 'dumpsys', 'meminfo', pid)
+        pss = int(re.search(r'TOTAL PSS:\s*(\d+)', report)[1])
+        swap = re.search(r'TOTAL SWAP PSS:\s*(\d+)', report)
+        print('Heap page KiB', label, 'PID', pid, 'combined PSS', pss,
+              'swap PSS', int(swap[1]) if swap else None, flush=True)
+        return pss
+
+    def switch(label):
+        tap(find('标签页'))
+        tap(find(label, stop='Heap-lost'))
+
+    sample('before')
+    for n in (1, 2):
+        adb('shell', 'input', 'tap', *screen(False))
+        find(f'·  Heap-live-{n}', stop='Heap-lost')
+        if n == 1:
+            adb('shell', 'am', 'send-trim-memory', package+':page0', 'RUNNING_LOW')
+            sleep(1)
+        sample(f'live-{n}')
+        if n == 1:
+            both = new_tab()
+        else:
+            switch('2  ·  Mini Browser')
+            find('·  Mini Browser')
+        assert server.dropped[n].wait(15), ('No hidden page receipt', n)
+        hidden = sample(f'hidden-{n}')
+        if n == 2:
+            adb('shell', 'am', 'send-trim-memory', package+':page0', 'RUNNING_CRITICAL')
+        sleep(19)
+        after = sample(f'settled-{n}')
+        print('Hidden page combined PSS decrease KiB', n, hidden-after, flush=True)
+        switch(f'1  ·  Heap-rest-{n}')
+        find(f'·  Heap-back-{n}', stop='Heap-lost')
+        screen(False)
+        assert processes() == both and server.heap_visits == 1
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Heap-live-3', stop='Heap-lost')
+    print('Kept live script, draft, original PID, pixels and one request after two restores', flush=True)
+
+
 def compare_heap():
     current = processes()
     hidden = [f'page{n}' for n in range(3)]
@@ -1757,6 +1846,8 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
+    if os.getenv('MMB_UI_SUITE') == 'pageheap':
+        adb('shell', 'setprop', 'log.tag.MiniBrowserHeap', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') in ('frames', 'memory', 'frameheap'):
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
@@ -1842,6 +1933,10 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'sleep':
             sleep_tabs(server)
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'pageheap':
+            page_heap(server)
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
