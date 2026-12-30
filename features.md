@@ -74,6 +74,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　`aba1264` 在三端通过 [WS/WSS 二进制消息测试](README.md#websocket-二进制消息)。[旧 Linux 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52718214892)未送达首条 Blob，[中间版本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720409766)把组合切片的第 4 个字节从 254 读成了 255。修正后，服务端逐帧核对切片、64 KiB 消息和三种空消息，网页确认缓冲量归零并正常关闭。
+- 2026-12-30　[三端开发包](README.md#010-dev-开发包)来自同一提交，已通过各自的浏览、网站数据和附件回归。[复核 52722399447](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52722399447)确认包内摘要、重编文件、读取器符号及 76 份清单、118 份文本和 41 份去重的首段声明。Android 使用 API 34 模拟器，WSS 使用临时证书副本。
 - 2026-12-30　Android `2d3fcb9` 在[四轮多页回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52714193025)中累计打开和关闭 12 个动态标签。[两轮同进程对照](README.md#android-后台位图压缩)中，三个后台页的原生堆分配均合计减少 6,590 KiB，常驻 PSS 短时增加。[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52715405898)核对私有 zlib 符号和五种已知测试标记。
 - 2026-12-30　Android `2d3fcb9` 复用静态 zlib 压缩后台画面，重新连接时直接还原到共享内存。[ARM64 原生检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52713911325)核对逐字节恢复、局部和并发刷新及压缩失败时保留原图。
 - 2026-12-30　Android `45ed34c` [首次冷启动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)在页面服务自动重试后收到主页请求，未读到预期标题。补充帧回执和屏幕像素检查后，同一 APK 在[两台模拟器](README.md#android-冷启动与显示)各通过 8 次冷启动，均未重试。[第四页连续开关 4 次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710853653)也通过。最初的退出原因仍待查。
