@@ -600,6 +600,23 @@ def scroll_page(server):
     print('Two-axis scrolling, fling, interruption, tab switch, reverse and zoom verified', flush=True)
 
 
+def retry_cold_start():
+    # Test-only PageService exits after binding, before the engine is ready.
+    # The host must wait for the user, then reopen the built-in home page.
+    find('页面已退出', 65)
+    assert find('android.widget.EditText').get('text') in ('', '输入网址')
+    host = processes()['host']
+    log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
+    victim, = re.findall(r'Test exit before ready pid (\d+)', log)
+    assert 'Engine ready in slot 0' not in log and log.count('Binding page slot 0') == 1
+    tap(find('重新访问', button=True))
+    find('0.1.0-dev  ·  Mini Browser', 100)
+    current = processes()
+    assert set(current) == {'host', 'page0'} and current['host'] == host and current['page0'] != victim
+    assert find('标签页').get('text') == '1'
+    print('Cold start retry kept host', host, 'and replaced first page', victim, current['page0'], flush=True)
+
+
 def slow_start(server):
     # Only the test copy delays the second engine thread, leaving both
     # service and Activity main loops free to process messages and timeouts.
@@ -1363,7 +1380,10 @@ try:
         Thread(target=server.serve_forever, daemon=True).start()
         adb('reverse', 'tcp:8765', f'tcp:{server.server_port}')
         start()
-        find('0.1.0-dev  ·  Mini Browser', 100)
+        if os.getenv('MMB_UI_SUITE') == 'startup':
+            retry_cold_start()
+        else:
+            find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
         if os.getenv('MMB_UI_SUITE') == 'pinch':
             pinch_page(server)

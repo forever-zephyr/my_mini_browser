@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a disposable test-only APK with a loopback CA or a lifecycle delay.
+# Build a disposable test-only APK with a loopback CA or a lifecycle change.
 # Do not change system trust, weaken TLS verification or publish it.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
@@ -21,8 +21,18 @@ service = Path("android/PageService.java").read_text()
 if sys.argv[2] == "startup":
     anchor = "                    Browser.start("
     assert service.count(anchor) == 1
-    service = service.replace(anchor,
-        "                    if (this instanceof Second) SystemClock.sleep(55000);\n" + anchor)
+    # The first engine thread returns through the service's normal finally
+    # block. The marker survives process death so manual retry can succeed.
+    service = service.replace(anchor, """                    if (getClass()==PageService.class) {
+                        try {
+                            if (new java.io.File(getFilesDir(),"test-first-start").createNewFile()) {
+                                android.util.Log.i("MiniBrowser","Test exit before ready pid "+android.os.Process.myPid());
+                                return;
+                            }
+                        } catch (IOException error) { throw new IllegalStateException(error); }
+                    }
+                    if (this instanceof Second) SystemClock.sleep(55000);
+""" + anchor)
 elif sys.argv[2] == "slowexit":
     # Hold the old process after native teardown. Keep its main looper
     # responsive so Android can deliver a new binding during this window.
