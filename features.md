@@ -30,7 +30,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动，首次故障原因和真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
-- **网页通信 · implemented**　`tests/realtime.py` 核对中文消息、带偏移的 256 字节二进制消息、逆序回复和正常关闭。Windows 与 Linux 已通过 WS 和 WSS。Android 模拟器的普通包通过 WS，另用 `suite=wss` 的临时证书副本通过 WSS。长时间断线重连、Blob 发送和真机仍待验证。
+- **网页通信 · implemented**　[真实网页](README.md#websocket-二进制消息)通过 WS 和 WSS 交换中文和二进制消息。三端均已验证带偏移的视图、组合 Blob、嵌套切片、64 KiB 帧、空消息、缓冲量归零及关闭顺序。Android 14 模拟器在普通包测 WS，临时证书副本测 WSS。文件型 Blob、大消息内存、长时间断线重连和真机待验证。
 - **动态文档 · implemented**　Linux CLI 的 `--wait-ms` 在总时限内等待页面脚本，主文档变化时忽略旧回调。回环 HTTP 已通过跳转、外部脚本、样式、图像和 UTF-8 内容验证。
 - **HTTPS 和 WebDAV · implemented**　Linux CLI 的两个配置目录已与真实 Apache mod_dav_fs 完成条件读写和冲突恢复。短时弱 ETag 只在重读取得相同内容和强 ETag 后才能用于后续更新。
 - **公网兼容性 · in progress**　三端已验证 gzip、deflate 和 Brotli，并能访问 example.org 及 IANA 示例域名说明页。Linux 核对标题与正文，Win32 和 Android 模拟器核对地址与显示标题。复杂应用、登录流程和媒体播放尚未验收。

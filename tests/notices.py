@@ -38,6 +38,8 @@ for target, package in evidence["packages"].items():
         for function in ("mini::sites::cookieScopes", "mini::sites::eraseCookieScope"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
+        for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
+            assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
@@ -61,7 +63,8 @@ for row in evidence["inventories"]:
         assert row["run"] == evidence["packages"][row["target"]]["run"]
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
-                "mbnet/cookies/WebCookieJarCurlImpl.cpp"} <= set(path.read_text().splitlines())
+                "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/renderer/BlobRegistryImpl.cpp",
+                "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "linux":
             assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
