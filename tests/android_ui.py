@@ -1134,6 +1134,37 @@ def reader_profile():
                     assert find('android.widget.EditText').get('text') == url
 
 
+def storage_embeds_check():
+    from storage_embeds import scenario
+    with scenario(reverse=adb) as (initial, reopened):
+        current = processes()
+        for number, (role, url) in enumerate(initial.items()):
+            if number:
+                tap(find('标签页'))
+                tap(find('新建标签页'))
+                find('·  Mini Browser', 100)
+                now = processes()
+                assert now == {**current, f'page{number}': now[f'page{number}']}
+                current = now
+            visit(url)
+            expected = ('done' if role == 'writer' else 'ready')+'-'+role
+            find('·  Embed-'+expected, 45, stop='Embed-error-')
+            assert find('android.widget.EditText').get('text') == url
+            print('Android embedded storage', expected, flush=True)
+        tap(find('标签页'))
+        for number, role in enumerate(initial, 1):
+            state = 'done' if role in ('reader', 'writer') else 'ready'
+            find(f'{number}  ·  Embed-{state}-{role}', 20, stop='Embed-error-')
+        assert processes() == current
+        tap(find('1  ·  Embed-done-reader'))
+        find('·  Embed-done-reader')
+        reopen()
+        for role, url in reopened.items():
+            visit(url)
+            find('·  Embed-read-'+role, 35, stop='Embed-error-')
+            print('Android embedded storage restart', role, flush=True)
+
+
 def storage_partitions_check():
     from storage_partitions import scenario
     with scenario(reverse=adb) as (target, kept, rounds):
@@ -2134,6 +2165,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'embeds':
+            storage_embeds_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'partitions':
             storage_partitions_check()
             server.shutdown()

@@ -13,7 +13,7 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, limits, contention, preferences, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
+        options: [all, browsing, profile, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, preferences, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
 permissions:
   actions: read

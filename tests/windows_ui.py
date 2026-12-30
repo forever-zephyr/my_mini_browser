@@ -667,6 +667,61 @@ if sys.argv[2:] == ['visibility']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['embeds']:
+    from storage_embeds import scenario
+    from windows_startup import running
+    for separate in (False, True):
+        with page_directory() as temp, scenario() as (initial, reopened):
+            def launch(stack):
+                global app
+                app = stack.enter_context(running(Path(sys.argv[1]).resolve(), temp, temp))
+                hwnd = find(None, 'MiniBrowserHost', '新标签页')
+                return app, hwnd, find(hwnd, 'Edit', '')
+
+            def heading(expected):
+                try:
+                    wait(expected, lambda: 'Embed-'+expected in text(main) or 'Embed-error-' in text(main))
+                finally:
+                    print('Windows embedded storage', separate, expected, ascii(text(main)), flush=True)
+                assert 'Embed-'+expected in text(main)
+
+            def load(url, expected):
+                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                post(field, WM_KEYDOWN, 13)
+                heading(expected)
+                assert text(field) == url
+
+            with ExitStack() as stack:
+                hosts = [launch(stack)]
+                processes = {}
+                for index, (role, url) in enumerate(initial.items()):
+                    if separate and role == 'writer':
+                        hosts.append(launch(stack))
+                    elif index:
+                        post(user.GetDlgItem(main, 111), BM_CLICK)
+                        wait('new tab', lambda: '新标签页' in text(main))
+                    app, main, field = hosts[-1]
+                    processes[role] = wait('new renderer', visible_page)
+                    load(url, ('done' if role == 'writer' else 'ready')+'-'+role)
+                assert len(set(processes.values())) == 4, processes
+                app, main, field = hosts[0]
+                for role in ('reader', 'direct', 'other'):
+                    post(main, 0x111, 113)
+                    wait('cycle', lambda: visible_page() == processes[role])
+                    heading(('done' if role == 'reader' else 'ready')+'-'+role)
+                for app, main, field in hosts:
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=15) == 0
+            with ExitStack() as stack:
+                app, main, field = launch(stack)
+                wait('restart', visible_page)
+                for role, url in reopened.items():
+                    load(url, 'read-'+role)
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['partitions']:
     from storage_partitions import scenario
     from windows_startup import running
