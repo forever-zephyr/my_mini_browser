@@ -9,15 +9,16 @@
 #include "../windows/channel.hpp"
 #include "../windows/page_integrity.hpp"
 #include "../windows/page_trust.hpp"
+#include "../windows/storage_updates.hpp"
 #pragma comment(lib,"user32.lib")
 constexpr bool checking=true;
 #include "../windows/process.inc"
 
-DWORD startControl() {
+DWORD startControl(const wchar_t* option=L"--control") {
     wchar_t exe[32768]{};
     const DWORD n=GetModuleFileNameW(nullptr,exe,32768);
     assert(n && n<32768);
-    auto command=L"\""+std::wstring(exe)+L"\" --control";
+    auto command=L"\""+std::wstring(exe)+L"\" "+option;
     STARTUPINFOW startup{sizeof(startup)};
     PROCESS_INFORMATION child{};
     if (!CreateProcessW(exe,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child))
@@ -71,6 +72,8 @@ int checkPage(const wchar_t* number) {
     HANDLE file;
     DWORD got=0;
     const std::wstring root=_wgetenv(L"LOCALAPPDATA");
+    desktop::StorageUpdates deniedJournal;
+    if (deniedJournal.open((root+L"\\website").c_str())) return 44;
     DWORD deniedRead=70;
     for (auto name:{L"settings.mmb",L"attachment.bin",L"trust-test.txt",L"website\\unrelated.txt",
                     L"website\\linked.txt"}) {
@@ -122,6 +125,24 @@ int checkPage(const wchar_t* number) {
 int wmain(int argc,wchar_t** argv) {
     if (argc==2 && std::wstring_view(argv[1])==L"--control") return 42;
     if (argc==3 && std::wstring_view(argv[1])==L"--renderer") return checkPage(argv[2]);
+    if (argc==2 && std::wstring_view(argv[1])==L"--publish") {
+        desktop::StorageUpdates writer;
+        auto path=std::wstring(_wgetenv(L"LOCALAPPDATA"))+L"\\website";
+        if (!writer.open(path.c_str())) {
+            std::fprintf(stderr,"Second host could not open storage notifications: %lu\n",GetLastError());
+            return 41;
+        }
+        for (int i=0;i<40;++i) {
+            writer.publish("+https://example.org/"+std::to_string(i));
+            assert(writer.poll().changes.empty());
+        }
+        writer.publish("-https://example.org/clear");
+        writer.publish("+https://example.org/after");
+        writer.publish("+file:///ignore");
+        writer.publish("+https://other.example/"+std::string(8200,'a'));
+        assert(writer.poll().changes.empty());
+        return 42;
+    }
     assert(argc==1 && startControl()==ERROR_SUCCESS);
     assert(page_trust::load(pageCertificates));
     std::string discard;
@@ -145,6 +166,19 @@ int wmain(int argc,wchar_t** argv) {
         return 38;
     }
     CloseHandle(storage);
+    desktop::StorageUpdates reader,separate,late;
+    if (!reader.open(dir.c_str()) || !separate.open(root.c_str())) {
+        std::fprintf(stderr,"First host could not open storage notifications: %lu\n",GetLastError());
+        return 45;
+    }
+    assert(startControl(L"--publish")==ERROR_SUCCESS);
+    assert(late.open(dir.c_str()) && late.poll().changes.empty());
+    auto batch=reader.poll();
+    assert(batch.missed && batch.changes.size()==1 && batch.changes.front()=="-https://example.org/after");
+    assert(reader.poll().changes.empty());
+    auto isolated=separate.poll();
+    assert(!isolated.missed && isolated.changes.empty());
+    std::puts("Storage notices verified across hosts, overflow, late join and separate profile");
     PageProcess first,second,stalled;
     auto host=CreateWindowW(L"STATIC",L"",WS_OVERLAPPEDWINDOW,0,0,400,300,
                             nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
@@ -244,6 +278,7 @@ int wmain(int argc,wchar_t** argv) {
     DestroyWindow(host);
     std::puts("Restricted SID check denied reads of settings, attachment, CA source, unrelated and linked files");
     std::puts("Restricted SID check denied new website subdirectories");
+    std::puts("Restricted pages could not open the host storage notifications");
     std::puts("CA bytes delivered: two public certificates without comments or path, website file reopened and removed");
     std::puts("Low integrity verified: page writes confined in fixture, host settings and attachment unchanged");
     std::puts("Host launches retained, two independent single-process jobs and cleanup verified");

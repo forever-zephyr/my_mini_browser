@@ -65,10 +65,7 @@ struct SiteDialog {
         if (MessageBoxW(dialog,prompt.c_str(),L"清除此网站的本地存储？",
                         MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES) return;
         mini::sites::erase(directory,origin);
-        auto signal="-"+origin+"/";
-        for (auto& tab:tabs)
-            if (mini::sites::matches(signal,tab->nav.current))
-                tab->worker.send(ipc::Op::storage,signal);
+        localStorageChanged("-"+origin+"/");
         populate(dialog);
     }
     static INT_PTR CALLBACK handle(HWND dialog,UINT msg,WPARAM w,LPARAM data) try {

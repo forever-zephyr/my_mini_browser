@@ -16,6 +16,7 @@
 #include "channel.hpp"
 #include "page_integrity.hpp"
 #include "page_trust.hpp"
+#include "storage_updates.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
@@ -42,9 +43,42 @@ struct DesktopTab {
     HWND child{};
     mini::Navigation nav{visits};
     std::string caption;
+    std::string pendingStorage;
 };
 std::vector<std::unique_ptr<DesktopTab>> tabs,retiring;
 DesktopTab* selected{};
+desktop::StorageUpdates storageUpdates;
+
+void localStorageChanged(const std::string& signal,DesktopTab* writer=nullptr) {
+    // Only a committed same-origin address may issue a notification.
+    if (writer && !mini::sites::matches(signal,writer->nav.current)) return;
+    for (auto& tab:tabs)
+        if (tab.get()!=writer && tab->worker.ready && mini::sites::matches(signal,tab->nav.current))
+            tab->worker.send(ipc::Op::storage,signal);
+    storageUpdates.publish(signal);
+}
+
+void pollStorage() {
+    auto batch=storageUpdates.poll();
+    // Do not republish remote events. A temporarily full renderer queue must
+    // not terminate a tab just because another window is writing frequently.
+    for (auto& tab:tabs) {
+        auto& signal=tab->pendingStorage;
+        const auto& current=tab->nav.current;
+        if (!tab->worker.ready || !mini::sites::matches(signal,current)) signal.clear();
+        if (!tab->worker.ready || current.empty()) continue;
+        for (const auto& update:batch.changes) if (mini::sites::matches(update,current)) {
+            const bool cleared=signal.starts_with('-');
+            signal=update;
+            if (cleared) signal.front()='-';
+            break;
+        }
+        // If a busy host missed the original URL, reconcile the current
+        // origin once. Blink still compares the data before emitting events.
+        if (batch.missed && signal.empty()) signal="+"+std::string(mini::sites::origin(current))+"/";
+        if (!signal.empty() && tab->worker.link->commands.push(ipc::Op::storage,signal)) signal.clear();
+    }
+}
 int tabCheck=0;
 void zoomPage(int zoom) {
     selected->worker.send(ipc::Op::zoom,{},zoom);
@@ -298,7 +332,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (shortcut(w,false)) return 0;
         break;
     case WM_TIMER:
-        if (w==1) pollPages();
+        if (w==1) {
+            pollPages();
+            pollStorage();
+        }
         if (w==2 && !quitting) {
             std::fprintf(stderr,"Navigation timeout at check %d, startup %ld\n",tabCheck,
                 selected && selected->worker.link ? ipc::read(selected->worker.link->startup) : -1L);
@@ -476,6 +513,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         auto profile=folder/L"MyMiniBrowser";
         mini::sites::preparePageStorage(profile);
         config=profile/L"settings.mmb";
+        // A filesystem without stable directory IDs still supports local
+        // updates and ordinary reads on the next navigation.
+        if (!checking) storageUpdates.open(profile.c_str());
     } catch (const std::exception& error) {
         if (checking) std::fprintf(stderr,"Cannot prepare page storage: %s (%lu)\n",error.what(),GetLastError());
         else MessageBoxW(nullptr,L"无法为网页准备本机存储。请检查本地应用数据目录的权限和文件类型。",

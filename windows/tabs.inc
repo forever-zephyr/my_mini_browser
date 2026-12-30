@@ -142,11 +142,7 @@ void pollPages() {
                 failed(tab,data.c_str(),p.argument);
                 break;
             case ipc::Op::storage:
-                if (mini::sites::matches(data,tab->nav.current)) {
-                    for (auto& other:tabs)
-                        if (other.get()!=tab && other->worker.ready && mini::sites::matches(data,other->nav.current))
-                            other->worker.send(ipc::Op::storage,data);
-                }
+                localStorageChanged(data,tab);
                 break;
             case ipc::Op::fileError:
             case ipc::Op::file: {
