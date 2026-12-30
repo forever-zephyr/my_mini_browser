@@ -6,6 +6,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from threading import Barrier, Thread
+from time import sleep
 import json
 import os
 
@@ -34,6 +35,7 @@ steps = {
     'remaining': ([theme], [], [], [theme]),
     'server': ([], [theme+keep], [], None),
     'reset': ([theme], ['reader_theme='+remove], [], None),
+    'short': ([], [theme+'; Max-Age=3'], [], None),
     'left': ([], [], [theme+keep], [theme]),
     'right': ([], [], [font+keep], [font]),
 }
@@ -140,3 +142,15 @@ def cli(binary):
         visit('remaining')
         visit('reset')
         visit('empty')
+        # Verify natural expiry independently of explicit Max-Age=0 removal.
+        assert not synthetic.exists()
+        visit('short')
+        assert synthetic.is_file()
+        sleep(4)
+        visit('empty')
+        assert not synthetic.exists()
+        # A conflicting file in this disposable profile must not be replaced.
+        synthetic.write_bytes(b'unrelated')
+        visit('save')
+        visit('empty')
+        assert synthetic.read_bytes() == b'unrelated'
