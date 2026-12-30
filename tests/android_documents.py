@@ -27,6 +27,13 @@ def exercise(ui):
         assert ui.processes() == expected
         print('Documents page', text, flush=True)
 
+    def released(name, number=1):
+        wait_for('Grant active '+name, number)
+        wait_for('Grant released '+name, number)
+        assert logs().count('Grant active '+name) == logs().count('Grant released '+name) == number
+        assert ui.processes() == expected
+        print('Temporary document grant released', name, number, flush=True)
+
     def choose(name):
         adb('shell', 'input', 'tap', *ui.screen(False))
         find('选择文件上传', 20)
@@ -59,6 +66,7 @@ def exercise(ui):
             assert 28000 <= elapsed[-1] < 35000 and logs().count('Document read timed out') == 1
         else:
             assert elapsed[-1] < 28000
+        released('blocked', pipes)
 
     pipes = 0
     with TemporaryDirectory() as temp, scenario(Path(temp), reverse=adb) as (site, seen):
@@ -67,6 +75,7 @@ def exercise(ui):
         choose('slow')
         title('sent-slow.bin', 60)
         assert seen == ['/slow.bin']
+        released('slow')
 
         # The original File object must be preserved on every cancellation
         # and on both explicit and silent truncation of a provider stream.
@@ -74,11 +83,13 @@ def exercise(ui):
             choose(name)
             title('cancel-'+str(i))
             wait_for('Finished '+name)
+            released(name)
         choose('opening')
         wait_for('Waiting in open')
         tap(find('取消读取', 10, button=True))
         title('cancel-3')
         wait_for('Cancelled in open')
+        released('opening')
 
         blocked()
         # Website data is serviced by the same file executor as WebDAV
@@ -122,8 +133,10 @@ def exercise(ui):
         choose('retry')
         title('sent-retry.bin')
         assert seen == ['/slow.bin', '/retry.bin'], seen
+        released('retry')
         events = logs()
         assert events.count('Received read-only upload buffer') == 2
+        assert events.count('Grant active ') == events.count('Grant released ') == 10
         assert 'Writer failed' not in events and 'Reader failed' not in events
         print('Verified provider errors, open cancellation, settings access, rotation, timeout, '
               'tab change, background, navigation and retry on the ordinary APK', flush=True)

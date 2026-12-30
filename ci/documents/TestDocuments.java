@@ -1,7 +1,11 @@
 package org.minibrowser.mmb.testdocs;
 
 import android.database.*;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.*;
+import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.provider.DocumentsContract.Root;
 import android.provider.DocumentsProvider;
@@ -47,9 +51,32 @@ public final class TestDocuments extends DocumentsProvider {
         for (String name:names) add(rows,name);
         return rows;
     }
+    // Check only the caller's access to the selected synthetic document.
+    // Query the system grant table, not whether the already-open pipe works.
+    private void watchGrant(String id) throws FileNotFoundException {
+        int uid=Binder.getCallingUid();
+        Uri document=DocumentsContract.buildDocumentUri("org.minibrowser.mmb.testdocs",id);
+        int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+        if (getContext().checkUriPermission(document,-1,uid,read)!=PackageManager.PERMISSION_GRANTED)
+            throw new FileNotFoundException("Missing test document grant");
+        Log.i(TAG,"Grant active "+id);
+        new Thread(()->{
+            long deadline=SystemClock.elapsedRealtime()+55000;
+            while (SystemClock.elapsedRealtime()<deadline) {
+                if (getContext().checkUriPermission(document,-1,uid,read)!=PackageManager.PERMISSION_GRANTED &&
+                    getContext().checkUriPermission(document,-1,uid,write)!=PackageManager.PERMISSION_GRANTED) {
+                    Log.i(TAG,"Grant released "+id);
+                    return;
+                }
+                SystemClock.sleep(100);
+            }
+            Log.e(TAG,"Grant retained "+id);
+        },"GrantCheck").start();
+    }
     @Override public ParcelFileDescriptor openDocument(String id,String mode,CancellationSignal signal)
             throws FileNotFoundException {
         if (!"r".equals(mode) || !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
+        watchGrant(id);
         if (id.equals("opening")) {
             Log.i(TAG,"Waiting in open");
             long deadline=SystemClock.elapsedRealtime()+45000;
