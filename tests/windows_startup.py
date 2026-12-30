@@ -45,12 +45,16 @@ def check_startup(executable, temp):
     for attempt in range(2):
         with ExitStack() as checks:
             probes = [checks.enter_context(running(executable, path, temp, '--check')) for path in paths]
-            codes = [probe.wait(timeout=40) for probe in probes]
-            print('Win32 parallel startup', attempt, codes, flush=True)
-            for path, code in zip(paths, codes):
-                if code:
-                    log = (path/'gui-check.log').read_text(errors='replace')
-                    print('Win32 parallel startup log', ascii(log[-900:]), flush=True)
+            try:
+                codes = [probe.wait(timeout=40) for probe in probes]
+            finally:
+                for path, probe in zip(paths, probes):
+                    log = path/'gui-check.log'
+                    code = probe.poll()
+                    print('Win32 parallel startup', attempt, probe.pid, code, flush=True)
+                    if code != 0:
+                        report = log.read_text(errors='replace') if log.exists() else 'No startup log'
+                        print('Win32 parallel startup log', ascii(report[-1200:]), flush=True)
             assert codes == [0, 0]
 
     # Force overlapping opens even if the scheduler serialized both launches.
