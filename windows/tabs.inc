@@ -69,6 +69,14 @@ void pageExited(DesktopTab* tab) {
     GetExitCodeProcess(tab->worker.process,&status);
     if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx, startup %ld\n",
         GetProcessId(tab->worker.process),status,ipc::read(tab->worker.link->startup));
+    if (tab->worker.reopen(tab->child,settings.zoom)) {
+        if (tab==selected) {
+            layout();
+            if (!editingAddress && GetForegroundWindow()==window && GetFocus()==window)
+                tab->worker.send(ipc::Op::focus);
+        }
+        return;
+    }
     tab->worker.release();
     auto& nav=tab->nav;
     if (nav.requested.empty()) nav.requested=nav.current;
@@ -108,8 +116,7 @@ void pollPages() {
                     worker.stop();
                     break;
                 }
-                worker.ready=true;
-                worker.deadline=0;
+                worker.mounted();
                 if (checking) std::fprintf(stderr,"Renderer %lu owns the web control\n",GetProcessId(worker.process));
                 break;
             }
@@ -122,9 +129,18 @@ void pollPages() {
                         p.op==ipc::Op::closeTabKey?closeTab:cycleTab,0);
                 }
                 break;
-            case ipc::Op::title: title(tab,data.c_str()); break;
-            case ipc::Op::address: changed(tab,data.c_str(),p.argument&1,p.argument&2); break;
-            case ipc::Op::failure: failed(tab,data.c_str(),p.argument); break;
+            case ipc::Op::title:
+                if (!data.empty()) worker.cancelOpening();
+                title(tab,data.c_str());
+                break;
+            case ipc::Op::address:
+                if (!data.empty()) worker.cancelOpening();
+                changed(tab,data.c_str(),p.argument&1,p.argument&2);
+                break;
+            case ipc::Op::failure:
+                worker.cancelOpening();
+                failed(tab,data.c_str(),p.argument);
+                break;
             case ipc::Op::storage:
                 if (mini::sites::matches(data,tab->nav.current)) {
                     for (auto& other:tabs)
@@ -151,5 +167,6 @@ void pollPages() {
             default: worker.stop(); return;
             }
         }
+        worker.checkOpening();
     }
 }

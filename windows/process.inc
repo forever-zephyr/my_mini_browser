@@ -98,6 +98,11 @@ struct PageProcess {
     bool ready{};
     bool shown=true;
     ULONGLONG deadline{};
+    // Only the first, application-supplied HTML document has a predictable
+    // title callback and no user state. Never save a URL or replay navigation.
+    std::string opening;
+    bool fresh=true, retried=false, timedOut=false;
+    ULONGLONG titleDeadline{};
 
     PageProcess()=default;
     PageProcess(const PageProcess&)=delete;
@@ -110,6 +115,10 @@ struct PageProcess {
         link=nullptr;
         ready=false;
         shown=true;
+        opening.clear();
+        fresh=true;
+        retried=timedOut=false;
+        deadline=titleDeadline=0;
     }
     bool start(HWND container) {
         if (process) return true;
@@ -130,8 +139,25 @@ struct PageProcess {
         if (checking) std::fprintf(stderr,"Started renderer %lu\n",GetProcessId(process));
         return true;
     }
+    void cancelOpening() {
+        opening.clear();
+        titleDeadline=0;
+        fresh=false;
+    }
+    void mounted() {
+        ready=true;
+        if (!ipc::read(link->stopping)) deadline=0;
+        if (!opening.empty()) titleDeadline=GetTickCount64()+6000;
+    }
     void send(ipc::Op op,std::string_view value={},LONG arg=0) {
-        if (link && !link->commands.push(op,value,arg)) stop();
+        if (!link) return;
+        if (op==ipc::Op::html && fresh) {
+            fresh=false;
+            opening=value;
+            if (ready) titleDeadline=GetTickCount64()+6000;
+        } else if (op==ipc::Op::load || op==ipc::Op::html || op==ipc::Op::reload ||
+                   op==ipc::Op::back || op==ipc::Op::forward) cancelOpening();
+        if (!link->commands.push(op,value,arg)) stop();
     }
     void visible(bool value) {
         if (!link || value==shown) return;
@@ -139,8 +165,34 @@ struct PageProcess {
         send(ipc::Op::visibility,{},value);
     }
     void stop() {
+        cancelOpening();
         if (link) InterlockedExchange(&link->stopping,1);
         deadline=GetTickCount64()+3000;
+    }
+    // Called after draining the event queue so a queued title wins over a
+    // late UI timer. Wait for the old process to exit before replacing it.
+    void checkOpening() {
+        if (!titleDeadline || GetTickCount64()<titleDeadline) return;
+        if (checking) std::fprintf(stderr,"Built-in page title timeout, process %lu, retry %d, queue %ld/%ld\n",
+            GetProcessId(process),int(retried),ipc::read(link->commands.head),ipc::read(link->commands.tail));
+        if (TerminateProcess(process,31)) {
+            timedOut=true;
+            titleDeadline=0;
+        }
+    }
+    bool reopen(HWND container,int zoom) {
+        if (!timedOut || retried || opening.empty() || WaitForSingleObject(process,0)!=WAIT_OBJECT_0)
+            return false;
+        auto html=std::move(opening);
+        bool visibleBefore=shown;
+        release();
+        if (!start(container)) return false;
+        retried=true;
+        visible(visibleBefore);
+        send(ipc::Op::zoom,{},zoom);
+        send(ipc::Op::html,html);
+        if (checking) std::fputs("Restarted initial built-in document once\n",stderr);
+        return true;
     }
     bool exited() {
         if (!process) return true;

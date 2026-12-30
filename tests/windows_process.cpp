@@ -145,11 +145,11 @@ int wmain(int argc,wchar_t** argv) {
         return 38;
     }
     CloseHandle(storage);
-    PageProcess first,second;
+    PageProcess first,second,stalled;
     auto host=CreateWindowW(L"STATIC",L"",WS_OVERLAPPEDWINDOW,0,0,400,300,
                             nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     assert(host);
-    for (auto* page:{&first,&second}) {
+    for (auto* page:{&first,&second,&stalled}) {
         auto container=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN,0,0,200,150,
                                      host,nullptr,GetModuleHandleW(nullptr),nullptr);
         assert(container && page->start(container));
@@ -181,9 +181,53 @@ int wmain(int argc,wchar_t** argv) {
         DWORD owner{};
         assert(GetWindowThreadProcessId(GetWindow(container,GW_CHILD),&owner) &&
                owner==GetProcessId(page->process));
+        page->mounted();
         std::printf("Restricted page %lu, administrator grant disabled, child creation denied %ld\n",
                     GetProcessId(page->process),result.argument);
+        if (page==&stalled) {
+            // This fixture attaches a real control but never reports a title.
+            // Expire the host timer without delaying the CI job.
+            constexpr auto html="<title>built-in</title>";
+            page->visible(false);
+            page->send(ipc::Op::html,html);
+            assert(page->titleDeadline && !page->reopen(container,125));
+            page->titleDeadline=GetTickCount64();
+            page->checkOpening();
+            assert(WaitForSingleObject(page->process,5000)==WAIT_OBJECT_0);
+            assert(page->reopen(container,125) && !page->shown);
+            assert(IsProcessInJob(page->process,page->job.value,&member) && member);
+            ipc::Packet command{};
+            auto& queue=page->link->commands;
+            assert(queue.pop(command) && command.op==ipc::Op::visibility && !command.argument);
+            assert(queue.pop(command) && command.op==ipc::Op::zoom && command.argument==125);
+            assert(queue.pop(command) && command.op==ipc::Op::html &&
+                   std::string_view(command.data,command.bytes)==html && !queue.pop(command));
+            while (!page->link->events.pop(result)) {
+                MSG message{};
+                while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
+                assert(!page->exited() && GetTickCount64()<end);
+                Sleep(10);
+            }
+            assert(result.op==ipc::Op::ready && ipc::attach(*page->link,container,page->process,L"Static"));
+            page->mounted();
+            assert(page->titleDeadline);
+            page->titleDeadline=GetTickCount64();
+            page->checkOpening();
+            assert(WaitForSingleObject(page->process,5000)==WAIT_OBJECT_0 && !page->reopen(container,125));
+            std::puts("Stalled built-in document restarted once with original zoom and visibility");
+        }
     }
+    first.send(ipc::Op::html,"<title>start</title>");
+    assert(first.titleDeadline);
+    first.send(ipc::Op::load,"https://example.org/");
+    assert(first.opening.empty() && !first.titleDeadline);
+    first.send(ipc::Op::html,"<title>later</title>");
+    assert(first.opening.empty() && !first.titleDeadline);
+    second.send(ipc::Op::html,"<title>done</title>");
+    assert(second.titleDeadline);
+    second.cancelOpening();
+    assert(second.opening.empty() && !second.titleDeadline);
+    std::puts("Initial title and navigation cancelled automatic recovery");
     first.job.reset();
     assert(WaitForSingleObject(first.process,5000)==WAIT_OBJECT_0);
     assert(WaitForSingleObject(second.process,0)==WAIT_TIMEOUT);
