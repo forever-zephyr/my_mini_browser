@@ -1,5 +1,9 @@
 #include "site_files.hpp"
 #include <cerrno>
+#include <chrono>
+#include <ctime>
+#include <memory>
+#include <thread>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -10,6 +14,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#define CURL_STATICLIB
+#include <curl/curl.h>
 
 namespace mini::sites {
 namespace {
@@ -47,6 +53,9 @@ std::string file_origin(std::string_view name) {
 
 constexpr std::string_view magic="\xffMMBLS1\n";
 constexpr std::string_view legacy="--mb-sep--\n";
+constexpr std::string_view cookieMagic="MMBC1\n";
+constexpr auto cookieName="persistent.cookies";
+constexpr auto cookieLock=".mmb-cookies.lock";
 constexpr auto busy="Website data is busy or inaccessible. Try again";
 constexpr auto failed="Could not clear website data. Check the remaining sites";
 #ifdef _WIN32
@@ -57,7 +66,7 @@ struct Handle {
 struct Directory {
     fs::path root;
     Handle dir, lock;
-    bool open(const fs::path& path,bool writing) {
+    bool open(const fs::path& path,bool writing,bool cookies=false) {
         root=path;
         dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE,
                 nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
@@ -71,13 +80,16 @@ struct Directory {
                 !(info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) ||
                 (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)) throw std::runtime_error(busy);
         if (!writing) return true;
-        lock.value=CreateFileW((root/L".mmb-data.lock").c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
+        lock.value=CreateFileW((root/(cookies?cookieLock:".mmb-data.lock")).c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,
                                nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
         OVERLAPPED range{};
         if (lock.value==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(lock.value,&info) ||
-                (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks!=1 ||
-                !LockFileEx(lock.value,LOCKFILE_EXCLUSIVE_LOCK|LOCKFILE_FAIL_IMMEDIATELY,0,MAXDWORD,MAXDWORD,&range))
+                (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT) || info.nNumberOfLinks!=1)
             throw std::runtime_error(busy);
+        for (int i=0;!LockFileEx(lock.value,LOCKFILE_EXCLUSIVE_LOCK|LOCKFILE_FAIL_IMMEDIATELY,0,MAXDWORD,MAXDWORD,&range);++i) {
+            if (!cookies || i==100 || GetLastError()!=ERROR_LOCK_VIOLATION) throw std::runtime_error(busy);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
         return true;
     }
     template<class Fn> void each(Fn fn) {
@@ -87,25 +99,30 @@ struct Directory {
                 fn(std::string(raw.begin(),raw.end()));
         }
     }
-    std::uint64_t inspect(const std::string& name,bool remove) {
+    std::uint64_t inspect(const std::string& name,bool remove,std::string* cookies=nullptr) {
         // CreateFileW can deny a directory open before we get a handle.
         // Filter those entries first, then recheck the actual opened file.
         const auto path=root/name;
         const auto attrs=GetFileAttributesW(path.c_str());
         constexpr DWORD skip=FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT;
-        if (attrs!=INVALID_FILE_ATTRIBUTES && (attrs&skip)) return 0;
+        if (attrs!=INVALID_FILE_ATTRIBUTES && (attrs&skip)) {
+            if (cookies) throw std::runtime_error(busy);
+            return 0;
+        }
         // Delete through the same handle that supplied the type and marker.
         Handle file{CreateFileW(path.c_str(),GENERIC_READ|(remove?DELETE:0),
                     FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
                     FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
         BY_HANDLE_FILE_INFORMATION info{};
         if (file.value==INVALID_HANDLE_VALUE) {
-            if (remove && GetLastError()!=ERROR_FILE_NOT_FOUND) throw std::runtime_error(failed);
+            if ((remove || cookies) && GetLastError()!=ERROR_FILE_NOT_FOUND) throw std::runtime_error(failed);
             return 0;
         }
         if (!GetFileInformationByHandle(file.value,&info)) throw std::runtime_error(busy);
-        if ((info.dwFileAttributes&skip) ||
-                info.nNumberOfLinks!=1 || info.nFileSizeHigh) return 0;
+        if ((info.dwFileAttributes&skip) || info.nNumberOfLinks!=1 || info.nFileSizeHigh) {
+            if (cookies) throw std::runtime_error(busy);
+            return 0;
+        }
         auto match=[&](DWORD pos,std::string_view marker) {
             char buf[16]; DWORD got=0;
             LARGE_INTEGER offset{};
@@ -115,7 +132,13 @@ struct Directory {
                 std::string_view(buf,got)==marker;
         };
         auto size=info.nFileSizeLow;
-        if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
+        if (cookies) {
+            DWORD got=0;
+            if (size>max_profile_size) throw std::runtime_error(busy);
+            cookies->resize(size);
+            if (!ReadFile(file.value,cookies->data(),size,&got,nullptr) || got!=size ||
+                    !cookies->starts_with(cookieMagic)) throw std::runtime_error(busy);
+        } else if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
         if (remove) {
             FILE_DISPOSITION_INFO disposition{TRUE};
             if (!SetFileInformationByHandle(file.value,FileDispositionInfo,&disposition,sizeof(disposition)))
@@ -131,20 +154,24 @@ struct File {
 };
 struct Directory {
     File dir, lock;
-    bool open(const fs::path& path,bool writing) {
+    bool open(const fs::path& path,bool writing,bool cookies=false) {
         dir.fd=::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
         if (dir.fd<0) {
             if (errno==ENOENT) return false;
             throw std::runtime_error(busy);
         }
         if (!writing) return true;
-        lock.fd=openat(dir.fd,".mmb-data.lock",O_WRONLY|O_CREAT|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
+        lock.fd=openat(dir.fd,cookies?cookieLock:".mmb-data.lock",O_WRONLY|O_CREAT|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
         struct stat status{};
         struct flock range{};
         range.l_type=F_WRLCK;
         range.l_whence=SEEK_SET;
-        if (lock.fd<0 || fstat(lock.fd,&status) || !S_ISREG(status.st_mode) ||
-                status.st_nlink!=1 || fcntl(lock.fd,F_SETLK,&range)) throw std::runtime_error(busy);
+        if (lock.fd<0 || fstat(lock.fd,&status) || !S_ISREG(status.st_mode) || status.st_nlink!=1)
+            throw std::runtime_error(busy);
+        for (int i=0;fcntl(lock.fd,F_SETLK,&range);++i) {
+            if (!cookies || i==100 || (errno!=EACCES && errno!=EAGAIN)) throw std::runtime_error(busy);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
         return true;
     }
     template<class Fn> void each(Fn fn) {
@@ -166,26 +193,37 @@ struct Directory {
             fn(std::string(entry->d_name));
         }
     }
-    std::uint64_t inspect(const std::string& name,bool remove) {
+    std::uint64_t inspect(const std::string& name,bool remove,std::string* cookies=nullptr) {
         struct stat info{};
         if (fstatat(dir.fd,name.c_str(),&info,AT_SYMLINK_NOFOLLOW)) {
             if (errno==ENOENT) return 0;
             throw std::runtime_error(busy);
         }
-        if (!S_ISREG(info.st_mode) || info.st_nlink!=1) return 0;
+        if (!S_ISREG(info.st_mode) || info.st_nlink!=1) {
+            if (cookies) throw std::runtime_error(busy);
+            return 0;
+        }
         File file{openat(dir.fd,name.c_str(),O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)};
         if (file.fd<0) {
             if (errno==ENOENT) return 0;
             throw std::runtime_error(busy);
         }
-        if (fstat(file.fd,&info) || !S_ISREG(info.st_mode) || info.st_nlink!=1) return 0;
+        if (fstat(file.fd,&info) || !S_ISREG(info.st_mode) || info.st_nlink!=1) {
+            if (cookies) throw std::runtime_error(busy);
+            return 0;
+        }
         auto match=[&](off_t offset,std::string_view marker) {
             char buf[16];
             return pread(file.fd,buf,marker.size(),offset)==ssize_t(marker.size()) &&
                     std::string_view(buf,marker.size())==marker;
         };
         auto size=info.st_size;
-        if (!match(0,magic) && (size<off_t(legacy.size()*2) || !match(size-legacy.size(),legacy))) return 0;
+        if (cookies) {
+            if (size<0 || size>off_t(max_profile_size)) throw std::runtime_error(busy);
+            cookies->resize(size);
+            if (pread(file.fd,cookies->data(),size,0)!=size || !cookies->starts_with(cookieMagic))
+                throw std::runtime_error(busy);
+        } else if (!match(0,magic) && (size<off_t(legacy.size()*2) || !match(size-legacy.size(),legacy))) return 0;
         if (remove) {
             struct stat current{};
             if (fstatat(dir.fd,name.c_str(),&current,AT_SYMLINK_NOFOLLOW) ||
@@ -196,6 +234,20 @@ struct Directory {
     }
 };
 #endif
+#include "cookie_store.inc"
+}
+
+CookieSync cookieStore(const fs::path& directory) {
+    if (!directory.is_absolute()) return nullptr;
+    fs::create_directories(directory);
+    cookieDirectory=directory;
+    return syncCookies;
+}
+
+void erasePersistentCookies(const fs::path& directory) {
+    Directory dir;
+    std::string contents;
+    if (dir.open(directory,true,true)) dir.inspect(cookieName,true,&contents);
 }
 
 Usage list(const fs::path& directory) {

@@ -54,6 +54,7 @@ constexpr auto usage=R"(用法  mmb [选项] [网址]
   --list                      列出书签
   --site-data                 列出本机 localStorage 来源和字节数，默认不列出
   --clear-site-data 来源      删除指定来源的 localStorage，默认不删除
+  --clear-persistent-cookies  清除当前配置目录中所有网站的持久 Cookie，默认不清除
                               复制列表中的完整来源，两项均只可搭配配置路径和诊断选项
   --import 文件               导入并替换本地配置
   --export 文件               导出配置，不包含同步凭据
@@ -74,6 +75,7 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
 附件示例  mmb --timeout 60 --download ./report.bin https://example.org/report.bin
 查看示例  mmb --config ./settings.mmb --site-data
 清理示例  mmb --config ./settings.mmb --clear-site-data https://example.org
+清理示例  mmb --config ./settings.mmb --clear-persistent-cookies
 )";
 }
 
@@ -99,7 +101,7 @@ Request command(int argc,char** argv) {
     Request req;
     if (argc==1) { std::cout<<usage; return {}; }
     bool pull=false,push=false,list=false,open=false;
-    bool siteAction=false,otherAction=false;
+    bool siteAction=false,otherAction=false,clearCookies=false;
     std::string clearSite;
     std::optional<int> zoom;
     std::optional<std::string> home;
@@ -119,10 +121,11 @@ Request command(int argc,char** argv) {
             continue;
         }
         if (opt=="--config") { path=value(); continue; }
-        if (opt=="--site-data" || opt=="--clear-site-data") {
+        if (opt=="--site-data" || opt=="--clear-site-data" || opt=="--clear-persistent-cookies") {
             if (siteAction) throw std::runtime_error("Choose one website data operation");
             siteAction=true;
             if (opt=="--clear-site-data") clearSite=value();
+            clearCookies=opt=="--clear-persistent-cookies";
             continue;
         }
         otherAction=true;
@@ -151,7 +154,11 @@ Request command(int argc,char** argv) {
         if (otherAction) throw std::runtime_error("Website data commands only accept --config and diagnostics");
         auto storage=fs::absolute(path.empty()?default_path():path).parent_path()/"LocalStorage";
         log_line("Local storage only, no navigation or settings changes",true);
-        if (clearSite.empty()) {
+        if (clearCookies) {
+            log_line("Clearing persistent cookies for all sites in this profile directory");
+            sites::erasePersistentCookies(storage);
+            log_line("Persistent cookies cleared");
+        } else if (clearSite.empty()) {
             log_line("Listing local website data");
             for (const auto& [origin,bytes]:sites::list(storage)) std::cout<<origin<<'\t'<<bytes<<'\n';
         } else {

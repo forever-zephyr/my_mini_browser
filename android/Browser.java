@@ -30,7 +30,7 @@ public final class Browser extends Activity {
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
-    private static native byte[] siteData(byte[] dir,byte[] origin);
+    private static native byte[] siteData(byte[] dir,byte[] origin,boolean clearCookies);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
@@ -670,17 +670,29 @@ public final class Browser extends Activity {
                 }).show()).show();
     }
     private void websiteData(String remove) {
+        websiteData(remove,false);
+    }
+    private void websiteData(String remove,boolean clearCookies) {
         files.execute(()->{
             try {
-                if (remove!=null) {
-                    siteData(dir,utf(remove));
+                if (clearCookies) {
+                    siteData(dir,null,true);
+                } else if (remove!=null) {
+                    siteData(dir,utf(remove),false);
                     // A rotation can replace the Activity while the same pages survive.
                     ui.post(()->pages.storageCleared(remove));
                 }
-                String summary=new String(siteData(dir,null),UTF_8);
+                String summary=new String(siteData(dir,null,false),UTF_8);
                 ui.post(()->{
                     if (isDestroyed() || isFinishing()) return;
+                    if (clearCookies) notice("已清除所有网站的持久 Cookie");
                     AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("网站数据 · 本机存储")
+                        .setNeutralButton("清除持久 Cookie…",(d,k)->new AlertDialog.Builder(this)
+                            .setTitle("清除所有网站的持久 Cookie？")
+                            .setMessage("这可能需要重新登录。页面内的会话 Cookie、localStorage 和书签会保留。"
+                                +"打开的页面可以再次保存数据。")
+                            .setNegativeButton("取消",null)
+                            .setPositiveButton("清除数据",(a,b)->websiteData(null,true)).show())
                         .setNegativeButton("关闭",null);
                     if (summary.isEmpty()) dialog.setMessage("暂无网站本地存储数据");
                     else {

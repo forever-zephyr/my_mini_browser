@@ -1,5 +1,27 @@
 // This fragment is inserted inside namespace mbnet. Both document.cookie and
 // HTTP must use the same host-only flag, path and expiry in curl's shared jar.
+static void (*profileSync)(void*) = nullptr;
+extern "C" void mmbCookieProfile(void (*sync)(void*)) { profileSync = sync; }
+
+static void syncProfile(CURL* handle)
+{
+    if (!profileSync) return;
+    WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
+    profileSync(handle);
+}
+
+// Response headers arrive while curl owns the network handle. Read the
+// shared jar through a different, idle handle before notifying the page.
+void syncResponseCookies(CURLSH* share)
+{
+    if (!profileSync || !share) return;
+    CURL* reader = curl_easy_init();
+    if (!reader) return;
+    if (curl_easy_setopt(reader, CURLOPT_SHARE, share) == CURLE_OK)
+        syncProfile(reader);
+    curl_easy_cleanup(reader);
+}
+
 static std::string formatForCurl(const ::net::CanonicalCookie& entry, base::Time now)
 {
     // Zero means "until the end of the session" in the Netscape format.

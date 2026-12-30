@@ -220,6 +220,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
         throw std::runtime_error("Application cache unavailable");
     if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1) ||
         setenv("MMB_CA_FILE", (path + "/roots.pem").c_str(), 1)) throw std::runtime_error("Storage unavailable");
+    mmbCookieProfile(mini::sites::cookieStore(path));
     mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!createTab()) throw std::runtime_error("Engine initialization failed");
@@ -296,11 +297,12 @@ API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
 }
 #include "shared-frame.inc"
 
-API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyteArray origin) try {
+API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyteArray origin,jboolean clearCookies) try {
     const auto path=mini::fs::path(from(env,folder));
     if (!path.is_absolute()) throw std::runtime_error("Storage unavailable");
     std::string rows;
-    if (origin) mini::sites::erase(path,from(env,origin));
+    if (clearCookies) mini::sites::erasePersistentCookies(path);
+    else if (origin) mini::sites::erase(path,from(env,origin));
     else for (const auto& [site,size]:mini::sites::list(path))
         rows+=site+'\t'+std::to_string(size)+'\n';
     return bytes(env,rows);

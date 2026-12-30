@@ -1,0 +1,108 @@
+// Included in site_files.cpp. One page process owns one shared curl jar.
+// The engine calls us under its recursive CURL_LOCK_DATA_COOKIE mutex.
+fs::path cookieDirectory;
+struct CookieRow {
+    std::string line;
+    std::int64_t expires{};
+    std::size_t expiryOffset{};
+    std::string expired() const {
+        return line.substr(0,expiryOffset)+"1"+line.substr(line.find('\t',expiryOffset));
+    }
+};
+using CookieRows=std::map<std::string,CookieRow>;
+
+// curl's seven fields include both the host-only flag and the exact path.
+// HttpOnly and Secure are properties of a record, not part of its identity.
+bool parseRow(std::string_view line,CookieRows& rows,std::int64_t now,bool disk) {
+    if (line.empty() || line.size()>16384 || line.find_first_of("\r\n\0",0,3)!=line.npos) return false;
+    std::string_view fields[7],rest=line;
+    for (int i=0;i<6;++i) {
+        auto end=rest.find('\t');
+        if (end==rest.npos) return false;
+        fields[i]=rest.substr(0,end);
+        rest.remove_prefix(end+1);
+    }
+    fields[6]=rest;
+    auto host=fields[0];
+    if (host.starts_with("#HttpOnly_")) host.remove_prefix(10);
+    auto flag=[](auto s){return s=="TRUE" || s=="FALSE";};
+    if (host.empty() || host.front()=='#' || host.find_first_of(" /\\")!=host.npos ||
+            !flag(fields[1]) || !fields[2].starts_with('/') || !flag(fields[3]) ||
+            fields[5].empty() || fields[6].find('\t')!=rest.npos) return false;
+    std::int64_t expiry{};
+    auto end=fields[4].data()+fields[4].size();
+    auto parsed=std::from_chars(fields[4].data(),end,expiry);
+    if (parsed.ec!=std::errc{} || parsed.ptr!=end || expiry<0 || (disk && !expiry)) return false;
+    if (expiry && expiry<=now) return true;
+    std::string key(host);
+    for (auto i:{1,2,5}) key.append("\t").append(fields[i]);
+    return rows.emplace(std::move(key),CookieRow{std::string(line),expiry,
+                        std::size_t(fields[4].data()-line.data())}).second;
+}
+
+bool snapshot(CURL* handle,CookieRows& rows,std::int64_t now) {
+    curl_slist* list=nullptr;
+    if (curl_easy_getinfo(handle,CURLINFO_COOKIELIST,&list)!=CURLE_OK) return false;
+    std::unique_ptr<curl_slist,decltype(&curl_slist_free_all)> owned(list,curl_slist_free_all);
+    for (auto* item=list;item;item=item->next)
+        if (!parseRow(item->data,rows,now,false)) return false;
+    return true;
+}
+
+void syncCookies(void* handle) noexcept try {
+    static CookieRows previous;
+    const auto now=std::time(nullptr);
+    CookieRows live,disk;
+    if (!snapshot(handle,live,now)) return;
+    Directory dir;
+    if (!dir.open(cookieDirectory,true,true)) return;
+    std::string bytes;
+    if (dir.inspect(cookieName,false,&bytes)) {
+        std::string_view input(bytes);
+        input.remove_prefix(cookieMagic.size());
+        while (!input.empty()) {
+            auto end=input.find('\n');
+            if (end==input.npos || !parseRow(input.substr(0,end),disk,now,true)) return;
+            input.remove_prefix(end+1);
+        }
+    }
+    // Only changes since this process last synchronized can affect disk.
+    // A stale tab must not recreate a setting cleared in another process.
+    for (const auto& [key,old]:previous) {
+        if (old.expires && !live.contains(key)) {
+            auto current=disk.find(key);
+            if (current!=disk.end() && (old.expires>now || old.line==current->second.line))
+                disk.erase(current);
+        }
+    }
+    for (const auto& [key,row]:live) {
+        auto old=previous.find(key);
+        if (old!=previous.end() && old->second.line==row.line) continue;
+        if (row.expires) disk[key]=row;
+        else if (old!=previous.end() && old->second.expires) disk.erase(key);
+    }
+    std::string data(cookieMagic);
+    for (const auto& [key,row]:disk) {
+        if (data.size()+row.line.size()+1>max_profile_size) return;
+        data.append(row.line).append("\n");
+    }
+    if (disk.empty()) {
+        if (!bytes.empty()) dir.inspect(cookieName,true,&bytes);
+    } else if (data!=bytes) replace_file(cookieDirectory/cookieName,data);
+
+    // Apply external changes one key at a time. Clearing the entire curl jar
+    // here would also discard this process's session-only settings.
+    for (const auto& [key,row]:live)
+        if (row.expires && !disk.contains(key))
+            curl_easy_setopt(handle,CURLOPT_COOKIELIST,row.expired().c_str());
+    for (const auto& [key,row]:disk) {
+        auto current=live.find(key);
+        if (current==live.end() || (current->second.expires && current->second.line!=row.line))
+            curl_easy_setopt(handle,CURLOPT_COOKIELIST,row.line.c_str());
+    }
+    CookieRows applied;
+    if (snapshot(handle,applied,now)) previous.swap(applied);
+} catch (const std::exception&) {
+    // A busy, inaccessible or unrecognized store leaves the in-memory jar
+    // usable. No exception or cookie value may cross the engine boundary.
+}

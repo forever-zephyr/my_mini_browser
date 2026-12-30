@@ -1,7 +1,7 @@
 // Modal owner for the native list. The normal host message loop continues
 // polling page events while the list and its confirmation are open.
 struct SiteDialog {
-    static constexpr int rows=301, clear=302, caption=303;
+    static constexpr int rows=301, clear=302, caption=303, cookies=304;
     std::vector<std::string> origins;
     mini::fs::path directory=config.parent_path()/L"LocalStorage";
 
@@ -63,6 +63,7 @@ struct SiteDialog {
             control(dialog,L"LISTBOX",L"",WS_BORDER|WS_TABSTOP|WS_VSCROLL|WS_HSCROLL|
                 LBS_NOINTEGRALHEIGHT|LBS_NOTIFY,rows,gap,gap+px(30),width,bottom-px(30)-2*gap);
             control(dialog,L"BUTTON",L"清除所选…",WS_TABSTOP,clear,gap,bottom,px(128),px(34));
+            control(dialog,L"BUTTON",L"清除持久 Cookie…",WS_TABSTOP,cookies,gap+px(138),bottom,px(168),px(34));
             control(dialog,L"BUTTON",L"关闭",WS_TABSTOP|BS_DEFPUSHBUTTON,IDCANCEL,
                     bounds.right-gap-px(88),bottom,px(88),px(34));
             reinterpret_cast<SiteDialog*>(data)->populate(dialog);
@@ -71,6 +72,16 @@ struct SiteDialog {
         }
         if (msg==WM_CLOSE || (msg==WM_COMMAND && LOWORD(w)==IDCANCEL)) {
             EndDialog(dialog,0);
+            return TRUE;
+        }
+        if (msg==WM_COMMAND && LOWORD(w)==cookies) {
+            auto* owner=reinterpret_cast<SiteDialog*>(GetWindowLongPtrW(dialog,DWLP_USER));
+            if (MessageBoxW(dialog,L"这会清除当前配置中所有网站的持久 Cookie，可能需要重新登录。\n"
+                            L"保留页面内的会话 Cookie、localStorage 和书签。打开的页面可以再次保存数据。",
+                            L"清除所有网站的持久 Cookie？",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES) {
+                mini::sites::erasePersistentCookies(owner->directory);
+                SetDlgItemTextW(dialog,caption,L"已清除所有网站的持久 Cookie。");
+            }
             return TRUE;
         }
         if (msg==WM_COMMAND && LOWORD(w)==clear) {
@@ -87,7 +98,7 @@ struct SiteDialog {
     void show() {
         struct alignas(DWORD) Blank { DLGTEMPLATE frame; WORD menu,kind,title; } layout{};
         layout.frame.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER;
-        layout.frame.cx=310;
+        layout.frame.cx=340;
         layout.frame.cy=176;
         if (DialogBoxIndirectParamW(GetModuleHandleW(nullptr),&layout.frame,window,handle,
                                     reinterpret_cast<LPARAM>(this))==-1)

@@ -51,6 +51,9 @@ def verify_network(path):
         sys.exit(f"Missing updated DOM cookie writer in {path}")
     print("DOM cookie writer from boundary-13.obj:", path, flush=True)
     if path.name == "MyMiniBrowser.exe":
+        if not any(" mmbCookieProfile " in line and "boundary-13.obj" in line for line in table):
+            sys.exit("Missing browser cookie profile bridge")
+        print("Cookie profile from boundary-13.obj:", path, flush=True)
         if not any(" mmbPageVisible " in line and "boundary-1.obj" in line for line in table):
             sys.exit("Missing GUI page visibility bridge")
         print("Page visibility from boundary-1.obj:", path, flush=True)

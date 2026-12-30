@@ -3,10 +3,17 @@
 #include <cstdint>
 #include <map>
 
+// Register the profile callback before mbInit. The standalone engine checks
+// have no browser profile and leave the default in-memory jar untouched.
+extern "C" void mmbCookieProfile(void (*sync)(void*));
+
 namespace mini::sites {
 // Storage is grouped by protocol, host and effective port. Never expose file
 // names, partition identifiers or the keys and values to the user interface.
 using Usage = std::map<std::string, std::uint64_t>;
 Usage list(const fs::path& directory);
 void erase(const fs::path& directory, const std::string& origin);
+using CookieSync = void (*)(void*);
+CookieSync cookieStore(const fs::path& directory);
+void erasePersistentCookies(const fs::path& directory);
 }

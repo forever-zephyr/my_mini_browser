@@ -4,12 +4,14 @@
 #include "mbvip/core/mb.h"
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <iostream>
 #include <memory>
 #include <unistd.h>
 #include "../core/navigation.hpp"
 #include "../core/attachment.hpp"
+#include "../core/site_files.hpp"
 #include <optional>
 
 namespace {
@@ -103,6 +105,8 @@ int render() {
     if (abi>=4) mini::log_line("Page TCP bind restricted, outbound TCP ports: "+
         (page.request.tcp_ports.any()?std::to_string(page.request.tcp_ports.count()):std::string("unrestricted")),true);
     if (abi>=6) mini::log_line("Page signals and abstract Unix socket connections scoped",true);
+    if (auto storage=std::getenv("MMB_STORAGE_DIR"))
+        mmbCookieProfile(mini::sites::cookieStore(storage));
     mbInit(nullptr);
     mbWebView view=mbCreateWebView();
     if (!view) throw std::runtime_error("View creation failed");

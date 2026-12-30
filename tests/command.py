@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
     for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
                  "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download",
-                 "--site-data", "--clear-site-data", "--allow-tcp-port"]:
+                 "--site-data", "--clear-site-data", "--clear-persistent-cookies", "--allow-tcp-port"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
         assert b"[debug]" in call(flag, "-color", "--list").stderr
@@ -94,6 +94,35 @@ with tempfile.TemporaryDirectory() as folder:
     assert invalid.read_bytes() == b'unrelated' and sites('--site-data').stdout == b''
     assert alternate.read_bytes() == backup.read_bytes()
     print('Per-origin cleanup respects writer lock, formats, unrelated files, directories and links')
+    clear_cookies = '--clear-persistent-cookies'
+    for other in ['--site-data', '--list', 'https://example.org', clear_cookies]:
+        sites(clear_cookies, other, ok=False)
+    jar = storage/'persistent.cookies'
+    unrelated = storage/'sample'
+    marker = b'MMBC1\n'
+    jar.write_bytes(b'unrelated')
+    sites(clear_cookies, ok=False)
+    assert jar.read_bytes() == b'unrelated'
+    jar.rename(unrelated)
+    jar.symlink_to(unrelated)
+    sites(clear_cookies, ok=False)
+    assert jar.is_symlink() and unrelated.read_bytes() == b'unrelated'
+    jar.unlink()
+    jar.write_bytes(marker)
+    os.link(jar, storage/'extra-link')
+    sites(clear_cookies, ok=False)
+    (storage/'extra-link').unlink()
+    with (storage/'.mmb-cookies.lock').open('ab') as guard:
+        fcntl.lockf(guard, fcntl.LOCK_EX)
+        assert b'busy' in sites(clear_cookies, ok=False).stderr
+    assert jar.read_bytes() == marker
+    sites(clear_cookies, path=elsewhere/'profile', ok=False)
+    assert jar.is_file()
+    sites(clear_cookies)
+    sites(clear_cookies)
+    assert not jar.exists() and unrelated.read_bytes() == b'unrelated'
+    assert invalid.read_bytes() == b'unrelated' and alternate.read_bytes() == backup.read_bytes()
+    print('Persistent cookie cleanup respects profile, writer lock, marker, links and neighboring files')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
                  ["--allow-tcp-port"], ["--allow-tcp-port","443","--list"],
                  ["--allow-tcp-port","443","--site-data"],

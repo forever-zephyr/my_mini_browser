@@ -41,14 +41,10 @@ namespace mbnet {""")
         return;
     if (curl_easy_setopt(handle, CURLOPT_SHARE, m_curlShareHandle) == CURLE_OK) {
         WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
+        syncProfile(handle);
         if (mayUpdateFromScript(handle, *entry, url.ProtocolIs("https")) &&
-            curl_easy_setopt(handle, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK) {
-            const std::string path = getCookieJarFullPath();
-            if (!path.empty()) {
-                curl_easy_setopt(handle, CURLOPT_COOKIEJAR, path.c_str());
-                curl_easy_setopt(handle, CURLOPT_COOKIELIST, "FLUSH");
-            }
-        }
+            curl_easy_setopt(handle, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK)
+            syncProfile(handle);
     }
     curl_easy_cleanup(handle);""")
     replace("if (domainMatch(domain, info->url.Host().Utf8()))",
@@ -58,5 +54,39 @@ namespace mbnet {""")
             addMatchingCurlCookie(cookieLine, domain, path, cookiesBuilder, false, url.ProtocolIs("https"));""")
     replace("addMatchingCurlCookie(cookie, domain, path, cookiesBuilder, httponly);",
             'addMatchingCurlCookie(cookie, domain, path, cookiesBuilder, httponly, url.ProtocolIs("https"));')
+    begin = source.index("void WebCookieJarImpl::flushCurlCookie(CURL* curl)")
+    end = source.index("\n}", begin)
+    replace(source[begin:end], """void WebCookieJarImpl::flushCurlCookie(CURL* curl)
+{
+    if (curl && curl_easy_setopt(curl, CURLOPT_SHARE, m_curlShareHandle) == CURLE_OK)
+        syncProfile(curl);""")
+    begin = source.index("void setCookiePath(CURL* handle, std::string cookieJarPath)")
+    end = source.index("\n}", begin)
+    replace(source[begin:end], """void setCookiePath(CURL* handle, std::string)
+{
+    curl_easy_setopt(handle, CURLOPT_COOKIEFILE, "");
+    syncProfile(handle);""")
+    replace('    curl_easy_setopt(handle, CURLOPT_COOKIESESSION, 1);\n'
+            '    curl_easy_setopt(handle, CURLOPT_COOKIELIST, "RELOAD");\n', "")
+    if "CURLOPT_COOKIEJAR" in source:
+        raise ValueError("Review unexpected file-backed cookie jar")
+    path.write_bytes(source.encode("latin1"))
+
+    # Already part of the shared network boundary in view_defaults.py.
+    path = root / "mbnet/WebURLLoaderManager.cpp"
+    source = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+    begin = source.index("static std::string getDefaultCookiesFullpath()")
+    end = source.index("\n}", begin)
+    replace(source[begin:end], """void syncResponseCookies(CURLSH* share);
+
+static std::string getDefaultCookiesFullpath()
+{
+    return {};""")
+    replace("    job->m_hasCallResponse = true;", """    if (totalSize >= 11 && curl_strnequal(ptr, "Set-Cookie:", 11)) {
+        CURLSH* share = job->m_pageNetExtraData ? job->m_pageNetExtraData->getCurlShareHandle() : nullptr;
+        if (!share) share = WebURLLoaderManager::sharedInstance()->getCurlShareHandle();
+        syncResponseCookies(share);
+    }
+    job->m_hasCallResponse = true;""")
     path.write_bytes(source.encode("latin1"))
     return name
