@@ -2374,7 +2374,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2405,16 +2405,34 @@ try:
             install_test_copy(Path(temp))
     else:
         assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
-    if os.getenv('MMB_PUBLIC_SITES')=='true':
+    if os.getenv('MMB_PUBLIC_SITES')=='true' or os.getenv('MMB_UI_SUITE') == 'trust':
+        trust = os.getenv('MMB_UI_SUITE') == 'trust'
+        def check_bundle():
+            files = adb('shell', 'ls', '-A', '/data/user/0/'+package+'/files').splitlines()
+            remaining = sorted({'roots.pem', 'roots.tmp'}.intersection(files))
+            print('On-disk copies of system roots', remaining, flush=True)
+            return remaining
         start()
         find('0.1.0-dev  ·  Mini Browser',100)
+        if trust:
+            initial = check_bundle()
+            first = processes()
+            assert set(first) == {'host', 'page0'}
         for url, title in [('https://example.org/', 'Example Domain'),
                            ('https://www.iana.org/help/example-domains', 'Example Domains')]:
+            if trust and title == 'Example Domains':
+                pair = new_tab()
+                assert set(pair) == {'host', 'page0', 'page1'} and first.items() <= pair.items()
             visit(url)
             heading = find('0.1.0-dev  ·  '+title,65)
             assert heading.get('text','').endswith('·  '+title)
             assert find('android.widget.EditText').get('text')==url
             print('Public Android HTTPS address and title verified',url,flush=True)
+        if trust:
+            assert processes() == pair
+            final = check_bundle()
+            assert not initial and not final, 'System roots should stay in memory'
+            print('Two live Android page services loaded HTTPS without a shared certificate file', flush=True)
         sys.exit(0)
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
         server.seen = server.submitted = False
