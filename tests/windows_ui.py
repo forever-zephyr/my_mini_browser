@@ -154,6 +154,20 @@ def low_label(path):
     return security_entries(path, label=True) == (True,)
 
 
+def file_dacl(path):
+    # Snapshot the file's DACL independently of the named ACL query. Compare
+    # the complete descriptor in memory, never log its account identifiers.
+    read = ct.WinDLL('advapi32', use_last_error=True).GetFileSecurityW
+    read.argtypes = [wt.LPCWSTR, wt.DWORD, wt.LPVOID, wt.DWORD, ct.POINTER(wt.DWORD)]
+    size = wt.DWORD()
+    if read(str(path), 4, None, 0, ct.byref(size)) or ct.get_last_error() != 122:
+        raise ct.WinError(ct.get_last_error())
+    data = ct.create_string_buffer(size.value)
+    if not read(str(path), 4, data, len(data), ct.byref(size)):
+        raise ct.WinError(ct.get_last_error())
+    return data.raw[:size.value]
+
+
 def website_grants(path):
     # ACCESS_ALLOWED_ACE, null authority and MMB storage tag, format 1.
     return sum(item[0] == 0 and item[10:20] == bytes(6)+b'\x01BMM'
@@ -790,13 +804,20 @@ if sys.argv[2:] == ['preferences']:
                 if 'reopen' in steps:
                     assert all(low_label(item) and website_grants(item) == (2 if item.is_dir() else 1)
                                for item in legacy)
+                    assert original.samefile(linked) and original.stat().st_nlink == 2
+                    assert file_dacl(original) == file_dacl(linked)
                     changed = []
                     for item in retained:
                         low = low_label(item)
                         current = security_entries(item)
-                        if low or current != previous[item]:
+                        same = file_dacl(item) == descriptors[item]
+                        if low or current != previous[item] or not same:
                             changed.append((item.name, 'low', low, 'entry counts', len(previous[item]),
-                                            len(current), 'website grants', website_grants(item)))
+                                            len(current), 'website grants', website_grants(item),
+                                            'descriptor identical', same,
+                                            'flags before/after', [a[1] for a in previous[item]],
+                                            [a[1] for a in current], 'same except flags',
+                                            [a[:1]+a[2:] for a in previous[item]] == [a[:1]+a[2:] for a in current]))
                     assert not changed, changed
                     print('Earlier cookie file and locks upgraded, unrelated ACLs and labels unchanged', flush=True)
                 for step in steps:
@@ -857,6 +878,9 @@ if sys.argv[2:] == ['preferences']:
                     retained = [root.parent, other, original, linked]
                     assert all(not low_label(item) for item in retained)
                     previous = {item: security_entries(item) for item in retained}
+                    descriptors = {item: file_dacl(item) for item in retained}
+                    assert original.samefile(linked) and original.stat().st_nlink == 2
+                    assert descriptors[original] == descriptors[linked]
             finally:
                 if app.poll() is None:
                     app.kill()
