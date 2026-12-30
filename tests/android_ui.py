@@ -1520,6 +1520,9 @@ try:
                 visit(url)
                 find('·  Prefs-OK', 35, stop='Prefs-error-')
                 assert find('android.widget.EditText').get('text') == url
+                visit('http://127.0.0.1:8767/reader/book')
+                find('·  Chapter-OK', 35, stop='Chapter-error-')
+                assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/reader/next'
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage':

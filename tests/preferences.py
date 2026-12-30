@@ -42,14 +42,46 @@ document = b'''<!doctype html><meta charset=utf-8><title>Reader</title>
 })().catch(() => document.title='Prefs-error-exception');
 </script>'''
 
+# A second visit follows real document navigations. Leave Path off the font
+# setting so the default comes from /reader/book. Max-Age takes precedence
+# over Expires irrespective of the order in which the attributes are written.
+pages = {
+    'start': document,
+    'book': b'''<!doctype html><title>Book</title><script>
+      document.cookie = 'mmb_font=size=large; Max-Age=300; Expires=Thu, 01 Jan 1970 00:00:00 GMT';
+      location.replace('/reader/chapter');
+    </script>''',
+    'chapter': b'''<!doctype html><title>Chapter</title><script>
+      (async () => {
+        const prefs = document.cookie.split(';').map(s => s.trim())
+          .filter(s => s.startsWith('mmb_theme=') || s.startsWith('mmb_font=')).sort();
+        if (prefs.join(';') !== 'mmb_font=size=large;mmb_theme=sepia') throw Error();
+        document.cookie = 'mmb_font=; Max-Age=0; Expires=Thu, 31 Dec 2099 00:00:00 GMT';
+        const response = await fetch('/reader/revert');
+        if (!response.ok || (await response.text()) !== 'revert') throw Error();
+        location.replace('/reader/next');
+      })().catch(() => document.title='Chapter-error-restore');
+    </script>''',
+    'next': b'''<!doctype html><title>Next chapter</title><script>
+      const stale = document.cookie.split(';').map(s => s.trim())
+        .some(s => s.startsWith('mmb_theme=') || s.startsWith('mmb_font='));
+      document.title = stale ? 'Chapter-error-reset' : 'Chapter-OK';
+    </script>''',
+}
+
 expected = {
     'start': [],
     'save': ['mmb_font=large', 'mmb_theme=day'],
     'change': ['mmb_font=large', 'mmb_theme=night'],
     'reset': ['mmb_font=normal'],
     'done': [],
+    'book': [],
+    'chapter': ['mmb_font=size=large', 'mmb_theme=sepia'],
+    'revert': ['mmb_theme=sepia'],
+    'next': [],
 }
-updates = {'start': 'mmb_theme=day', 'change': 'mmb_font=normal', 'reset': 'mmb_font=; Max-Age=0'}
+updates = {'start': 'mmb_theme=day', 'change': 'mmb_font=normal', 'reset': 'mmb_font=; Max-Age=0',
+           'book': 'mmb_theme=sepia', 'revert': 'mmb_theme=; Max-Age=0'}
 
 
 class Reader(BaseHTTPRequestHandler):
@@ -62,9 +94,9 @@ class Reader(BaseHTTPRequestHandler):
         matched = pairs == expected[step]
         self.server.observed.append((step, matched))
         print('Reader preferences', step, 'matches', matched, 'pair count', len(pairs), flush=True)
-        body = document if step == 'start' else step.encode()
+        body = pages.get(step, step.encode())
         self.send_response(200)
-        self.send_header('Content-Type', 'text/html' if step == 'start' else 'text/plain')
+        self.send_header('Content-Type', 'text/html' if step in pages else 'text/plain')
         self.send_header('Cache-Control', 'no-store')
         if step in updates:
             self.send_header('Set-Cookie', updates[step] + '; Path=/reader')
@@ -90,8 +122,9 @@ def site():
 
 if __name__ == '__main__':
     with TemporaryDirectory() as root, site() as server:
-        url = f'http://127.0.0.1:{server.server_port}/reader/start'
-        result = run([Path(sys.argv[1]).resolve(), '-d', '--title', '--wait-ms', '2500', '--timeout', '15', url],
-                     cwd=root, env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
-                     timeout=30, stdout=-1, text=True)
-        assert result.returncode == 0 and result.stdout.strip() == 'Prefs-OK', result
+        for page, title in [('start', 'Prefs-OK'), ('book', 'Chapter-OK')]:
+            url = f'http://127.0.0.1:{server.server_port}/reader/{page}'
+            result = run([Path(sys.argv[1]).resolve(), '-d', '--title', '--wait-ms', '2500', '--timeout', '15', url],
+                         cwd=root, env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
+                         timeout=30, stdout=-1, text=True)
+            assert result.returncode == 0 and result.stdout.strip() == title, result

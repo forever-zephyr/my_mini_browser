@@ -268,6 +268,11 @@ if sys.argv[2:] == ['preferences']:
             post(field, WM_KEYDOWN, 13)
             wait('reader preferences', lambda: 'Prefs-' in text(main))
             assert 'Prefs-OK' in text(main) and text(field) == url, ascii(text(main))
+            root = f'http://127.0.0.1:{server.server_port}/reader/'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(root+'book'))
+            post(field, WM_KEYDOWN, 13)
+            wait('next chapter', lambda: 'Chapter-' in text(main))
+            assert 'Chapter-OK' in text(main) and text(field) == root+'next', ascii(text(main))
             post(main, WM_CLOSE)
             assert app.wait(timeout=15) == 0
         finally:
