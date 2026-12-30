@@ -1776,7 +1776,29 @@ with page_directory() as temp:
     subprocess.run(['icacls', profile, '/remove:g', '*S-1-1-0'], check=True, stdout=subprocess.DEVNULL)
     subprocess.run(['icacls', profile, '/grant', '*S-1-1-0:(RA)'], check=True, stdout=subprocess.DEVNULL)
     old = file_dacl(profile)
-    subprocess.run([program, '--check'], env=env, cwd=temp, timeout=60, check=True)
+    check = subprocess.run([program, '--check'], env=env, cwd=temp, timeout=60)
+    if check.returncode:
+        print('Win32 corrected profile startup', check.returncode,
+              ascii((Path(temp)/'gui-check.log').read_text(errors='replace')[-400:]), flush=True)
+        # Only report permission categories on the disposable fixture.
+        subprocess.run(['pwsh', '-NoProfile', '-Command', r"""
+            $sid = [Security.Principal.SecurityIdentifier]
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            function Get-Role($who) {
+                if ($who -eq $user) { return 'self' }
+                foreach ($role in 'LocalSystemSid','BuiltinAdministratorsSid','WorldSid','BuiltinUsersSid',
+                                  'AuthenticatedUserSid','CreatorOwnerSid','BuiltinGuestsSid') {
+                    if ($who.IsWellKnown($role)) { return $role }
+                }
+                return 'other'
+            }
+            $acl = Get-Acl -LiteralPath .\MyMiniBrowser
+            Write-Host 'Profile owner' (Get-Role $acl.GetOwner($sid))
+            foreach ($ace in $acl.GetAccessRules($true,$true,$sid)) {
+                Write-Host 'Profile rule' (Get-Role $ace.IdentityReference) $ace.AccessControlType $ace.IsInherited $ace.PropagationFlags $ace.FileSystemRights
+            }
+        """], cwd=temp, check=True)
+        raise AssertionError('Corrected profile did not open')
     assert file_dacl(profile) == old and (profile/'LocalStorage').is_dir()
     print('Win32 resumed after correction and kept the attributes-only grant', flush=True)
 
