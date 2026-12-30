@@ -1,0 +1,22 @@
+name: Record reusable kernel link inputs
+description: Retain only source-built link inputs with an independently verifiable receipt.
+inputs:
+  tag:
+    description: Content fingerprint from the platform build
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.tag }}
+        path: link-kit/kernel.zip
+        compression-level: 0
+        if-no-files-found: error
+        retention-days: 14
+    - uses: actions/upload-artifact@v4
+      with:
+        name: receipt-${{ inputs.tag }}
+        path: link-receipt.json
+        if-no-files-found: error
+        retention-days: 90

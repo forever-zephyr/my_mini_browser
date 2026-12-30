@@ -63,19 +63,30 @@ def check_private(username, token):
         raise ValueError("Docker Hub repository must already exist and be private")
 
 
-def check_manifest(target, document):
+def check_manifest(expected, document):
     if document.get("artifactType") != MEDIA or document.get("schemaVersion") != 2:
         raise ValueError("Unexpected artifact type")
     layers = document["layers"]
-    expected = {name + ".zip": "sha256:" + row["sha256"] for name, row in read_lock(target).items()}
     actual = {item["annotations"]["org.opencontainers.image.title"]: item["digest"] for item in layers}
     if len(layers) != len(expected) or actual != expected:
         raise ValueError("OCI layers do not match the repository lock")
 
 
 def registry(target, publish=False, local=False):
+    expected = {name + ".zip": "sha256:" + row["sha256"] for name, row in read_lock(target).items()}
+    transfer(key(target), CACHE, expected, publish, local)
+
+
+def transfer(tag, folder, expected, publish=False, local=False):
+    def validate(path):
+        if {p.name for p in path.iterdir()} != set(expected):
+            raise ValueError("Unexpected files in " + str(path))
+        for name, value in expected.items():
+            if (path / name).is_symlink() or "sha256:" + digest(path / name) != value:
+                raise ValueError("Digest mismatch for " + name)
+        print("Verified", len(expected), "OCI files for", tag, flush=True)
     repository = LOCAL if local else HUB
-    ref = repository + ":" + key(target)
+    ref = repository + ":" + tag
     with tempfile.TemporaryDirectory() as tmp:
         config = str(Path(tmp).resolve() / "config.json")
         options = ["--plain-http"] if local else ["--registry-config", config]
@@ -84,23 +95,23 @@ def registry(target, publish=False, local=False):
                     os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"):
                 raise ValueError("Docker Hub access requires a manual run on main")
             username = os.environ.get("DOCKERHUB_USERNAME") or "foreverzephyr"
-            token = os.environ.pop("DOCKERHUB_TOKEN")
+            token = os.environ.get("DOCKERHUB_TOKEN")
             check_private(username, token)
             subprocess.run(["oras", "login", "--registry-config", config, "-u", username,
                             "--password-stdin", "docker.io"], input=token.encode(), check=True, timeout=60)
         if publish:
-            verify_all(target)
-            files = [name + ".zip:application/zip" for name in sorted(read_lock(target))]
+            validate(folder)
+            files = [name + ":application/zip" for name in sorted(expected)]
             subprocess.run(["oras", "push", *options, "--artifact-type", MEDIA, ref, *files],
-                           cwd=CACHE, check=True, timeout=600)
+                           cwd=folder, check=True, timeout=600)
         raw = Path(tmp) / "manifest.json"
         subprocess.run(["oras", "manifest", "fetch", *options, "-o", raw, ref], check=True, timeout=60)
-        check_manifest(target, json.loads(raw.read_bytes()))
+        check_manifest(expected, json.loads(raw.read_bytes()))
         pinned = repository + "@sha256:" + digest(raw)
         print("Verified registry manifest", pinned, flush=True)
-        destination = Path(tmp) / "readback" if publish else CACHE
+        destination = Path(tmp) / "readback" if publish else folder
         subprocess.run(["oras", "pull", *options, "-o", destination, pinned], check=True, timeout=600)
-        verify_all(target, destination)
+        validate(destination)
 
 
 def restore(target, source):

@@ -1,0 +1,185 @@
+"""Cache link inputs only. Always rebuild the application and run its checks."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from kernel_inputs import TARGETS, api, digest, key, unpack
+from kernel_store import restore, transfer
+
+KIT = Path("link-kit")
+RECEIPT = Path("link-receipt.json")
+
+
+def fingerprint(target, tools):
+    # Include new patch modules by default. Host sources are compiled on every hit.
+    paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name != "notices.py")
+    paths += sorted(Path("core").glob("*.hpp")) + sorted(Path("core").glob("*.inc"))
+    workflows = ["kernel", "snapshot"] if target == "windows" else ["ports", "relink", "elf-v8"]
+    paths += [Path(".github/workflows") / (name + ".yml") for name in workflows]
+    inputs = {p.as_posix(): digest(p) for p in paths}
+    identity = dict(target=target, baseline=key(target), tools=tools, files=inputs)
+    value = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    return "link-" + target + "-" + value
+
+
+def toolchain(target):
+    tools = {"runner": os.getenv("ImageOS", os.name)}
+    if target == "windows":
+        compiler = "clang-cl"
+        for item in ("VCToolsVersion", "WindowsSDKVersion"):
+            tools[item] = os.environ[item]
+    elif target == "android":
+        ndk = Path(os.environ["ANDROID_NDK_HOME"])
+        compiler = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+        tools["ndk"] = digest(ndk / "source.properties")
+    else:
+        compiler = "clang"
+        tools["libc"] = subprocess.check_output(["ldd", "--version"], text=True).splitlines()[0]
+    tools["cc"] = subprocess.check_output([compiler, "--version"], text=True)
+    return tools
+
+
+def files(target):
+    # Collect before linking. Never archive a profile, a signing key or a linked application.
+    paths = [Path("net")]
+    if target == "windows":
+        combined = Path("combined")
+        paths += [combined / f"boundary-{i}.obj" for i in range(17)]
+        paths += [combined / f"part{i}.lib" for i in range(12)]
+        paths += [combined / f"kernel{i}.{suffix}" for i in range(20) for suffix in ("lib", "txt", "network")]
+        paths += list(combined.glob("kernel*.defaults"))
+        paths += [combined / item for item in ("pipe-check.obj", "setup-isolate-deserialize.obj",
+                  "snapshot-external.obj", "YY_Thunks_x64.obj", "embedded.S", "snapshot_blob.bin",
+                  "icudtl.dat", "mb.h", "curl")]
+    else:
+        paths += [Path(f"kernel{i}.a") for i in range(21)]
+        paths += [Path(f"errors{i}.json") for i in range(20)]
+        paths += [Path(name) for name in ("page.o", "compiled/part20.txt", "compiled/errors20.json",
+                                         "libminiv8.a", "members.tsv", "runtime.sha256", "fonts")]
+    for path in paths:
+        if not path.exists():
+            raise FileNotFoundError(path)
+        for member in sorted(path.rglob("*")) if path.is_dir() else [path]:
+            if member.is_file():
+                if member.is_symlink() or member.suffix.lower() in (".key", ".p12", ".jks", ".apk", ".pem"):
+                    raise ValueError("Unexpected cache member " + str(member))
+                yield member
+
+
+def pack(target, tag):
+    KIT.mkdir()
+    path = KIT / "kernel.zip"
+    with ZipFile(path, "w", ZIP_DEFLATED, compresslevel=3, strict_timestamps=False) as z:
+        for member in files(target):
+            z.write(member, member.as_posix())
+    receipt = dict(tag=tag, run=os.environ["GITHUB_RUN_ID"], commit=os.environ["GITHUB_SHA"],
+                   sha256=digest(path), baseline=key(target))
+    RECEIPT.write_text(json.dumps(receipt, sort_keys=True) + "\n")
+    print("Packed link inputs", receipt, path.stat().st_size, flush=True)
+
+
+def download(item, member):
+    with tempfile.TemporaryDirectory() as tmp:
+        outer = Path(tmp) / "download.zip"
+        api(f"artifacts/{item['id']}/zip", outer)
+        if "sha256:" + digest(outer) != item["digest"]:
+            raise ValueError("Actions ZIP digest mismatch")
+        with ZipFile(outer) as z:
+            if z.namelist() != [member.name]:
+                raise ValueError("Unexpected Actions ZIP members")
+            z.extractall(member.parent)
+
+
+def find_receipt(target, tag):
+    workflow = "kernel" if target == "windows" else "relink"
+    name = "receipt-" + tag
+    for item in api("artifacts?name=" + name + "&per_page=100")["artifacts"]:
+        if item["name"] != name or item["expired"]:
+            continue
+        run = api("runs/" + str(item["workflow_run"]["id"]))
+        if (run["path"] != f".github/workflows/{workflow}.yml" or run["event"] != "workflow_dispatch" or
+                run["head_branch"] != "main" or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
+                or run["conclusion"] != "success"):
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / RECEIPT.name
+            download(item, path)
+            row = json.loads(path.read_bytes())
+        if (row["tag"] != tag or row["baseline"] != key(target) or row["commit"] != run["head_sha"]
+                or row["run"] != str(run["id"]) or not re.fullmatch("[a-f0-9]{64}", row["sha256"])):
+            raise ValueError("Inconsistent link input receipt")
+        return row
+    return None
+
+
+def load_kit(target, tag, source):
+    receipt = find_receipt(target, tag)
+    if not receipt:
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp) / "kit"
+        path = directory / "kernel.zip"
+        if source != "archive" and os.getenv("DOCKERHUB_TOKEN"):
+            try:
+                transfer(tag, directory, {"kernel.zip": "sha256:" + receipt["sha256"]})
+            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+                if source == "hub":
+                    raise
+                print("::warning::Cannot use OCI link inputs, trying Actions", type(exc).__name__)
+                shutil.rmtree(directory, ignore_errors=True)
+        if not path.exists():
+            if source == "hub":
+                raise FileNotFoundError("No private OCI link inputs")
+            items = api("runs/" + receipt["run"] + "/artifacts?per_page=100")["artifacts"]
+            candidates = [v for v in items if v["name"] == tag and not v["expired"]]
+            if not candidates:
+                return False
+            download(candidates[0], path)
+        if digest(path) != receipt["sha256"]:
+            raise ValueError("Link inputs failed the independent receipt check")
+        # The whole ZIP is authenticated before extraction.
+        with ZipFile(path) as z:
+            z.extractall()
+        list(files(target))
+    print("Reused verified link inputs", tag, "from", receipt["run"], flush=True)
+    return True
+
+
+def prepare(target, mode):
+    tools = toolchain(target)
+    tag = fingerprint(target, tools)
+    print("Build fingerprint", tag, tools, flush=True)
+    hit = False
+    source = "auto" if mode == "rebuild" else mode
+    if mode != "rebuild":
+        hit = load_kit(target, tag, source)
+    if not hit:
+        print("Compiling current kernel changes using", key(target), flush=True)
+        restore(target, source)
+        unpack(target)
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        print("tag=" + tag, "hit=" + str(hit).lower(), sep="\n", file=output)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("action", choices=("prepare", "pack", "publish"))
+    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("--mode", choices=("auto", "rebuild", "archive", "hub"), default="auto")
+    args = parser.parse_args()
+    if args.action == "prepare":
+        prepare(args.target, args.mode)
+    elif args.action == "pack":
+        pack(args.target, os.environ["ENGINE_TAG"])
+    else:
+        row = json.loads(RECEIPT.read_bytes())
+        if row["run"] != os.environ["GITHUB_RUN_ID"] or row["tag"] != os.environ["ENGINE_TAG"]:
+            raise ValueError("Wrong run or tag for publication")
+        transfer(row["tag"], KIT, {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)

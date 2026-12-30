@@ -1,0 +1,42 @@
+name: Publish a tested kernel to Docker Hub
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      target:
+        type: string
+        required: true
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.tag }}
+          path: link-kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: receipt-${{ inputs.tag }}
+      - run: bash ci/install-oci.sh client
+      - name: Check private visibility and verify the uploaded kernel by digest
+        env:
+          ENGINE_TAG: ${{ inputs.tag }}
+          TARGET: ${{ inputs.target }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: python3 ci/engine_cache.py publish "$TARGET"

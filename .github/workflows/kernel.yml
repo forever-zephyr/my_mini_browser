@@ -2,6 +2,11 @@ name: MiniBlink 132 static kernel
 on:
   workflow_dispatch:
     inputs:
+      cache_mode:
+        description: Auto uses tested link inputs, rebuild recompiles the current patched units, archive uses GitHub only, hub requires private OCI
+        type: choice
+        options: [auto, rebuild, archive, hub]
+        default: auto
       kernel_run:
         description: Optional source run to reuse for linking or repairing one shard
         required: false
@@ -17,25 +22,25 @@ on:
       snapshot_run:
         description: Successful V8 run with all 12 archives and generated snapshot
         type: string
-        required: true
+        required: false
       icu_run:
         description: ICU source data run used by the snapshot
         type: string
-        required: true
+        required: false
       deps_run:
         description: Source dependencies run for YY-Thunks
         type: string
-        required: true
+        required: false
       network_run:
         description: Successful Windows x64 static network source run
         type: string
-        required: true
+        required: false
 permissions:
   contents: read
   actions: read
 jobs:
   compile:
-    if: inputs.kernel_run == '' || (inputs.repair != '' && inputs.repaired_run == '')
+    if: inputs.snapshot_run != '' && (inputs.kernel_run == '' || (inputs.repair != '' && inputs.repaired_run == ''))
     runs-on: windows-2022
     timeout-minutes: 135
     strategy:
@@ -83,6 +88,9 @@ jobs:
           path: out/
           retention-days: 2
   link:
+    outputs:
+      tag: ${{ steps.engine.outputs.tag }}
+      created: ${{ steps.engine.outputs.hit == 'false' }}
     needs: compile
     if: "!cancelled() && (needs.compile.result == 'success' || needs.compile.result == 'skipped')"
     runs-on: windows-2022
@@ -98,7 +106,32 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
           clang-cl /nologo /MT /O1 /std:c++20 /EHsc /utf-8 tests\windows_process.cpp /Fe:page-policy.exe advapi32.lib || exit /b 1
           python tests\page_directory.py page-policy.exe
-      - name: Fetch source-built inputs from this repository
+      - name: Check for the optional Docker Hub client
+        id: docker
+        shell: bash
+        env:
+          ENABLED: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_TOKEN != '' && inputs.cache_mode != 'archive' }}
+        run: echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+      - if: steps.docker.outputs.enabled == 'true'
+        shell: bash
+        continue-on-error: ${{ inputs.cache_mode != 'hub' }}
+        run: bash ci/install-oci.sh client
+      - name: Select tested link inputs or restore locked inputs when run IDs are omitted
+        if: inputs.snapshot_run == ''
+        id: engine
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_USERNAME || '' }}
+          DOCKERHUB_TOKEN: ${{ steps.docker.outputs.enabled == 'true' && secrets.DOCKERHUB_TOKEN || '' }}
+          CACHE_MODE: ${{ inputs.cache_mode }}
+          LEGACY_INPUTS: ${{ inputs.kernel_run != '' || inputs.repair != '' || inputs.repaired_run != '' || inputs.network_run != '' || inputs.icu_run != '' || inputs.deps_run != '' }}
+        run: |
+          if /i "%LEGACY_INPUTS%"=="true" exit /b 1
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\engine_cache.py prepare windows --mode "%CACHE_MODE%"
+      - name: Collect source-built inputs from this repository
+        if: steps.engine.outputs.hit != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,7 +144,11 @@ jobs:
           PATCH_RUN: ${{ inputs.repaired_run || github.run_id }}
         run: |
           set -euo pipefail
-          bash ci/get-windows-network.sh
+          if [[ -n "$V8" ]]; then
+            bash ci/get-windows-network.sh
+          else
+            (cd net && sha256sum --strict --quiet -c SHA256SUMS)
+          fi
           mkdir combined
           mkdir upstream
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
@@ -123,17 +160,19 @@ jobs:
               jq -e --arg path ".github/workflows/$2.yml" --arg repo "$GITHUB_REPOSITORY" --arg own "$GITHUB_RUN_ID" '.path == $path and .head_repository.full_name == $repo and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push") and (.conclusion == "success" or (.id | tostring) == $own or $path == ".github/workflows/kernel.yml")'
             gh run download "$1" -p "$3" -D fetched
           }
-          fetch "$KERNEL" kernel 'kernel-part-*'
-          if [[ -n "$REPAIR" ]]; then
-            [[ "$REPAIR" =~ ^[0-9]$|^1[0-9]$ ]]
-            [[ "$PATCH_RUN" =~ ^[0-9]+$ ]]
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PATCH_RUN" |
-              jq -e --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/kernel.yml" and .head_repository.full_name == $repo and .head_branch == "main" and .event == "workflow_dispatch"'
-            gh run download "$PATCH_RUN" -n "kernel-part-$REPAIR" -D replacement
+          if [[ -n "$V8" ]]; then
+            fetch "$KERNEL" kernel 'kernel-part-*'
+            if [[ -n "$REPAIR" ]]; then
+              [[ "$REPAIR" =~ ^[0-9]$|^1[0-9]$ ]]
+              [[ "$PATCH_RUN" =~ ^[0-9]+$ ]]
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PATCH_RUN" |
+                jq -e --arg repo "$GITHUB_REPOSITORY" '.path == ".github/workflows/kernel.yml" and .head_repository.full_name == $repo and .head_branch == "main" and .event == "workflow_dispatch"'
+              gh run download "$PATCH_RUN" -n "kernel-part-$REPAIR" -D replacement
+            fi
+            fetch "$V8" snapshot 'v8-*'
+            fetch "$ICU" icu icu71-data
+            fetch "$DEPS" source mb132-thunks-x64
           fi
-          fetch "$V8" snapshot 'v8-*'
-          fetch "$ICU" icu icu71-data
-          fetch "$DEPS" source mb132-thunks-x64
           find fetched -type f \( -name '*.lib' -o -name '*.obj' -o -name 'embedded.S' -o -name 'icudtl.dat' -o -name 'snapshot_blob.bin' \) -exec cp {} combined/ \;
           if [[ -n "$REPAIR" ]]; then cp "replacement/kernel$REPAIR.lib" combined/; fi
           find fetched -type f -name 'kernel*.txt' -exec cp {} combined/ \;
@@ -147,13 +186,30 @@ jobs:
           rev=191f82c33fc0ff9ddaeedab90e6406a54a8e76c6
           curl -fsSL --retry 3 -o combined/mb.h "https://raw.githubusercontent.com/weolar/miniblink132/$rev/mbvip/core/mb.h"
           cp -r net/include/curl combined/
+      - name: Compile current browser boundary objects
+        if: steps.engine.outputs.hit != 'true'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\bridge.py
+      - name: Pack only the link inputs before generating temporary certificates
+        if: steps.engine.outputs.hit == 'false'
+        shell: cmd
+        env:
+          ENGINE_TAG: ${{ steps.engine.outputs.tag }}
+        run: python ci\engine_cache.py pack windows
+      - name: Verify all network providers and create a disposable test certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd net && sha256sum --strict --quiet -c SHA256SUMS)
+          python -c 'import sys; sys.path.insert(0, "ci"); from windows_kernel_network import fingerprint,verify_shards,Path; verify_shards(fingerprint(Path("net")))'
           cd combined
           openssl req -x509 -nodes -newkey rsa:2048 -keyout test.key -out test.crt -days 1 \
             -subj '//CN=localhost' -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1'
       - shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
-          python ci\bridge.py || exit /b 1
           cd combined || exit /b 1
           python ..\ci\link132.py
       - name: Compress applications over 20 MiB and repeat the GUI check
@@ -191,3 +247,17 @@ jobs:
           path: combined/standalone/MyMiniBrowser.exe
           retention-days: 7
           if-no-files-found: error
+      - if: steps.engine.outputs.hit == 'false' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/store-kernel
+        with:
+          tag: ${{ steps.engine.outputs.tag }}
+  publish:
+    needs: link
+    if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_PUBLISH == 'true' && needs.link.outputs.created == 'true'
+    uses: ./.github/workflows/publish-kernel.yml
+    with:
+      target: windows
+      tag: ${{ needs.link.outputs.tag }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

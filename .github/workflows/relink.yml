@@ -6,6 +6,11 @@ on:
         type: choice
         options: [linux, android]
         required: true
+      cache_mode:
+        description: Auto uses tested link inputs, rebuild recompiles the current patched units, archive uses GitHub only, hub requires private OCI
+        type: choice
+        options: [auto, rebuild, archive, hub]
+        default: auto
       trace_mutex:
         type: boolean
         default: false
@@ -15,56 +20,52 @@ permissions:
   contents: read
 jobs:
   repair:
+    outputs:
+      tag: ${{ steps.engine.outputs.tag }}
+      created: ${{ steps.engine.outputs.hit == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
       TARGET: ${{ inputs.target }}
-      SOURCE: ${{ inputs.target == 'linux' && '52573145078' || '52573164485' }}
-      BASE_REVISION: ${{ inputs.target == 'linux' && '072b61963cce060e67c475157d3bf6bda8775748' || '5a2a6ffbebfe112cc56644996592d6a8478db6b7' }}
-      V8: ${{ inputs.target == 'linux' && '52489036348' || '52489050919' }}
-      RUN: '52572701087'
       PART: '20'
       REPAIR: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - env:
+      - name: Check for the optional Docker Hub client
+        id: docker
+        shell: bash
+        env:
+          ENABLED: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_TOKEN != '' && inputs.cache_mode != 'archive' }}
+        run: echo "enabled=$ENABLED" >> "$GITHUB_OUTPUT"
+      - if: steps.docker.outputs.enabled == 'true'
+        shell: bash
+        continue-on-error: ${{ inputs.cache_mode != 'hub' }}
+        run: bash ci/install-oci.sh client
+      - name: Select tested link inputs or restore the locked source baseline
+        id: engine
+        env:
           GH_TOKEN: ${{ github.token }}
+          DOCKERHUB_USERNAME: ${{ github.ref == 'refs/heads/main' && secrets.DOCKERHUB_USERNAME || '' }}
+          DOCKERHUB_TOKEN: ${{ steps.docker.outputs.enabled == 'true' && secrets.DOCKERHUB_TOKEN || '' }}
+          CACHE_MODE: ${{ inputs.cache_mode }}
+        run: python3 ci/engine_cache.py prepare "$TARGET" --mode "$CACHE_MODE"
+      - name: Compile changed and missing units against the pinned source tree
+        if: steps.engine.outputs.hit == 'false'
+        env:
+          ENGINE_TAG: ${{ steps.engine.outputs.tag }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE" | jq -e --arg repo "$GITHUB_REPOSITORY" \
-            '.path==".github/workflows/ports.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
-             .event=="workflow_dispatch" and .conclusion=="success" and .head_sha==env.BASE_REVISION'
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$V8" | jq -e --arg repo "$GITHUB_REPOSITORY" \
-            '.path==".github/workflows/elf-v8.yml" and .head_branch=="main" and .head_repository.full_name==$repo and
-             .event=="workflow_dispatch" and .conclusion=="success"'
-          bash ci/get-network.sh
-          gh run download "$SOURCE" -n kernel-tree
-          gh run download "$SOURCE" -n elf-fonts -D fonts
-          gh run download "$V8" -n "libminiv8-$TARGET"
           tar --zstd -xf tree.tar.zst
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: kernel-${{ inputs.target }}-*
-          merge-multiple: true
-          github-token: ${{ github.token }}
-          run-id: ${{ env.SOURCE }}
-      - uses: actions/cache/restore@v4
-        with:
-          path: objects
-          key: repair-${{ env.SOURCE }}-${{ github.run_id }}
-          restore-keys: repair-${{ env.SOURCE }}-
-      - run: |
-          set -euo pipefail
           python3 ci/elf_kernel.py
           cp compiled/page.o compiled/kernel20.a .
+          python3 ci/engine_cache.py pack "$TARGET"
+      - name: Check network inputs and link the static kernel test
+        run: |
+          set -euo pipefail
+          (cd net && sha256sum --strict --quiet -c SHA256SUMS)
           bash ci/elf-page.sh
-      - uses: actions/cache/save@v4
-        if: "!cancelled()"
-        with:
-          path: objects
-          key: repair-${{ env.SOURCE }}-${{ github.run_id }}
       - if: inputs.target == 'android'
         uses: actions/setup-java@v4
         with:
@@ -101,6 +102,10 @@ jobs:
             mmb
             app/MiniBrowser-dev.apk
           retention-days: 3
+      - if: steps.engine.outputs.hit == 'false' && github.ref == 'refs/heads/main'
+        uses: ./.github/actions/store-kernel
+        with:
+          tag: ${{ steps.engine.outputs.tag }}
   page:
     needs: repair
     runs-on: ${{ inputs.target == 'linux' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
@@ -120,3 +125,13 @@ jobs:
           path: ${{ inputs.target == 'linux' && 'mmb' || 'app/MiniBrowser-dev.apk' }}
           if-no-files-found: error
           retention-days: 7
+  publish:
+    needs: [repair, page]
+    if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_PUBLISH == 'true' && needs.repair.outputs.created == 'true'
+    uses: ./.github/workflows/publish-kernel.yml
+    with:
+      target: ${{ inputs.target }}
+      tag: ${{ needs.repair.outputs.tag }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
