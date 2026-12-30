@@ -16,9 +16,21 @@ class Editor(BaseHTTPRequestHandler):
                 return self.send_error(504)
         body = f'''<!doctype html><input id="draft" autofocus><script>
           const field = document.getElementById('draft');
-          function report() {{ document.title = 'Editor-{self.path[1:]}-[' + field.value + ']'; }}
-          field.addEventListener('input', report);
-          window.onload = () => {{ field.focus(); report(); }};
+          const events = ['keydown', 'keypress', 'keyup', 'beforeinput', 'input'];
+          const counts = Array(events.length).fill(0);
+          function report() {{
+            document.title = 'Editor-{self.path[1:]}-[' + field.value + ']' +
+              ' active=' + (document.activeElement === field) + ' focus=' + document.hasFocus() +
+              ' events=' + counts.join('/');
+          }}
+          window.onload = () => {{
+            field.focus();
+            events.forEach((name, i) => document.addEventListener(name, () => {{
+              counts[i]++; report();
+            }}));
+            window.onfocus = window.onblur = report;
+            report();
+          }};
         </script>'''.encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')

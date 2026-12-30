@@ -371,8 +371,13 @@ if sys.argv[2:] == ['keyboard']:
                 focused(control, 'web editor '+name)
 
             def type_in(control, name, key, expected):
+                print('Win32 editor before', ascii(text(main)), flush=True)
                 keyboard.press(control, key)
-                wait('page input '+expected, lambda: f'Editor-{name}-[{expected}]' in text(main))
+                try:
+                    wait('page input '+expected, lambda: f'Editor-{name}-[{expected}]' in text(main))
+                finally:
+                    print('Win32 editor after', ascii(text(main)), 'native focus',
+                          keyboard.focus() == control, flush=True)
 
             first = wait('first page', current)
             first_process = page_handle(handles, visible_page())
