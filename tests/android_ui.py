@@ -365,6 +365,7 @@ def memory(label):
 
 
 def scroll_page(server):
+    assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
     server.scroll_visits = 0
     url = 'http://127.0.0.1:8765/scroll'
     visit(url)
@@ -388,6 +389,11 @@ def scroll_page(server):
     def swipe(x, start, end, ms):
         return f'input swipe {x} {start} {x} {end} {ms}'
 
+    def timed_swipe(mode):
+        result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', mode, '-e', 'x', str(right),
+                     '-e', 'from', str(y0), '-e', 'to', str(y1), keyboard+'/.TestSwipe')
+        assert 'INSTRUMENTATION_CODE: -1' in result, result
+
     adb('shell', swipe(right, y0, y1, 1100))
     slow = read('Slow drag')
     drag = (y0-y1)*scale
@@ -410,7 +416,7 @@ def scroll_page(server):
     coast = read('Uninterrupted fling')
     assert coast[2]-slow[2] > 1.35*drag and coast[7] > 200, coast
     assert coast[3:6] == across[3:6]
-    adb('shell', fast+f'; input tap {right} {cy}')
+    timed_swipe('stop')
     stopped = read('Fling stopped by touch')
     assert 0 < stopped[2]-coast[2] < coast[2]-slow[2], stopped
     assert stopped[3:6] == coast[3:6], 'Stopping a fling must not click the document'
@@ -450,6 +456,10 @@ def scroll_page(server):
     adb('shell', swipe(right, y0, y1, 0))
     sparse = read('Down and up without intermediate moves')
     assert sparse[2]-shifted[2] >= .9*target and sparse[3:6] == shifted[3:6], sparse
+    timed_swipe('sparse')
+    flick = read('95 ms swipe without intermediate moves')
+    assert flick[2]-sparse[2] > 1.35*target and flick[7] > 200, flick
+    assert flick[3:6] == sparse[3:6], flick
     for old, new in ((125, 75), (75, 100)):
         tap(find('菜单'))
         tap(find(f'缩放 · {old}%'))

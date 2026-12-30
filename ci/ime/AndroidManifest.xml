@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.minibrowser.mmb.testime">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <instrumentation android:name=".TestSwipe" android:targetPackage="org.minibrowser.mmb.testime"/>
     <application android:label="MMB emulator keyboard" android:allowBackup="false">
         <service android:name=".TestKeyboard" android:exported="true"
             android:permission="android.permission.BIND_INPUT_METHOD">

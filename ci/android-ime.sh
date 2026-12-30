@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a separate test-only keyboard. Never include it in the browser APK.
+# Test keyboard and gesture instrumentation. Never include them in the browser APK.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
@@ -8,7 +8,7 @@ sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
 work=$(mktemp -d "$RUNNER_TEMP/mmb-ime.XXXXXXXX")
 mkdir "$work/classes" "$work/dex"
-javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" ci/ime/TestKeyboard.java
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" ci/ime/*.java
 "$bt/d8" --lib "$sdk" --min-api 26 --output "$work/dex" "$work"/classes/org/minibrowser/mmb/testime/*.class
 "$bt/aapt2" compile --dir ci/ime/res -o "$work/res.zip"
 "$bt/aapt2" link -I "$sdk" --manifest ci/ime/AndroidManifest.xml -o "$work/base.apk" "$work/res.zip"

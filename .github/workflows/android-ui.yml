@@ -123,12 +123,12 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: contains(fromJSON('["ime","dav","wss","startup","slowexit"]'), matrix.suite)
+        if: contains(fromJSON('["ime","scroll","dav","wss","startup","slowexit"]'), matrix.suite)
         with:
           distribution: temurin
           java-version: '17'
-      - name: Build the separate test input method on the disposable runner
-        if: matrix.suite == 'ime'
+      - name: Build the separate input test APK on the disposable runner
+        if: matrix.suite == 'ime' || matrix.suite == 'scroll'
         run: bash ci/android-ime.sh
       - name: Install, open the start page and run the selected browsing checks
         env:
