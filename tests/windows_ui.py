@@ -790,8 +790,14 @@ if sys.argv[2:] == ['preferences']:
                 if 'reopen' in steps:
                     assert all(low_label(item) and website_grants(item) == (2 if item.is_dir() else 1)
                                for item in legacy)
-                    assert all(not low_label(item) and security_entries(item) == previous[item]
-                               for item in retained)
+                    changed = []
+                    for item in retained:
+                        low = low_label(item)
+                        current = security_entries(item)
+                        if low or current != previous[item]:
+                            changed.append((item.name, 'low', low, 'entry counts', len(previous[item]),
+                                            len(current), 'website grants', website_grants(item)))
+                    assert not changed, changed
                     print('Earlier cookie file and locks upgraded, unrelated ACLs and labels unchanged', flush=True)
                 for step in steps:
                     if step == 'new':
