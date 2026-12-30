@@ -45,6 +45,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/UploadSelection;": True, "Lorg/minibrowser/mmb/dev/Pages$Selection;": True,
             "makeUpload": True, "receiveUpload": True, "选择文件上传": True,
             "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;": True, "取消读取": True,
+            "acquireUnstableContentProviderClient": True, "openAssetFile": True,
             "org/minibrowser/mmb/testdocs/": False,
             "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;": True, "requestNavigation": True, "navigationRevision": True,
             "confirmForm": True, "answerForm": True, "重新提交表单？": True,
