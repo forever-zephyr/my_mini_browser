@@ -86,6 +86,8 @@ def revise(root, target, units, *, android):
             "bool GetShmemTempDir(bool executable, FilePath* path)\n{\n"
             "    if (!executable && getenv(\"MMB_STORAGE_DIR\")) return GetTempDir(path);"))
     if android:
+        import android_page_trust
+        android_page_trust.apply(patch)
         import android_teardown
         android_teardown.apply(patch)
         # The Android view can change size as the address keyboard opens

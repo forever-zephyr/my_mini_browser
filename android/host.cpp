@@ -21,6 +21,7 @@ extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
+extern "C" void mmbPageTrust(const void*,size_t);
 using HeapReport = void (*)(bool, bool, size_t, size_t, size_t, size_t, int64_t);
 extern "C" void mmbTrimHiddenHeap(mbWebView, bool, HeapReport);
 
@@ -46,10 +47,11 @@ std::atomic<bool> running;
 mbWebView view{};
 
 
-std::string from(JNIEnv* env, jbyteArray bytes) {
+constexpr jsize maxTrustBytes=4*1024*1024;
+std::string from(JNIEnv* env, jbyteArray bytes, jsize limit=mini::max_profile_size) {
     if (!bytes) return {};
     jsize n = env->GetArrayLength(bytes);
-    if (n > static_cast<jsize>(mini::max_profile_size)) throw std::runtime_error("Input too large");
+    if (n > limit) throw std::runtime_error("Input too large");
     std::string data(n, '\0');
     if (n) env->GetByteArrayRegion(bytes, 0, n, reinterpret_cast<jbyte*>(data.data()));
     if (!mini::valid_utf8(data) || data.find('\0') != data.npos) throw std::runtime_error("Invalid text");
@@ -242,13 +244,20 @@ extern "C" void mmbKeyboardMode(mbWebView id,int mode) {
 API jbyteArray JNICALL NAME(version)(JNIEnv* env, jclass) {
     return bytes(env, mini::version);
 }
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache) try {
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache, jint trustFd) try {
     auto path = from(env, folder);
     auto temp = from(env, cache);
     if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
         throw std::runtime_error("Application cache unavailable");
-    if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1) ||
-        setenv("MMB_CA_FILE", (path + "/roots.pem").c_str(), 1)) throw std::runtime_error("Storage unavailable");
+    if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1))
+        throw std::runtime_error("Storage unavailable");
+    // The service runs exactly one engine and exits when this function returns.
+    // Keep the mapping alive through teardown, including outstanding curl handles.
+    size_t size=trustFd<0?0:ASharedMemory_getSize(trustFd);
+    if (!size || size>maxTrustBytes) throw std::runtime_error("Missing system roots");
+    void* roots=mmap(nullptr,size,PROT_READ,MAP_SHARED,trustFd,0);
+    if (roots==MAP_FAILED) throw std::runtime_error("Cannot map system roots");
+    mmbPageTrust(roots,size);
     mmbCookieProfile(mini::sites::cookieStore(path));
     mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
@@ -318,20 +327,19 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     visits.clear();
     return out;
 }
-// The host reads the chosen documents. Remove the writable mapping before
-// restricting future mappings and transferring the anonymous descriptor.
-API jint JNICALL NAME(makeUpload)(JNIEnv* env,jclass,jbyteArray data,jint size) {
+// Used for system roots and selected uploads. Remove the writable mapping
+// before restricting future mappings and transferring the descriptor.
+API jint JNICALL NAME(shareReadOnly)(JNIEnv* env,jclass,jbyteArray data,jint size) {
     if (!data || size<=0 || size_t(size)>mini::picked::packetLimit || env->GetArrayLength(data)<size)
         return -1;
-    const int fd=ASharedMemory_create("mini-upload",size);
+    const int fd=ASharedMemory_create("mini-readonly",size);
     if (fd<0) return -1;
     void* dst=mmap(nullptr,size,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
     if (dst!=MAP_FAILED) {
         env->GetByteArrayRegion(data,0,size,static_cast<jbyte*>(dst));
-        munmap(dst,size);
-        if (!env->ExceptionCheck() && !ASharedMemory_setProt(fd,PROT_READ)) return fd;
+        if (!munmap(dst,size) && !env->ExceptionCheck() && !ASharedMemory_setProt(fd,PROT_READ)) return fd;
     }
-    __android_log_print(ANDROID_LOG_WARN,"MiniBrowser","Upload buffer setup failed, errno %d",errno);
+    __android_log_print(ANDROID_LOG_WARN,"MiniBrowser","Read-only buffer setup failed, errno %d",errno);
     close(fd);
     return -1;
 }
@@ -399,12 +407,9 @@ API jbyteArray JNICALL NAME(settings)(JNIEnv* env, jclass, jbyteArray folder, ji
     const auto data = from(env, input);
     if (op == 1) mini::import_profile(path, data);
     if (op == 2 || op == 3) {
-        mini::DavEndpoint remote{data, from(env, user), from(env, password), dir + "/roots.pem"};
-        if (certificate) {
-            remote.ca_pem=from(env,certificate);
-            if (remote.ca_pem.empty()) throw std::runtime_error("WebDAV: empty CA certificate");
-            remote.ca_file.clear();
-        }
+        mini::DavEndpoint remote{data, from(env, user), from(env, password), {},
+                                 from(env,certificate,maxTrustBytes)};
+        if (remote.ca_pem.empty()) throw std::runtime_error("WebDAV: empty CA certificate");
         if (op == 2) mini::pull_profile(path, remote);
         else {
             if (!mini::fs::exists(path)) mini::replace_file(path, mini::Settings{}.encode());

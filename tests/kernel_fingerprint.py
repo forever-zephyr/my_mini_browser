@@ -28,6 +28,7 @@ def check_inputs(target):
         "tests/windows_accounts.py": False,
         "tests/site_data.py": False, "tests/windows_ui.py": False, "tests/windows_storage.py": False,
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
+        "android/host.cpp": False, "android/PageService.java": False, "ci/android_page_trust.py": True,
         "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
         "ci/install-oci.sh": False, "ci/oci/verify_backup.py": False, "ci/oci/readiness.py": False,
         ".github/workflows/verify-kernel-hub.yml": False, ".github/workflows/kernel-readiness.yml": False,

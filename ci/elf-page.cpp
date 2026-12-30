@@ -5,6 +5,8 @@
 #include "pipe-wait.inc"
 
 #if defined(__ANDROID__)
+#include <cstdlib>
+extern "C" void mmbPageTrust(const void*,size_t);
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPinch(mbWebView, int, int, int, bool);
@@ -282,6 +284,21 @@ int main(int argc, char** argv) {
     if (network_url && !std::strcmp(network_url,"--pinch")) { network_url=nullptr; pinching=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
+    // Only the standalone test program reads a CA path. The APK receives
+    // a read-only descriptor and uses this same registration before mbInit.
+    static std::string trust;
+    if (const char* path=std::getenv("MMB_CA_FILE"); path && *path) {
+        auto input=std::fopen(path,"rb");
+        if (!input) return 4;
+        char block[4096];
+        while (auto count=std::fread(block,1,sizeof(block),input)) {
+            if (trust.size()+count>4*1024*1024) { std::fclose(input); return 4; }
+            trust.append(block,count);
+        }
+        bool valid=!std::ferror(input) && !trust.empty();
+        if (std::fclose(input) || !valid) return 4;
+        mmbPageTrust(trust.data(),trust.size());
+    }
 #endif
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::puts("Initializing MiniBlink");

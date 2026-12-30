@@ -22,14 +22,14 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
-    static native void start(byte[] dir,byte[] cache);
+    static native void start(byte[] dir,byte[] cache,int trustFd);
     static native boolean dispatch(int kind,int x,int y,int arg,byte[] text);
     static native int frame(int fd,int w,int h);
     static native boolean copy(Bitmap bitmap);
     static native byte[][] status();
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
-    static native int makeUpload(byte[] packet,int size);
+    static native int shareReadOnly(byte[] data,int size);
     static native void receiveUpload(int number,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass,byte[] ca);
     private static final int LOCAL_STORAGE=0, COOKIE_SCOPES=1, CLEAR_ALL_COOKIES=2;
@@ -37,7 +37,25 @@ public final class Browser extends Activity {
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
-    private static volatile boolean rootsReady;
+    // One immutable snapshot per host process. Binder transfers a duplicate
+    // read-only descriptor, never the path of a mutable CA file.
+    private static final class SystemRoots {
+        final byte[] pem;
+        final ParcelFileDescriptor shared;
+        SystemRoots(byte[] data) throws IOException {
+            if (data.length==0 || data.length>4*1024*1024) throw new IOException("Invalid CA bundle size");
+            int fd=shareReadOnly(data,data.length);
+            if (fd<0) throw new IOException("Cannot share system roots");
+            shared=ParcelFileDescriptor.adoptFd(fd);
+            pem=data;
+        }
+    }
+    private static volatile SystemRoots roots;
+    static ParcelFileDescriptor pageTrust() throws IOException {
+        SystemRoots current=roots;
+        if (current==null) throw new IOException("Missing system trust");
+        return current.shared.dup();
+    }
     private Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74, PICK_FILES=75;
@@ -193,17 +211,24 @@ public final class Browser extends Activity {
         if (started.compareAndSet(false,true)) {
             File folder=getFilesDir();
             files.execute(()->{
-                try { exportRoots(folder); rootsReady=true; }
-                catch(Exception e) { startupError="启动失败，请检查系统证书和应用存储"; }
+                try { roots=loadRoots(); }
+                catch(Exception e) { startupError="启动失败，无法准备系统证书"; return; }
+                // Versions through 7 wrote these public CA copies. Never
+                // consult them, even when cleanup is not possible.
+                for (String name:new String[]{"roots.pem","roots.tmp"}) {
+                    java.nio.file.Path old=new File(folder,name).toPath();
+                    try {
+                        if (Files.isRegularFile(old,LinkOption.NOFOLLOW_LINKS)) Files.deleteIfExists(old);
+                    } catch (IOException | SecurityException ignored) {}
+                }
             });
         }
         update(0,null,null,null);
     }
-    private static void exportRoots(File folder) throws Exception {
+    private static SystemRoots loadRoots() throws Exception {
         KeyStore roots=KeyStore.getInstance("AndroidCAStore"); roots.load(null);
-        File tmp=new File(folder,"roots.tmp");
         int n=0;
-        try(OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))) {
+        try(ByteArrayOutputStream out=new ByteArrayOutputStream()) {
             for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {
                 String name=e.nextElement();
                 if (!name.startsWith("system:")) continue;
@@ -212,10 +237,11 @@ public final class Browser extends Activity {
                 out.write(utf("-----BEGIN CERTIFICATE-----\n"));
                 out.write(Base64.encode(cert.getEncoded(),Base64.DEFAULT));
                 out.write(utf("-----END CERTIFICATE-----\n")); n++;
+                if (out.size()>4*1024*1024) throw new IOException("System CA bundle too large");
             }
+            if (n==0) throw new IOException("Missing Android system roots");
+            return new SystemRoots(out.toByteArray());
         }
-        if (n==0) throw new IOException("Missing Android system roots");
-        Files.move(tmp.toPath(),new File(folder,"roots.pem").toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
     }
     @Override protected void onStart() { super.onStart(); pages.setVisible(true); }
     @Override protected void onStop() {
@@ -248,7 +274,7 @@ public final class Browser extends Activity {
         public void run() {
             if (!visible) return;
             if (startupError!=null) { heading.setText(brand+" · "+startupError); return; }
-            if (page.bitmap!=null && loaded && rootsReady) {
+            if (page.bitmap!=null && loaded && roots!=null) {
                 if (!attached) {
                     pages.resume(page.bitmap.getWidth(),page.bitmap.getHeight(),zoom,home);
                     attached=true;
@@ -995,7 +1021,14 @@ public final class Browser extends Activity {
     }
     private void update(int op,byte[] input,byte[] user,byte[] password,byte[] ca) {
         files.execute(()->{
-            try { apply(op,settings(dir,op,input,user,password,ca)); }
+            try {
+                byte[] trust=ca;
+                if ((op==2 || op==3) && trust==null) {
+                    if (roots==null) throw new IllegalArgumentException("无法读取系统证书");
+                    trust=roots.pem;
+                }
+                apply(op,settings(dir,op,input,user,password,trust));
+            }
             catch(Exception e) {
                 if(op==2 || op==3) ui.post(()->syncError(e));
                 else report(e);

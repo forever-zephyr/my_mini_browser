@@ -93,9 +93,12 @@ public class PageService extends Service {
             engineStarted=true;
             host=msg.replyTo;
             new Thread(null,()->{
-                try {
+                try (ParcelFileDescriptor trust=data.getParcelable("trust")) {
+                    if (trust==null) return;
                     Browser.start(getFilesDir().getAbsolutePath().getBytes(UTF_8),
-                                  getCacheDir().getAbsolutePath().getBytes(UTF_8));
+                                  getCacheDir().getAbsolutePath().getBytes(UTF_8),trust.getFd());
+                } catch (IOException ignored) {
+                    // No renderer may outlive a failed startup or shutdown.
                 } finally { terminate(); }
             },"MiniBlink",16*1024*1024).start();
             ui.post(pump);

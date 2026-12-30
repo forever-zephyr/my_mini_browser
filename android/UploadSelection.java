@@ -104,7 +104,7 @@ final class UploadSelection extends ByteArrayOutputStream {
         if (files.isEmpty()) throw new IOException();
         for (Uri file:files) append(resolver,file);
         check();
-        int fd=Browser.makeUpload(buf,count);
+        int fd=Browser.shareReadOnly(buf,count);
         if (fd<0) throw new IOException();
         return ParcelFileDescriptor.adoptFd(fd);
     }
