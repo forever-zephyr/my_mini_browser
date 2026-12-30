@@ -274,6 +274,10 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 #### 内核缓存实测
 
+系统文件选择器改动了 Blink 适配和共享头文件。[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829619239)在每个平台核对 40 项文件编辑、一个新增补丁、三份独立基线及编译器变化。提交 `2fb2c0a` 未命中旧指纹，三端从固定基线重编。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)校验了 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679) 的链接包，分别为 277,512,669、168,186,159、185,897,962 字节。Windows 包含 21 个直接链接的适配对象。三份[校验记录](ci/inputs/)对应这批构建。
+
+随后只改 Android 宿主和测试。[重新链接](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `52829519679` 的链接包，跳过内核编译，重新生成 APK 并运行 ARM64 检查。开发包 SHA-256 与上次不同。以上运行未向 Docker Hub 发布。
+
 上传适配 `e427c86` 改动了 [ci/form_upload.py](ci/form_upload.py) 和 [ci/view_defaults.py](ci/view_defaults.py)。三端使用 `cache_mode=archive`，从固定基线重编适配代码。[回环 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824089574)按构建号导入 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822783069)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822751974)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822767160) 的链接包，分别为 277,458,311、168,186,159、185,887,335 字节。禁用恢复流程对 Actions 归档的访问后，三个包都能从临时仓库恢复。错误摘要被拒绝，发布作业跳过。[Git 中的校验记录](ci/inputs/)已更新至这批构建。
 
 提交 `c6ac229` 只更新说明、复核脚本、校验记录和测试。三端再次使用 `cache_mode=archive`，均从上一提交的链接包重新链接应用，跳过内核重编。下面各计一次，从首个作业开始到最后一个实际作业结束，包含平台检查。数据只反映当次 Actions 运行。

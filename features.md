@@ -96,6 +96,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[临时 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)通过后，固定了 `2fb2c0a` 的三份[内核链接包](ci/inputs/)。Windows 新增第 21 个适配对象。Android 修改宿主后[复用同一内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)，重新生成了 APK。
 - 2026-12-31　开始接入[系统文件选择器](README.md#从系统选择文件上传)。Windows 使用只读匿名映射，Android 使用只读共享内存，页面进程不接收本机路径或文档 URI。
 - 2026-12-31　扩展[网页上传测试](README.md#网页文件上传)，在原构建和复用内核后重新链接的程序上均通过。每轮 Windows 和 Android 各核对 11 次请求，Linux 核对 8 次，覆盖空文件、连续跳转及离开回执页后的重提。
 - 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824860187)各检查 34 项文件改动。[临时 OCI 恢复和连接失败回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824874229)通过。仅更新校验记录、说明、复核脚本和测试后，[跨提交复用](README.md#内核缓存实测)比从固定基线重编分别节省 Windows 4 分 34 秒、Linux 2 分 28 秒、Android 2 分 36 秒。
