@@ -24,6 +24,7 @@ async function upload() {
   }
   await post('/raw', file);
   const empty = new File([], 'empty.txt', {type:'text/plain'});
+  await post('/empty', empty);
   const multipart = new FormData();
   multipart.append('note', '读书笔记');
   multipart.append('book', file);
@@ -64,10 +65,10 @@ def parts(content_type, data):
 
 
 class Receiver(BaseHTTPRequestHandler):
-    def reply(self, data, status=200):
+    def reply(self, data, status=200, location=None):
         self.send_response(status)
-        if status == 307:
-            self.send_header('Location', '/receipt')
+        if location:
+            self.send_header('Location', location)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
@@ -76,6 +77,8 @@ class Receiver(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.seen.append(('GET', self.path))
+        if self.path == '/after':
+            return self.reply(b'<title>After-upload</title>')
         self.reply(page if self.path == '/start' else b'Unexpected GET')
 
     def do_POST(self):
@@ -87,8 +90,15 @@ class Receiver(BaseHTTPRequestHandler):
         print('Upload body bytes', self.path, len(body), flush=True)
         if self.path == '/raw':
             valid = mime == 'application/octet-stream' and body == payload
+        elif self.path == '/empty':
+            valid = mime == 'text/plain' and length == 0 and body == b''
         else:
             valid = parts(mime, body)
+        valid &= len(body) == length
+        if self.path == '/parts':
+            self.server.fetch_body = (mime, body)
+        if self.path in ('/again', '/accepted'):
+            valid &= self.server.fetch_body == (mime, body)
         if self.path == '/submit':
             self.server.original = (mime, body)
         if self.path == '/receipt':
@@ -96,8 +106,12 @@ class Receiver(BaseHTTPRequestHandler):
         self.server.seen.append(('POST' if valid else 'mismatch', self.path))
         if not valid:
             return self.reply(b'<title>Upload-error-body</title>', 400)
+        if self.path == '/parts':
+            return self.reply(b'', 308, '/again')
+        if self.path == '/again':
+            return self.reply(b'', 307, '/accepted')
         if self.path == '/submit':
-            return self.reply(b'', 307)
+            return self.reply(b'', 307, '/receipt')
         if self.path == '/receipt':
             count = self.server.seen.count(('POST', '/receipt'))
             script = '<script>onload=()=>location.reload()</script>' if count == 1 else ''
@@ -105,7 +119,8 @@ class Receiver(BaseHTTPRequestHandler):
         self.reply(b'accepted')
 
 
-expected = [('GET', '/start'), ('POST', '/raw'), ('POST', '/parts'), ('POST', '/submit'), ('POST', '/receipt')]
+expected = [('GET', '/start')] + [('POST', path) for path in (
+    '/raw', '/empty', '/parts', '/again', '/accepted', '/submit', '/receipt')]
 
 
 @contextmanager
@@ -113,6 +128,7 @@ def receiver(reverse=None):
     with ThreadingHTTPServer(('127.0.0.1', 0), Receiver) as server:
         server.seen = []
         server.original = None
+        server.fetch_body = None
         port = server.server_port
         if reverse:
             reverse('reverse', 'tcp:8767', f'tcp:{port}')
@@ -134,8 +150,20 @@ def exercise(visit, action, choose, check, reverse=None):
         action('refresh')
         choose(True)
         check('Uploaded-2', base+'/receipt')
-        assert seen == expected+[('POST', '/receipt')], seen
-        print('Raw File, FormData, HTML upload, 307, cancellation and explicit replay verified', flush=True)
+        replay = expected + [('POST', '/receipt')]
+        assert seen == replay, seen
+        visit(base+'/after')
+        check('After-upload', base+'/after')
+        replay.append(('GET', '/after'))
+        action('back')
+        choose(False)
+        check('After-upload', base+'/after')
+        assert seen == replay, seen
+        action('back')
+        choose(True)
+        check('Uploaded-3', base+'/receipt')
+        assert seen == replay + [('POST', '/receipt')], seen
+        print('Files, 308 and 307, cancellation and exact reload and history replay verified', flush=True)
 
 
 if __name__ == '__main__':
