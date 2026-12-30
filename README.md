@@ -183,25 +183,38 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 | `cache_mode` | 读取链接输入的方式 |
 | --- | --- |
-| `auto` | 查找指纹相同且成功的主分支构建。有 Docker Hub 凭据时先尝试私有仓库，取不到时回到 Actions。没有匹配结果就从固定的源码构建分片重编适配代码 |
+| `auto` | 有 Docker Hub 凭据时，优先按 Git 中匹配的校验记录拉取。未命中则查找相同指纹的成功构建，依次尝试私有仓库和 Actions。仍未命中时，从固定基线重编适配代码 |
 | `archive` | 只从 Actions 读取已验证的链接输入或归档，适合排除外部仓库的影响 |
 | `rebuild` | 忽略之前的链接输入，用固定基线重新编译当前适配代码并生成新缓存 |
-| `hub` | 要求私有 OCI 仓库提供匹配的链接输入或基线，找不到时报告失败，仍从 Actions 读取校验记录 |
+| `hub` | 只从私有 OCI 仓库读取包。优先用 Git 中匹配的记录校验，未固定的指纹仍需查询 Actions 记录。找到记录后拉取或校验失败会停止，无匹配记录则从私有基线重编适配代码 |
 
 [构建指纹](ci/engine_cache.py)包括目标平台、工具链信息、基线清单、构建脚本、内核补丁和共享头文件。Windows 还包含按 V8 参数编译的 `windows/v8-memory.cpp`。普通窗口代码、Android 界面、Linux 入口和说明文档不参与指纹。首次构建将原链接输入移开，解包新缓存后再链接，防止漏收对象文件。命中缓存时日志包含 `Reused verified link inputs` 和原构建号。两种路径都要重链、检查程序并测试压缩后的桌面程序。
 
-链接输入在 Actions 保存 14 天，独立的 SHA-256 校验记录保存 90 天。记录必须来自本仓库 `main` 上成功的对应构建。找不到有效记录时回到基线。基线由 [84 份原始 ZIP](ci/inputs/) 组成，Windows 36 份，Linux 和 Android 各 24 份。[归档工作流](.github/workflows/kernel-inputs.yml) 的 `source=auto` 从现有 Actions 归档或原始运行更新 30 天副本。`source=original` 强制核对原始运行，`source=hub` 可从已发布的私有仓库恢复。没有设置自动续期。若所有副本都已过期，需要按下文从源码构建并更新清单。
+链接输入在 Actions 保存 14 天，独立的 SHA-256 校验记录保存 90 天。记录必须来自本仓库 `main` 上成功的对应构建。可以在 [ci/inputs/](ci/inputs/) 为每个平台固定一份已复核的 `link-平台.json`。当平台、构建指纹与基线完全匹配，且对应链接包已上传时，Actions 记录过期后仍能从私有仓库恢复。OCI 标签由构建指纹和 ZIP 摘要的前 32 个十六进制字符组成，同一套输入重新编译也能保留原包。下载前检查清单中的完整摘要，按清单摘要拉取，解包前核对整个 ZIP 的 SHA-256。
+
+基线由 [84 份原始 ZIP](ci/inputs/) 组成，Windows 36 份，Linux 和 Android 各 24 份。[归档工作流](.github/workflows/kernel-inputs.yml) 的 `source=auto` 从现有 Actions 归档或原始运行更新 30 天副本。`source=original` 强制核对原始运行，`source=hub` 可从已发布的私有仓库恢复。没有设置自动续期。若所有副本都已过期，需要按下文从源码构建并更新清单。
 
 更换 MiniBlink 版本、V8 快照、公共 ABI、基础编译选项或依赖时，应全量重建受影响的基线并复核 [输入清单](ci/inputs/)。`rebuild` 只重编基线之上的适配代码。Windows 原有完整构建和单分片修复入口保留，填写 `snapshot_run` 时使用下面的运行号参数。
 
 #### 可选的 Docker Hub 私有仓库
 
 1. 预先创建私有仓库 `foreverzephyr/my-mini-browser-kernel`。在 [Actions Secrets](https://github.com/forever-zephyr/my_mini_browser/settings/secrets/actions) 保存新建的 `DOCKERHUB_TOKEN`，上传需要读写权限，不需要删除权限。`DOCKERHUB_USERNAME` 默认取 `foreverzephyr`。不要将令牌写入代码、日志或工作流输入。
-2. 在 `main` 运行 [OCI 验证与发布](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-registry.yml)。默认只测临时仓库。若要同时保存现有的链接输入，分别在 `windows_build`、`linux_build`、`android_build` 填写生成缓存的运行号。开发包 `240c1e2` 对应 `52762350212`、`52762313202`、`52762328390`。也可以只填其中一项。选择同一指纹下最新的成功生成记录，已经命中缓存的构建没有再上传链接输入。若文件已过期，可先运行 `cache_mode=rebuild` 获取新记录。
+2. 在 `main` 运行 [OCI 验证与发布](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-registry.yml)。默认只测临时仓库。在 `windows_build`、`linux_build`、`android_build` 分别填入 `pinned` 选择已复核的链接包，填入运行号可验证新包，留空只处理该平台的基线。首次上传时，工作流会向 Actions 重新核对成功构建、记录和 ZIP。选择同一指纹下最新一次成功生成缓存的运行，已经命中缓存的构建没有再上传链接输入。若文件已过期，可先运行 `cache_mode=rebuild` 获取新记录。
 3. 选择 `publish` 后，工作流先在临时仓库验证传输，再检查目标仓库的名称和私有状态，上传三端基线和选定的链接输入，按清单摘要拉回逐层核对。目标缺失或公开时拒绝上传。随后用 `cache_mode=hub` 验证从私有仓库读取。
 4. 若需自动保存后续新编译的链接输入，把仓库变量 `DOCKERHUB_PUBLISH` 设为 `true`。手动构建产生了新缓存且平台检查通过后才会执行[发布工作流](.github/workflows/publish-kernel.yml)。`archive` 只限制读取来源，关闭自动上传需移除该变量或将它设为 `false`。缓存不包含临时证书私钥、APK 签名密钥或用户配置。
+5. 更新长期保留的版本时，用新运行号执行第 2 步。从成功的验证任务下载 `candidate-receipt-平台`，核对提交、运行号、指纹、基线和 ZIP 摘要，将其中的 JSON 放入 `ci/inputs/` 并提交。再以 `pinned` 验证。工作流不会自行修改 Git 文件，更新记录本身也不会让构建指纹失效。
 
 #### 内核缓存实测
+
+2026-12-30，三端分别从提交 `0e558ec` 生成链接包。[已固定的校验记录](ci/inputs/)在提交 `0505a46` 上经 [pinned 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769699531)逐项比对成功构建。验证任务先向各自的临时 OCI 仓库上传真实 ZIP，再禁止恢复代码读取 Actions 归档。三个平台都只靠校验记录和临时仓库恢复了链接输入。故意改动 SHA-256 最后一位时，标签不变，验证仍在解包前拒绝该包。`auto` 随后尝试 Actions，`hub` 直接报告失败。
+
+下表对比两次手动构建，从首个实际作业开始计时，到最后一个实际作业结束为止，均包含应用重链及平台测试。命中缓存的构建使用 GitHub Actions 归档，未测 Docker Hub 的传输速度。
+
+| 平台与校验记录 | 从固定基线重编适配代码 | 跨提交复用链接包 | 链接包字节数 |
+| --- | --- | --- | ---: |
+| [Windows x64](ci/inputs/link-windows.json) | [6 分 54 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52767722647) | [2 分 11 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769762559) | 277,407,907 |
+| [Linux x64](ci/inputs/link-linux.json) | [9 分 14 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52767704867) | [3 分 50 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769725252) | 168,162,023 |
+| [Android arm64](ci/inputs/link-android.json) | [4 分 50 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52767753644) | [1 分 43 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769741527) | 185,859,568 |
 
 开发包 `240c1e2` 新增了两个适配对象。[三端回环仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52764677492)已用这次生成的实际链接输入验证推送和拉取。[Windows 跨提交重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52764705118)从 `52762350212` 复用 19 个适配对象，检查程序和 GUI 的链接映射均包含新增的 Cookie 读取及 WebSocket 握手代码。
 
