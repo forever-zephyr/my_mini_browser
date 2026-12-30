@@ -17,37 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import engine_cache
 import kernel_store
 from engine_cache import fingerprint
+from kernel_fingerprint import check_inputs
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
 from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
 from oci import receipts, verified_kit
 from oci.verify_backup import verify_backup
 from oci.verified_kit import download_kit, select_kit
-
-
-def check_inputs(target):
-    compiler = {"cc": "first"}
-    original = fingerprint(target, compiler)
-    assert original != fingerprint(target, {"cc": "next"})
-    host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
-    cases = [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
-             ("ci/oci/verify_backup.py", False), (".github/workflows/verify-kernel-hub.yml", False),
-             ("ci/oci/readiness.py", False), (".github/workflows/kernel-readiness.yml", False),
-             ("ci/kernel_store.py", False),
-             ("ci/install-oci.sh", False), ("windows/v8-memory.cpp", target == "windows"),
-             ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]
-    pin = receipts.LOCKS / f"link-{target}.json"
-    if pin.exists():
-        cases.append((pin, False))
-    for name, invalidate in cases:
-        path = Path(name)
-        saved = path.read_bytes()
-        try:
-            path.write_bytes(saved + b"\n")
-            assert (original != fingerprint(target, compiler)) == invalidate, name
-        finally:
-            path.write_bytes(saved)
-    assert original == fingerprint(target, compiler)
-    print("Verified host, documentation, patch, header, network and toolchain cache decisions", target)
 
 
 def expect_rejection(operation):

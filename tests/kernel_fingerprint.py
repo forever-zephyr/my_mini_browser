@@ -1,0 +1,74 @@
+"""Check the production cache key on a disposable copy, without downloading any ZIPs."""
+from contextlib import chdir
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import kernel_inputs
+from engine_cache import fingerprint
+
+
+def check_inputs(target):
+    compiler = {"cc": "first"}
+    original = fingerprint(target, compiler)
+    assert original != fingerprint(target, {"cc": "next"})
+    windows = target == "windows"
+    cases = {
+        "README.md": False, "features.md": False, "tests/form_history.py": False,
+        "windows/main.cpp": False, "linux/main.cpp": False, "android/Browser.java": False,
+        "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
+        "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
+        "ci/install-oci.sh": False, "ci/oci/verify_backup.py": False, "ci/oci/readiness.py": False,
+        ".github/workflows/verify-kernel-hub.yml": False, ".github/workflows/kernel-readiness.yml": False,
+        "windows/v8-memory.cpp": windows, ".github/workflows/kernel.yml": windows,
+        ".github/workflows/snapshot.yml": windows, ".github/workflows/relink.yml": not windows,
+        ".github/workflows/ports.yml": not windows, ".github/workflows/elf-v8.yml": not windows,
+        "ci/site-data.inc": True, "ci/form_navigation.py": True, "ci/form-navigation.inc": True,
+        "ci/elf-network.sh": True, "core/attachment.hpp": True, "core/cookie_store.inc": True,
+    }
+    pin = f"ci/inputs/link-{target}.json"
+    if Path(pin).exists():
+        cases[pin] = False
+
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for directory in ("ci", "core", ".github/workflows"):
+            shutil.copytree(directory, root/directory, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in cases:
+            if not (root/name).exists():
+                (root/name).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(name, root/name)
+        with chdir(root), patch.object(kernel_inputs, "ROOT", root/"ci"):
+            assert original == fingerprint(target, compiler), "Incomplete test checkout"
+            for name, invalidate in cases.items():
+                path = Path(name)
+                saved = path.read_bytes()
+                path.write_bytes(saved + b"\n")
+                assert (original != fingerprint(target, compiler)) == invalidate, name
+                path.write_bytes(saved)
+            # A new module must invalidate even before it appears in a file list.
+            new_patch = Path("ci/extra_patch_for_test.py")
+            assert not new_patch.exists()
+            new_patch.write_text("# extra patch\n", encoding="ascii")
+            assert original != fingerprint(target, compiler)
+            new_patch.unlink()
+            for platform in kernel_inputs.TARGETS:
+                path = Path(f"ci/inputs/{platform}.tsv")
+                saved = path.read_bytes()
+                # Preserve the inventory format and change only one input digest.
+                row = next(iter(kernel_inputs.read_lock(platform).values()))
+                old = row["sha256"].encode("ascii")
+                new = (b"1" if old.startswith(b"0") else b"0") + old[1:]
+                path.write_bytes(saved.replace(old, new, 1))
+                assert (original != fingerprint(target, compiler)) == (platform == target), platform
+                path.write_bytes(saved)
+            assert original == fingerprint(target, compiler)
+    print(f"Verified {target} cache decisions for {len(cases)} edits, a new patch, "
+          "three independent baselines and a compiler change", flush=True)
+
+
+if __name__ == "__main__":
+    check_inputs(sys.argv[1])

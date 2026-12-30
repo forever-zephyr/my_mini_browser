@@ -24,6 +24,11 @@ jobs:
       - name: Check decisions for expired, changed and retained inputs
         shell: bash
         run: python tests/kernel_readiness.py
+      - name: Verify which source edits invalidate this platform's link kit
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: python tests/kernel_fingerprint.py "$TARGET"
       - name: Inspect the Windows build toolchain and retained Actions inputs
         if: matrix.target == 'windows'
         shell: cmd
