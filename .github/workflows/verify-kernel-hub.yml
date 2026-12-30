@@ -1,0 +1,25 @@
+name: Check private kernel backups without Actions artifacts
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/install-oci.sh client
+      - name: Restore the reviewed link kit and every baseline ZIP from Docker Hub
+        env:
+          TARGET: ${{ matrix.target }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python3 ci/oci/verify_backup.py "$TARGET"

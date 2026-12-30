@@ -16,10 +16,12 @@ from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import engine_cache
+import kernel_store
 from engine_cache import fingerprint
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
 from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
 from oci import receipts, verified_kit
+from oci.verify_backup import verify_backup
 from oci.verified_kit import download_kit, select_kit
 
 
@@ -29,6 +31,7 @@ def check_inputs(target):
     assert original != fingerprint(target, {"cc": "next"})
     host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
     cases = [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
+             ("ci/oci/verify_backup.py", False), (".github/workflows/verify-kernel-hub.yml", False),
              ("ci/install-oci.sh", False), ("windows/v8-memory.cpp", target == "windows"),
              ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]
     pin = receipts.LOCKS / f"link-{target}.json"
@@ -127,6 +130,7 @@ def check_recovery(target, row):
           patch.object(engine_cache, "transfer", partial(transfer, local=True)),
           tempfile.TemporaryDirectory() as tmp, chdir(tmp)):
         assert receipts.pinned_receipt(target, tag) is None
+        expect_rejection(lambda: verify_backup(target))
         save(dict(row, baseline=different(row["baseline"])))
         assert receipts.pinned_receipt(target, tag) is None
         save(dict(row, commit="invalid"))
@@ -142,11 +146,17 @@ def check_recovery(target, row):
         print("Rejected a bad digest and attempted Actions fallback", flush=True)
         assert not list(Path.cwd().iterdir())
         save(row)
+        with patch.dict(os.environ, DOCKERHUB_TOKEN=""):
+            expect_rejection(lambda: verify_backup(target))
         assert receipts.pinned_receipt(target, different(tag)) is None
         with patch.object(engine_cache, "find_receipt", return_value=None):
             assert not engine_cache.load_kit(target, tag, "archive")
         assert engine_cache.load_kit(target, tag, "auto")
         assert list(engine_cache.files(target))
+        with (patch.object(kernel_store, "transfer", partial(transfer, local=True)),
+              patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected GitHub request"))):
+            checked = verify_backup(target)
+            assert checked == (row, len(read_lock(target)))
     print("Recovered verified link kit without GitHub artifacts", target, row["run"], flush=True)
 
 
