@@ -44,6 +44,12 @@ struct DesktopTab {
     mini::Navigation nav{visits};
     std::string caption;
     std::string pendingStorage;
+    LONG storageStatus{};
+    const char* storageWarning() const {
+        if (!worker.process) return "";
+        if (storageStatus==1) return "网站数据未保存";
+        return storageStatus==2 ? "曾有网站数据未保存" : "";
+    }
 };
 std::vector<std::unique_ptr<DesktopTab>> tabs,retiring;
 DesktopTab* selected{};
@@ -88,6 +94,8 @@ void labelTab(DesktopTab* tab) {
         auto text=!tab->worker.process ? std::string("页面已退出") :
             tab->nav.error.empty() ? tab->caption : std::string("访问失败");
         if (text.empty()) text="新标签页";
+        if (const char* warning=tab->storageWarning(); *warning)
+            text=std::string(warning)+"  ·  "+text;
         int size=MultiByteToWideChar(CP_UTF8,0,text.c_str(),-1,nullptr,0);
         if (!size) return;
         std::wstring label(size,0);
@@ -123,6 +131,8 @@ std::string typed() {
 void refreshCaption() {
     auto caption = L"My Mini Browser  " + wide(mini::version);
     if (!selected) { SetWindowTextW(window,caption.c_str()); return; }
+    if (const char* warning=selected->storageWarning(); *warning)
+        caption += L"    ·    " + wide(warning);
     if (!selected->worker.process) caption += L"    ·    页面已退出";
     else if (!selected->nav.error.empty()) caption += L"    ·    访问失败";
     else if (selected->nav.loading) caption += L"    ·    正在访问…";

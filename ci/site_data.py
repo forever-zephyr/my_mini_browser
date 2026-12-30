@@ -19,7 +19,8 @@ def prepare(root):
         j = code.index(end, i)
         replace(code[i:j], new)
 
-    replace("namespace content {", """#include <map>
+    replace("namespace content {", """#include <atomic>
+#include <map>
 #include <optional>
 #include <set>
 #include <vector>

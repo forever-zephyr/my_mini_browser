@@ -44,6 +44,9 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         staging=nullptr;
         ShowWindow(control,SW_SHOWNOACTIVATE);
     }
+    const LONG status=mmbStorageStatus();
+    if (ipc::read(channel->storageStatus)!=status)
+        InterlockedExchange(&channel->storageStatus,status);
     auto update=mini::sites::take();
     if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);

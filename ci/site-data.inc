@@ -6,6 +6,15 @@ using SiteSignal = void (*)(const char*, bool);
 static SiteSignal siteSignal = nullptr;
 extern "C" void mmbWatchStorage(SiteSignal fn) { siteSignal = fn; }
 
+// Blink owns the areas. A page process can have more than one, so a
+// successful write in another frame must not dismiss the pending warning.
+static std::atomic<unsigned> unsavedAreas{0};
+static std::atomic<bool> droppedEdits{false};
+extern "C" int mmbStorageStatus() {
+    if (unsavedAreas.load()) return 1;
+    return droppedEdits.load() ? 2 : 0;
+}
+
 class StorageAreaImpl {
     using Text = std::u16string;
     using Bytes = WTF::Vector<uint8_t>;
@@ -19,6 +28,7 @@ class StorageAreaImpl {
     bool cleared = false;
     bool nonempty = false;
     bool beforeClear = false;
+    bool unsaved = false;
     std::map<Text, std::optional<Text>> pending;
     // Only the live GUI backend holds a mirror. No URL is saved in the file.
     std::string origin, writer;
@@ -142,6 +152,11 @@ public:
     ~StorageAreaImpl() {
         if (!origin.empty()) live().erase(this);
         flush();
+        if (unsaved) {
+            // The final retry failed. Only this process retains the warning.
+            droppedEdits.store(true);
+            --unsavedAreas;
+        }
     }
     bool isLocal() const { return local; }
     bool wasNonempty() const { return beforeClear; }
@@ -183,8 +198,15 @@ public:
     void flush() {
         if (!cleared && pending.empty()) return;
         if (!commit()) {
-            LOG(ERROR) << "Cannot save site data";
+            if (!unsaved) {
+                unsaved = true;
+                ++unsavedAreas;
+            }
             return;
+        }
+        if (unsaved) {
+            unsaved = false;
+            --unsavedAreas;
         }
         if (!origin.empty()) {
             if (cleared) known.clear();

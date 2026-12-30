@@ -144,8 +144,12 @@ final class Pages {
             }
             failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
         }
+        String storageWarning() {
+            if ((flags&8)!=0) return "网站数据未保存  ·  ";
+            return (flags&16)!=0 ? "曾有网站数据未保存  ·  " : "";
+        }
         boolean canSleep() {
-            return this!=selected && ready && bound && !dead && (flags&4)==0 && error.isEmpty() &&
+            return this!=selected && ready && bound && !dead && (flags&(4|8))==0 && error.isEmpty() &&
                    !origin(url).isEmpty() && download.isEmpty() && writes.isEmpty();
         }
         void sleepPage() {
@@ -383,7 +387,8 @@ final class Pages {
         for (int i=0;i<tabs.size();i++) {
             Tab tab=tabs.get(i);
             String name=tab.title.isEmpty()?tab.url:tab.title;
-            out[i]=(i+1)+"  ·  "+(name.isEmpty()?"新标签页":name.replace('\n',' ').replace('\r',' '));
+            out[i]=(i+1)+"  ·  "+tab.storageWarning()+
+                (name.isEmpty()?"新标签页":name.replace('\n',' ').replace('\r',' '));
         }
         return out;
     }

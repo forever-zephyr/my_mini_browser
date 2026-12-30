@@ -105,6 +105,12 @@ void pollPages() {
         if (!worker.process) continue;
         if (worker.exited()) { pageExited(tab); continue; }
         auto* link=worker.link;
+        const LONG status=ipc::read(link->storageStatus);
+        if (status!=tab->storageStatus) {
+            tab->storageStatus=status;
+            labelTab(tab);
+            if (tab==selected) refreshCaption();
+        }
         ipc::Packet p;
         for (DWORD i=0;i<ipc::Queue::count && link->events.pop(p);++i) {
             if (p.bytes>sizeof(p.data)) { worker.stop(); break; }

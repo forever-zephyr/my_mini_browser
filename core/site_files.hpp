@@ -6,6 +6,9 @@
 // Register the profile callback before mbInit. The standalone engine checks
 // have no browser profile and leave the default in-memory jar untouched.
 extern "C" void mmbCookieProfile(void (*sync)(void*));
+// Per page process: 0 clean, 1 failed edits still pending, 2 a storage
+// area was destroyed with unsaved edits. No origin or data crosses the API.
+extern "C" int mmbStorageStatus();
 
 namespace mini::sites {
 // Storage is grouped by protocol, host and effective port. Never expose file

@@ -270,7 +270,7 @@ public final class Browser extends Activity {
             else if (failed) caption="访问失败";
             else if (loading) caption="正在访问…";
         }
-        heading.setText(brand+"  ·  "+caption);
+        heading.setText(brand+"  ·  "+tab.storageWarning()+caption);
         progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
         failure.setVisibility(failed?View.VISIBLE:View.GONE);
         if ((failed || loading) && page.hasFocus()) content.requestFocus();

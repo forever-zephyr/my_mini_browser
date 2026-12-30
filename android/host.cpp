@@ -32,6 +32,7 @@ struct Tab {
     mini::Navigation nav{visits};
     std::string title;
     int keyboardMode=0;
+    int storageStatus=0;
     mini::PageFrame frames;
 } page;
 mini::Attachments downloads;
@@ -276,12 +277,15 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     std::lock_guard guard(metadata);
     if (!running.load()) return nullptr;
     auto change=mini::sites::take();
-    if (!dirty && change.empty()) return nullptr;
+    const int storageStatus=mmbStorageStatus();
+    if (!dirty && change.empty() && storageStatus==page.storageStatus) return nullptr;
+    page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
     auto out=env->NewObjectArray(9+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
-    auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward + 4*nav.loading);
+    auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
+                              4*nav.loading + 8*storageStatus);
     auto keyboard=std::to_string(page.keyboardMode);
     auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
     const std::string* fields[]={&page.title,&nav.display(),&flags,&nav.error,&keyboard,

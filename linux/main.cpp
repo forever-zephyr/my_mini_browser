@@ -145,6 +145,7 @@ int render() {
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
+    if (mmbStorageStatus()) mini::log_line("Warning: website data not saved");
     if (auto denied=worker::denied_addresses.load(std::memory_order_relaxed))
         mini::log_line("Page --allow-ip rejected connection attempts: "+std::to_string(denied),!page.network_failed);
     if (page.network_failed) return 2;
