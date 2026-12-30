@@ -1786,6 +1786,7 @@ with page_directory(seed_profile=True) as temp:
             $user = [Security.Principal.WindowsIdentity]::GetCurrent().User
             function Get-Role($who) {
                 if ($who -eq $user) { return 'self' }
+                if ($who.Value -eq 'S-1-3-4') { return 'owner rights' }
                 foreach ($role in 'LocalSystemSid','BuiltinAdministratorsSid','WorldSid','BuiltinUsersSid',
                                   'AuthenticatedUserSid','CreatorOwnerSid','BuiltinGuestsSid') {
                     if ($who.IsWellKnown($role)) { return $role }

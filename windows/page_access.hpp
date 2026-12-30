@@ -148,7 +148,11 @@ inline void requirePrivate(HANDLE object,const wchar_t* item,bool website) {
         if (entry->Header.AceType!=ACCESS_ALLOWED_ACE_TYPE) throw SharedData(item);
         if (!(entry->Mask&sensitive)) continue;
         PSID sid=&entry->SidStart;
-        if (trusted(sid) || (page && EqualSid(sid,page))) continue;
+        // OWNER RIGHTS denotes this object's owner, already checked above.
+        // Private directories (including CPython's 0700 ones) can carry it
+        // as an inheritable grant alongside explicit account permissions.
+        if (trusted(sid) || IsWellKnownSid(sid,WinCreatorOwnerRightsSid) ||
+                (page && EqualSid(sid,page))) continue;
         if ((entry->Header.AceFlags&INHERIT_ONLY_ACE) && IsWellKnownSid(sid,WinCreatorOwnerSid)) continue;
         throw SharedData(item);
     }

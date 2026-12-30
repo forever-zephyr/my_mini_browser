@@ -123,6 +123,18 @@ try {
     Wait-FixtureProcess $children[-1] 'b' 'settings.log'
     Test-SharedGrant 'shared bookmarks' (Join-Path $existing 'settings.mmb') 'S-1-5-32-545' 'R'
     Test-SharedGrant 'named peer on WebDAV metadata' (Join-Path $existing 'settings.mmb.dav') $accounts['a'].SID.Value 'R'
+    # OWNER RIGHTS follows the real owner of each file, unlike a group grant.
+    # The restricted page must still have no access to the host's settings.
+    icacls.exe $existing /grant '*S-1-3-4:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot set the owner-rights fixture' }
+    foreach ($file in 'settings.mmb','settings.mmb.dav') {
+        $acl = Get-Acl -LiteralPath (Join-Path $existing $file)
+        if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $accounts['b'].SID -or
+            !($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
+                Where-Object { $_.IdentityReference.Value -eq 'S-1-3-4' -and $_.IsInherited })) {
+            throw 'Missing inherited OWNER RIGHTS on host data'
+        }
+    }
     $savedSettings = Get-ProfileSnapshot
     $before = (Get-Acl -LiteralPath $existing).Sddl
     # Both hosts can read these records by individual grants, without a Users ACE.

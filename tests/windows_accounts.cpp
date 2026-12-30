@@ -73,6 +73,9 @@ int pageChecks(const Fixture& f) {
     CHECK(denied(f.profile/"private.txt",FILE_READ_DATA));
     CHECK(denied(f.root/f.other/"private.txt",FILE_READ_DATA));
     CHECK(reads(f.root/f.other/"visible.txt",f.other.front()));
+    const auto settings=f.root/"b"/"MyMiniBrowser";
+    CHECK(denied(settings/"settings.mmb",FILE_READ_DATA));
+    CHECK(denied(settings/"settings.mmb.dav",FILE_READ_DATA));
     CHECK(reads(f.ownCookie,'M') && denied(f.peerCookie,FILE_READ_DATA));
     // Both ordinary accounts have an individual read grant on both records.
     // Only the owner's page can satisfy the additional storage SID check.
@@ -125,6 +128,13 @@ int hostChecks(const Fixture& f) {
     CHECK(CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size));
     CHECK(CheckTokenMembership(nullptr,admin,&enabled) && !enabled);
     CHECK(reads(f.profile/"private.txt",f.id.front()) && denied(f.root/f.other/"private.txt",FILE_READ_DATA));
+    const auto settings=f.root/"b"/"MyMiniBrowser";
+    if (f.id=="b") {
+        CHECK(reads(settings/"settings.mmb",'M') && reads(settings/"settings.mmb.dav",'h'));
+    } else {
+        CHECK(denied(settings/"settings.mmb",FILE_READ_DATA));
+        CHECK(denied(settings/"settings.mmb.dav",FILE_READ_DATA));
+    }
     CHECK(reads(f.ownCookie,'M') && denied(f.peerCookie,FILE_READ_DATA));
     CHECK(create(f.own/"record",f.id.front(),true));
     CHECK(f.barrier("prepared"));
@@ -136,6 +146,7 @@ int hostChecks(const Fixture& f) {
     CHECK(GetExitCodeProcess(page.process,&result));
     std::fprintf(stderr,"Restricted page check exit %lu\n",result);
     CHECK(!result);
+    std::fputs("OWNER RIGHTS settings and WebDAV metadata readable by their host only\n",stderr);
     std::fputs("Private records isolated, Users and Everyone samples readable but not writable\n",stderr);
 
     // Both sessions use exactly the same directory ID. Start the same-logon
