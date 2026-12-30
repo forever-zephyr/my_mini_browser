@@ -44,7 +44,8 @@ for target, package in evidence["packages"].items():
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["mmbStorageStatus"] == 1
-        assert symbols["matches"]["mmbRetryStorage"] == int(target == "android")
+        for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage"):
+            assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
             assert symbols["matches"][function] == int(target == "linux"), symbols
