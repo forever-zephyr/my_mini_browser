@@ -143,6 +143,9 @@ int render() {
     mbPostToUiThreadDelay([](mbWebView, void*) { mbExitMessageLoop(); }, nullptr,
                           static_cast<size_t>(page.request.timeout)*1000);
     mbRunMessageLoop();
+    char destination[512]{};
+    if (mmbPendingForm(destination,sizeof(destination)))
+        mini::log_line("Form resubmission skipped in non-interactive mode");
     mbDestroyWebView(view);
     mbUninit();
     if (mmbStorageStatus()) mini::log_line("Warning: website data not saved");

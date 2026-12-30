@@ -12,7 +12,7 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, closeguard, navguard, formhistory, diskfull, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, forms, storage or preferences. Embeds, contention, closeguard, navguard, diskfull, visibility and keyboard require Windows.
         default: standard
         options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, diskfull, visibility, keyboard]
 permissions:
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","formhistory","diskfull"]'), matrix.suite)
+      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","diskfull"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -95,6 +95,9 @@ jobs:
       - name: Verify script reloads after cross-site links and redirects
         if: matrix.suite == 'cookiehistory'
         run: python3 tests/cookie_history.py ./mmb
+      - name: Keep the first receipt when a form result script requests a reload
+        if: matrix.suite == 'formhistory'
+        run: python3 tests/form_history.py ./mmb
       - name: Check top-level navigation across hosts, HTTP methods and schemes
         if: matrix.suite == 'samesite'
         run: |
