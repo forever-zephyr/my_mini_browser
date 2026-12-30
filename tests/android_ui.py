@@ -935,7 +935,8 @@ def reader_profile():
                 elif step in ('cancel', 'confirm'):
                     tap(find('菜单'))
                     tap(find('网站数据', button=True))
-                    tap(find('清除持久 Cookie', button=True))
+                    # The API 34 dialog theme uppercases Latin button text.
+                    tap(find('清除持久 COOKIE…', button=True))
                     find('清除所有网站的持久 Cookie')
                     tap(find('取消' if step == 'cancel' else '清除数据', button=True))
                     if step == 'confirm':
