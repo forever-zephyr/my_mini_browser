@@ -2494,6 +2494,11 @@ try:
             file_picker_check()
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'documents':
+            import android_documents
+            android_documents.exercise(sys.modules[__name__])
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('formhistory', 'uploads'):
             form_history_check()
             server.shutdown()
@@ -2715,7 +2720,10 @@ finally:
     except (OSError, subprocess.SubprocessError):
         print('Native crash log unavailable', flush=True)
     mappings = adb('reverse', '--list', check=False)
-    for port in ('tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):
+    if os.getenv('MMB_UI_SUITE') == 'documents':
+        print(adb('logcat', '-d', 'MMBDocuments:I', '*:S', check=False), flush=True)
+        adb('uninstall', 'org.minibrowser.mmb.testdocs', check=False)
+    for port in ('tcp:8769', 'tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):
         if any(line.split()[-2:-1] == [port] for line in mappings.splitlines()):
             adb('reverse', '--remove', port, check=False)
     adb('uninstall', package, check=False)
