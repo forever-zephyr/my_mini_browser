@@ -52,13 +52,20 @@ inline bool allowStorageWrites(HANDLE object) {
         !InitializeAcl(acl,sizeof(buffer),ACL_REVISION) ||
         !AddMandatoryAce(acl,ACL_REVISION,0,SYSTEM_MANDATORY_LABEL_NO_WRITE_UP,sid))
         return false;
-    HANDLE writable=ReOpenFile(object,WRITE_OWNER,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+    SECURITY_DESCRIPTOR descriptor{};
+    if (!InitializeSecurityDescriptor(&descriptor,SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorSacl(&descriptor,TRUE,acl,FALSE)) return false;
+    HANDLE writable=ReOpenFile(object,READ_CONTROL|WRITE_OWNER,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
                                FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT);
     if (writable==INVALID_HANDLE_VALUE) return false;
-    DWORD error=SetSecurityInfo(writable,SE_FILE_OBJECT,LABEL_SECURITY_INFORMATION,
-                                nullptr,nullptr,nullptr,acl);
+    // Set only this handle's label. A directory tree walk would require
+    // unrelated rights on its children and could propagate inherited ACEs.
+    BOOL applied=SetKernelObjectSecurity(writable,LABEL_SECURITY_INFORMATION,&descriptor);
+    DWORD error=GetLastError();
     CloseHandle(writable);
-    if (error!=ERROR_SUCCESS) { SetLastError(error); return false; }
-    return isLow(object,low) && low;
+    if (!applied) { SetLastError(error); return false; }
+    if (!isLow(object,low)) return false;
+    if (!low) SetLastError(ERROR_INVALID_SECURITY_DESCR);
+    return low;
 }
 }

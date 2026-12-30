@@ -99,6 +99,19 @@ int wmain(int argc,wchar_t** argv) {
         FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
     assert(storage!=INVALID_HANDLE_VALUE);
+    bool low=false;
+    if (!page_integrity::isLow(storage,low)) {
+        std::fprintf(stderr,"Failed to read test website label: %lu\n",GetLastError());
+        return 39;
+    }
+    HANDLE identity=ReOpenFile(storage,READ_CONTROL|WRITE_OWNER,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+        FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT);
+    if (identity==INVALID_HANDLE_VALUE) {
+        std::fprintf(stderr,"Failed to reopen test website directory: %lu\n",GetLastError());
+        return 40;
+    }
+    CloseHandle(identity);
     if (!page_integrity::allowStorageWrites(storage) || !page_integrity::allowStorageWrites(storage)) {
         std::fprintf(stderr,"Failed to prepare test website directory: %lu\n",GetLastError());
         return 38;
