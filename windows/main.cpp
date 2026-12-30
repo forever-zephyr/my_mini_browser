@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <atomic>
 #include <thread>
 #include <memory>
 #include <set>
@@ -25,7 +26,7 @@
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 extern "C" void mmbPageVisible(mbWebView, bool);
 namespace {
-HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
+HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton, cancelReadButton;
 HFONT font, icons;
 int dpi = 96;
 bool checking, verified, quitting, editingAddress, confirmingLeave;
@@ -39,10 +40,12 @@ constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
 constexpr UINT retryVisit = 110;
 std::vector<std::string> visits;
-constexpr UINT addTab=111, closeTab=112, cycleTab=113;
+constexpr UINT addTab=111, closeTab=112, cycleTab=113, cancelRead=114;
 #include "process.inc"
+struct UploadRead;
 struct DesktopTab {
     PageProcess worker;
+    std::shared_ptr<UploadRead> reading;
     HWND child{};
     mini::Navigation nav{visits};
     std::uint64_t navigationRevision{};
@@ -71,6 +74,7 @@ struct DesktopTab {
 };
 std::vector<std::unique_ptr<DesktopTab>> tabs,retiring;
 DesktopTab* selected{};
+void cancelUpload(DesktopTab* tab);
 desktop::StorageUpdates storageUpdates;
 // Preserve a bounded history only for the race between an iframe's first
 // disk read and the host receiving its registration. Blink checks the diff.
@@ -183,6 +187,7 @@ void refreshCaption() {
     if (!selected) { SetWindowTextW(window,caption.c_str()); return; }
     if (const char* warning=selected->storageWarning(); *warning)
         caption += L"    ·    " + wide(warning);
+    if (selected->reading && IsWindowVisible(cancelReadButton)) caption += L"    ·    正在读取文件…";
     if (!selected->worker.process) caption += L"    ·    页面已退出";
     else if (!selected->nav.error.empty()) caption += L"    ·    访问失败";
     else if (selected->nav.loading) caption += L"    ·    正在访问…";
@@ -256,6 +261,7 @@ void visit(std::string url,const wchar_t* action) {
         return;
     }
     if (!ensurePage()) return;
+    cancelUpload(selected);
     editingAddress=false;
     // Keep focus on the visible host while the loading page is hidden.
     // Focusing the address field again cancels the pending handoff.
@@ -265,6 +271,7 @@ void visit(std::string url,const wchar_t* action) {
     selected->worker.send(ipc::Op::load,url);
 }
 void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
+    cancelUpload(tab);
     ++tab->navigationRevision;
     bool pending=tab->nav.loading;
     tab->nav.commit(url,back,forward);
@@ -276,6 +283,7 @@ void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
 }
 void failed(DesktopTab* tab,const char* url,int reason) {
     if (reason==-3) return;
+    cancelUpload(tab);
     tab->nav.fail(url,reason);
     labelTab(tab);
     if (tab!=selected) return;
@@ -316,6 +324,7 @@ void home() {
         return;
     }
     if (!allowLeave(L"回主页") || !ensurePage()) return;
+    cancelUpload(selected);
     SetWindowTextW(field, L"");
     selected->nav.dismiss();
     reflectNavigation();
@@ -337,7 +346,8 @@ void layout() {
     for (int i=0; i<6; ++i)
         MoveWindow(buttons[i], i>=4 ? w-px(i==4 ? 88 : 46) : px(8 + i*38), px(10), px(36), px(36), TRUE);
     MoveWindow(field, px(178), px(17), std::max(1,w-px(285)), px(24), TRUE);
-    MoveWindow(tabBar,px(8),px(55),w-px(103),px(34),TRUE);
+    MoveWindow(tabBar,px(8),px(55),w-px(IsWindowVisible(cancelReadButton)?207:103),px(34),TRUE);
+    MoveWindow(cancelReadButton,w-px(192),px(55),px(98),px(30),TRUE);
     MoveWindow(addButton,w-px(88),px(55),px(36),px(30),TRUE);
     MoveWindow(closeButton,w-px(46),px(55),px(36),px(30),TRUE);
     MoveWindow(page,0,px(90),w,std::max(1,h-px(90)),TRUE);
@@ -402,6 +412,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:
         if (w==1) {
             pollPages();
+            pollUpload();
             pollStorage();
         }
         if (w==2 && !quitting) {
@@ -418,6 +429,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(420),px(260)};
         return 0;
     case WM_SIZE:
+        if (w==SIZE_MINIMIZED) cancelUpload(selected);
         if (selected) selected->worker.visible(w!=SIZE_MINIMIZED);
         if (w!=SIZE_MINIMIZED) layout();
         return 0;
@@ -470,6 +482,9 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         break;
     case WM_COMMAND:
         switch (LOWORD(w)) {
+        case cancelRead:
+            cancelUpload(selected);
+            return 0;
         case addTab:
             if (!createTab()) { MessageBeep(MB_ICONWARNING); return 0; }
             if (tabCheck==2)
@@ -486,16 +501,16 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case commands:
             if (!selected->worker.process) return 0;
             if (!selected->nav.error.empty()) { selected->nav.dismiss(); reflectNavigation(); }
-            else if (allowLeave(L"后退")) selected->worker.send(ipc::Op::back);
+            else if (allowLeave(L"后退")) { cancelUpload(selected); selected->worker.send(ipc::Op::back); }
             return 0;
         case commands+1:
-            if (allowLeave(L"前进")) selected->worker.send(ipc::Op::forward);
+            if (allowLeave(L"前进")) { cancelUpload(selected); selected->worker.send(ipc::Op::forward); }
             return 0;
         case retryVisit:
         case commands+2:
             if (!selected->worker.process && selected->nav.requested.empty()) home();
             else if (!selected->nav.error.empty()) visit(selected->nav.requested);
-            else if (allowLeave(L"刷新")) selected->worker.send(ipc::Op::reload);
+            else if (allowLeave(L"刷新")) { cancelUpload(selected); selected->worker.send(ipc::Op::reload); }
             return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
@@ -527,6 +542,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE:
         if (!allowLeave(L"退出",true)) return 0;
         quitting=true;
+        cancelUpload(selected);
         ShowWindow(h,SW_HIDE);
         selected=nullptr;
         page=nullptr;
@@ -623,8 +639,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         window,reinterpret_cast<HMENU>(INT_PTR(addTab)),instance,nullptr);
     closeButton=CreateWindowW(L"BUTTON",L"×",WS_CHILD|WS_VISIBLE|WS_TABSTOP,0,0,0,0,
         window,reinterpret_cast<HMENU>(INT_PTR(closeTab)),instance,nullptr);
-    if (!tabBar || !addButton || !closeButton) return 8;
-    for (HWND control:{tabBar,addButton,closeButton}) {
+    cancelReadButton=CreateWindowW(L"BUTTON",L"取消读取",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,0,0,
+        window,reinterpret_cast<HMENU>(INT_PTR(cancelRead)),instance,nullptr);
+    if (!tabBar || !addButton || !closeButton || !cancelReadButton) return 8;
+    for (HWND control:{tabBar,addButton,closeButton,cancelReadButton}) {
         SendMessageW(control,WM_SETFONT,(WPARAM)font,FALSE);
         if (!SetWindowSubclass(control,edit,1,0)) return 9;
     }
@@ -666,6 +684,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    finishUploadReader();
     if (transfer.joinable()) transfer.join();
     if (checking) std::fputs("Exiting GUI\n", stderr);
     DestroyWindow(window);

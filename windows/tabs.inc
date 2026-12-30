@@ -6,6 +6,7 @@ void selectTab(int index) {
     editingAddress=false;
     if (GetForegroundWindow()==window) SetFocus(window);
     if (selected && selected!=next) {
+        cancelUpload(selected);
         selected->worker.visible(false);
         ShowWindow(selected->child,SW_HIDE);
     }
@@ -115,6 +116,7 @@ void closeCurrentTab() {
     if (tabs.size()<=1 || !allowLeave(L"关闭")) return;
     int index=TabCtrl_GetCurSel(tabBar);
     if (index<0 || size_t(index)>=tabs.size() || tabs[index].get()!=selected) return;
+    cancelUpload(selected);
     auto closing=std::move(tabs[index]);
     tabs.erase(tabs.begin()+index);
     selected=nullptr;
@@ -126,6 +128,7 @@ void closeCurrentTab() {
 }
 
 void pageExited(DesktopTab* tab) {
+    cancelUpload(tab);
     tab->storageTopics.clear();
     tab->pendingStorage.clear();
     tab->checkRemoved=false;
