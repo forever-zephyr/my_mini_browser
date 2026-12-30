@@ -32,6 +32,8 @@ steps = {
     'cleared': ([temporary], [], [], [temporary]),
     'temporary': (both, [], ['reader_font=smaller'], [theme, 'reader_font=smaller']),
     'remaining': ([theme], [], [], [theme]),
+    'server': ([], [theme+keep], [], None),
+    'reset': ([theme], ['reader_theme='+remove], [], None),
     'left': ([], [], [theme+keep], [theme]),
     'right': ([], [], [font+keep], [font]),
 }
@@ -54,10 +56,15 @@ class Reader(BaseHTTPRequestHandler):
           for (const entry of {json.dumps(writes)}) document.cookie = entry+'; Path=/layout';
           const values = document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('reader_'));
           const seen = JSON.stringify(values.sort());
-          const ok = {json.dumps(valid)} && (seen === JSON.stringify({json.dumps(sorted(result))}) ||
+          const ok = {json.dumps(valid)} && (seen === JSON.stringify({json.dumps(sorted(result or []))}) ||
             ({json.dumps(stage in ('left', 'right'))} && seen === JSON.stringify({json.dumps(both)})));
           document.title = ok ? 'Layout-{stage}' : 'Layout-error-{stage}';
         </script>""".encode()
+        if result is None:
+            # A plain document must commit the HTTP change even if nothing
+            # ever asks for document.cookie before the page process exits.
+            title = 'Layout-'+stage if valid else 'Layout-error-'+stage
+            body = f'<!doctype html><title>{title}</title>'.encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Cache-Control', 'no-store')
@@ -87,7 +94,8 @@ def site():
 # Start a new instance for every group. A new tab should receive persistent
 # choices while the temporary preview belongs only to the original process.
 launches = [('save', 'new', 'check'), ('reopen', 'forget'), ('empty', 'save'),
-            ('preview', 'cancel', 'kept', 'confirm', 'cleared'), ('empty',)]
+            ('preview', 'cancel', 'kept', 'confirm', 'cleared'), ('empty', 'server'),
+            ('remaining', 'reset'), ('empty',)]
 
 
 def cli(binary):
@@ -107,6 +115,11 @@ def cli(binary):
                 assert process.stdout.strip() == 'Layout-'+stage, (stage, process.stdout.strip())
 
         visit('save')
+        synthetic = Path(root, 'first', 'LocalStorage', 'persistent.cookies')
+        content = synthetic.read_bytes()
+        assert content.startswith(b'MMBC1\n') and content.count(b'\n') == 3
+        assert b'reader_preview' not in content and b'reader_hint' not in content
+        assert (synthetic.stat().st_mode & 0o077) == 0
         visit('empty', 'separate')
         visit('reopen')
         visit('forget')
@@ -123,3 +136,7 @@ def cli(binary):
         visit('check', 'separate')
         visit('clear', 'separate')
         visit('empty', 'separate')
+        visit('server')
+        visit('remaining')
+        visit('reset')
+        visit('empty')
