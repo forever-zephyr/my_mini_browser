@@ -217,6 +217,8 @@ public:
         navigationControl->CommitNavigation(std::move(navigationParams), std::move(marker));
     }""")
     path.write_bytes(code.encode("latin1"))
+    from form_navigation import prepare as prepare_forms
+    prepare_forms(root)
     return name
 
 

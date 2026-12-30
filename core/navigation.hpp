@@ -5,6 +5,9 @@
 
 // The value is only valid during the top-level failure callback on the UI thread.
 extern "C" int mmbNavigationError();
+// The original form is retained only by Blink in the page process.
+extern "C" int mmbPendingForm(char* destination, size_t capacity);
+extern "C" void mmbAnswerForm(int number, bool accept);
 
 namespace mini {
 // Chromium net/base/net_error_list.h at the pinned MiniBlink revision.
