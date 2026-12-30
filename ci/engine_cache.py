@@ -12,6 +12,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from kernel_inputs import TARGETS, api, digest, key, unpack
 from kernel_store import restore, transfer
+from oci.receipts import kit_reference, pinned_receipt
 
 KIT = Path("link-kit")
 RECEIPT = Path("link-receipt.json")
@@ -135,21 +136,36 @@ def find_receipt(target, tag):
     return None
 
 
-def load_kit(target, tag, source):
-    receipt = find_receipt(target, tag)
-    if not receipt:
+def pull_kit(receipt, directory, source):
+    try:
+        transfer(kit_reference(receipt["tag"], receipt["sha256"]), directory,
+                 {"kernel.zip": "sha256:" + receipt["sha256"]})
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        if source == "hub":
+            raise
+        print("::warning::Cannot use OCI link inputs, trying Actions", type(exc).__name__)
+        shutil.rmtree(directory, ignore_errors=True)
         return False
+    return True
+
+
+def load_kit(target, tag, source):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp) / "kit"
         path = directory / "kernel.zip"
-        if source != "archive" and os.getenv("DOCKERHUB_TOKEN"):
-            try:
-                transfer(tag, directory, {"kernel.zip": "sha256:" + receipt["sha256"]})
-            except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
-                if source == "hub":
-                    raise
-                print("::warning::Cannot use OCI link inputs, trying Actions", type(exc).__name__)
-                shutil.rmtree(directory, ignore_errors=True)
+        use_hub = source != "archive" and os.getenv("DOCKERHUB_TOKEN")
+        # A reviewed receipt stays valid after the Actions artifacts expire.
+        # Always authenticate the ZIP independently of the registry itself.
+        pinned = pinned_receipt(target, tag) if use_hub else None
+        if pinned and pull_kit(pinned, directory, source):
+            print("Using repository-pinned receipt", pinned["run"], flush=True)
+            receipt = pinned
+        else:
+            receipt = find_receipt(target, tag)
+            if not receipt:
+                return False
+            if use_hub and (not pinned or pinned["sha256"] != receipt["sha256"]):
+                pull_kit(receipt, directory, source)
         if not path.exists():
             if source == "hub":
                 raise FileNotFoundError("No private OCI link inputs")
@@ -198,4 +214,5 @@ if __name__ == "__main__":
         row = json.loads(RECEIPT.read_bytes())
         if row["run"] != os.environ["GITHUB_RUN_ID"] or row["tag"] != os.environ["ENGINE_TAG"]:
             raise ValueError("Wrong run or tag for publication")
-        transfer(row["tag"], KIT, {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)
+        transfer(kit_reference(row["tag"], row["sha256"]), KIT,
+                 {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)

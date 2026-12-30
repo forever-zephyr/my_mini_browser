@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine_cache import download, find_receipt
 from kernel_inputs import TARGETS, api, digest
 from kernel_store import transfer
+from oci.receipts import kit_reference
 
 
 def select_kit(target, artifacts):
@@ -47,4 +48,5 @@ if __name__ == "__main__":
         tag, expected = download_kit(os.environ["TARGET"], os.environ["KIT_RUN"], folder)
         os.environ.pop("GH_TOKEN", None)
         os.environ["DOCKERHUB_TOKEN"] = token
-        transfer(tag, folder, expected, publish=True)
+        transfer(kit_reference(tag, expected["kernel.zip"].removeprefix("sha256:")),
+                 folder, expected, publish=True)
