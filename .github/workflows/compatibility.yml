@@ -81,7 +81,9 @@ jobs:
         run: python3 tests/site_data.py ./mmb
       - name: Verify first-party preferences in JavaScript and HTTP requests
         if: matrix.suite == 'preferences'
-        run: python3 tests/preferences.py ./mmb
+        run: |
+          python3 tests/preferences.py ./mmb
+          bash tests/linux_dns.sh ./mmb
       - name: Exchange UTF-8 messages and close WS and WSS connections
         if: matrix.suite == 'websocket'
         run: |

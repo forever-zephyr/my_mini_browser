@@ -20,7 +20,8 @@ addresses = (1,)
 def reply(packet, transport):
     # Our only record is an IPv4 loopback address. Return an empty answer
     # for AAAA and let the actual system resolver select the usable result.
-    name = b"\x04page\x03mmb\x04test\x00"
+    name = next(name for name in (b"\x04page\x03mmb\x04test\x00", b"\x03mmb\x04test\x00")
+                if packet[12:].lower().startswith(name))
     end = 12 + len(name)
     assert packet[4:6] == b"\x00\x01" and packet[12:end].lower() == name, packet
     kind, cls = unpack("!HH", packet[end:end+4])
@@ -92,3 +93,9 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
     addresses = (2, 1)
     lookup("tcp", "--tcp-only", "--allow-tcp-port", "53", "--allow-ip", "127.0.0.1")
     print("Page IP filtering verified after DNS resolution with single and multiple A records")
+
+    # Use the same private DNS and an independent profile to exercise real
+    # Set-Cookie domain records across processes, hostnames and ports.
+    import cookie_scopes
+    addresses = (1,)
+    cookie_scopes.check(app)
