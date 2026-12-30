@@ -9,7 +9,7 @@ import sys
 
 
 @contextmanager
-def page_directory(parent=None):
+def page_directory(parent=None, *, seed_profile=False):
     with TemporaryDirectory(dir=parent) as root:
         if sys.platform == "win32":
             if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -19,10 +19,12 @@ def page_directory(parent=None):
             # access to this new directory before creating its test files.
             identity = subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"])
             sid, = re.findall(rb"S-1-[0-9-]+", identity)
-            # On a fresh NTFS volume the root's default ACL differs from a
-            # private user profile. Do not inherit any shared volume grants.
-            acl = ["/inheritance:r"] if parent is not None else []
-            subprocess.run(["icacls", root, *acl, "/grant", "*"+sid.decode("ascii")+":(OI)(CI)M"],
+            # Tests that seed a profile before the GUI starts must not
+            # inherit unrelated full-control grants from the runner's TEMP.
+            # Other tests let the GUI create its own protected directories.
+            acl = ["/inheritance:r"] if parent is not None or seed_profile else []
+            rights = "F" if seed_profile else "M"
+            subprocess.run(["icacls", root, *acl, "/grant", "*"+sid.decode("ascii")+":(OI)(CI)"+rights],
                            check=True, stdout=subprocess.DEVNULL)
         yield root
 

@@ -205,7 +205,7 @@ def simulate_earlier_install(*paths):
 
 
 def reject_invalid_lock(name, linked):
-    with page_directory() as temp:
+    with page_directory(seed_profile=True) as temp:
         root = Path(temp) / 'MyMiniBrowser' / 'LocalStorage'
         root.mkdir(parents=True)
         lock = root / name
@@ -219,7 +219,7 @@ def reject_invalid_lock(name, linked):
                              env=dict(os.environ, LOCALAPPDATA=temp), timeout=30)
         log = (Path(temp) / 'gui-check.log').read_bytes()
         assert run.returncode == 16 and b'Cannot prepare page storage' in log
-        assert b'Started renderer' not in log
+        assert b'Started renderer' not in log and b'Shared browser data' not in log
         assert lock.samefile(sample) and lock.read_bytes() == contents
         assert not low_label(sample) and not low_label(root)
         print('Win32 rejected invalid storage lock before page launch', name, flush=True)
@@ -1744,7 +1744,7 @@ with page_directory() as temp:
             app.wait(timeout=5)
     print('Win32 missing, empty, oversized and malformed CA bundles rejected before launch', flush=True)
 
-with page_directory() as temp:
+with page_directory(seed_profile=True) as temp:
     # A grant may initially affect only new files. Show the ordinary user
     # the affected location before even creating a website subdirectory.
     program = Path(sys.argv[1]).resolve()
@@ -1802,7 +1802,7 @@ with page_directory() as temp:
     assert file_dacl(profile) == old and (profile/'LocalStorage').is_dir()
     print('Win32 resumed after correction and kept the attributes-only grant', flush=True)
 
-with page_directory() as temp, viewport.site() as url:
+with page_directory(seed_profile=True) as temp, viewport.site() as url:
     profile = Path(temp)/'MyMiniBrowser'/'settings.mmb'
     profile.parent.mkdir()
     original = None
