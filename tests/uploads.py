@@ -17,17 +17,25 @@ async function upload() {
   const source = new Blob(['prefix', bytes, 'suffix']);
   const file = new File([source.slice(6, 65542), new Uint8Array([0,255,0])],
                         'book.bin', {type:'application/octet-stream'});
-  const files = new DataTransfer();
-  files.items.add(file);
-  files.items.add(new File([], 'empty.txt', {type:'text/plain'}));
-  const form = document.forms[0];
-  form.querySelector('[type=file]').files = files.files;
-  if (form.elements.book.files.length !== 2) throw Error('files');
-  for (const [url, body] of [['/raw', file], ['/parts', new FormData(form)]]) {
+  async function post(url, body) {
     document.title = 'Upload-' + url.slice(1);
     const response = await fetch(url, {method:'POST', body});
     if (!response.ok || await response.text() !== 'accepted') throw Error(url);
   }
+  await post('/raw', file);
+  const empty = new File([], 'empty.txt', {type:'text/plain'});
+  const multipart = new FormData();
+  multipart.append('note', '读书笔记');
+  multipart.append('book', file);
+  multipart.append('book', empty);
+  multipart.append('tail', 'done');
+  await post('/parts', multipart);
+  const files = new DataTransfer();
+  files.items.add(file);
+  files.items.add(empty);
+  const form = document.forms[0];
+  form.querySelector('[type=file]').files = files.files;
+  if (form.elements.book.files.length !== 2) throw Error('files');
   form.submit();
 }
 upload().catch(e => document.title='Upload-error-'+e.message);
