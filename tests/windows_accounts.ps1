@@ -135,6 +135,19 @@ try {
             throw 'Missing inherited OWNER RIGHTS on host data'
         }
     }
+    # The same OWNER RIGHTS entry should no longer be accepted when the
+    # file belongs to the other account. Keep the grant list identical.
+    $metadata = Join-Path $existing 'settings.mmb.dav'
+    $originalMetadata = (Get-Acl -LiteralPath $metadata).Sddl
+    icacls.exe $metadata /setowner "*$($accounts['a'].SID)" | Out-Null
+    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $metadata).GetOwner([Security.Principal.SecurityIdentifier]) -ne $accounts['a'].SID) {
+        throw 'Cannot set a different owner on the disposable file'
+    }
+    Test-SharedProfile 'OWNER RIGHTS with a different actual owner'
+    icacls.exe $metadata /setowner "*$($accounts['b'].SID)" | Out-Null
+    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $metadata).Sddl -ne $originalMetadata) {
+        throw 'Cannot restore the original owner on the disposable file'
+    }
     $savedSettings = Get-ProfileSnapshot
     $before = (Get-Acl -LiteralPath $existing).Sddl
     # Both hosts can read these records by individual grants, without a Users ACE.
