@@ -251,7 +251,17 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 #### 内核缓存实测
 
-本批导航保护只修改了应用层。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52801556850) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52801754437) 使用 `cache_mode=auto`，分别从运行 `52779595049` 和 `52779576443` 复用 Actions 链接包，重新构建应用并执行平台检查。计时从第一个实际作业开始到最后一个实际作业结束，分别为 2 分 14 秒和 1 分 21 秒。
+2026-12-31 在 `main` 用 `cache_mode=auto` 验证。修改[历史记录复制逻辑](ci/view_defaults.py)后，三端的指纹都变了。Actions 从[固定基线](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)重编适配代码。随后 Windows 在同一提交复用，Linux 和 Android 从 `d1f02c6` 到 `57cf808` 只改预检、文档和测试，也复用了各自的链接包。每次都重新链接应用并检查[单次表单提交和回执渲染](tests/navigation.py)。Windows 和 Linux 在压缩前后各检查一次，Android 使用 ARM64 运行器的独立页面程序。
+
+| 平台 | 从基线重编 | 复用 Actions 链接包 | 本次节省 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [6 分 18 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52812786887) | [1 分 55 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813954744) | 4 分 23 秒 |
+| Linux x64 | [7 分 55 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52811565340) | [4 分 28 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813074359) | 3 分 27 秒 |
+| Android arm64 | [4 分 30 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52811550993) | [1 分 25 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813062677) | 3 分 05 秒 |
+
+每项仅测一次，从首个作业启动算到最后一个实际作业结束，含重链和平台检查。[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813928091)将本批构建与 Git 中固定的旧记录区分开。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813942227)在禁用 Actions 归档读取后恢复本批三个链接包及 84 份基线 ZIP。[故障回退检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813166415)另用已固定的包验证仓库不可达时的行为。这轮只验证缓存逻辑，未更新固定记录，未连接 Docker Hub。
+
+较早的导航保护只修改了应用层。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52801556850) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52801754437) 使用 `cache_mode=auto`，分别从运行 `52779595049` 和 `52779576443` 复用 Actions 链接包，重新构建应用并执行平台检查。计时从第一个实际作业开始到最后一个实际作业结束，分别为 2 分 14 秒和 1 分 21 秒。
 
 `341cbe6` 修改了 Windows 窗口和 Android 界面。用 `cache_mode=auto` 构建时，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790494298) 从运行 `52779595049` 复用链接包，用时 2 分 10 秒。[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844) 从运行 `52779576443` 复用链接包，用时 1 分 49 秒。两次均使用 Actions 归档，重新编译应用并执行平台检查。计时包含作业间隔，不含首次排队。
 
