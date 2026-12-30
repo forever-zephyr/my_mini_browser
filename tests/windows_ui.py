@@ -154,6 +154,27 @@ def simulate_earlier_install(*paths):
         assert not low_label(path)
 
 
+def reject_invalid_lock(name, linked):
+    with page_directory() as temp:
+        root = Path(temp) / 'MyMiniBrowser' / 'LocalStorage'
+        root.mkdir(parents=True)
+        lock = root / name
+        sample = root.parent / 'sample' if linked else lock
+        contents = b'' if linked else b'unrelated data'
+        sample.write_bytes(contents)
+        if linked:
+            os.link(sample, lock)
+        assert not low_label(sample) and not low_label(root)
+        run = subprocess.run([str(Path(sys.argv[1]).resolve()), '--check'], cwd=temp,
+                             env=dict(os.environ, LOCALAPPDATA=temp), timeout=30)
+        log = (Path(temp) / 'gui-check.log').read_bytes()
+        assert run.returncode == 16 and b'Cannot prepare page storage' in log
+        assert b'Started renderer' not in log
+        assert lock.samefile(sample) and lock.read_bytes() == contents
+        assert not low_label(sample) and not low_label(root)
+        print('Win32 rejected invalid storage lock before page launch', name, flush=True)
+
+
 def check_page_rights(handle, pid):
     # Inspect the actual packaged renderer as well as the launcher fixture.
     # Do not print account names, SIDs or token contents.
@@ -415,6 +436,8 @@ if sys.argv[2:] == ['visibility']:
 
 
 if sys.argv[2:] == ['storage']:
+    reject_invalid_lock('.mmb-cookies.lock', linked=False)
+    reject_invalid_lock('.mmb-data.lock', linked=True)
     import site_data
     with page_directory() as temp, site_data.site() as store, site_data.site() as kept:
         def storage(stage, port=store.server_port):
