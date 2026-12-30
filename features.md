@@ -73,6 +73,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52703294363](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)核对 Windows `c03fc08`、Linux 与 Android `46689c8` 的下载链接、构建提交、文件大小和摘要，另检查 APK 三个成员和两端 ELF 符号。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含 76 份清单、118 份文本和 41 份去重声明。V8、Abseil 和 libuv 的许可仍需人工复核。
 - 2026-12-30　[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)没有通知另一个 Windows 窗口更新草稿。`c03fc08` 通过[三轮跨窗口验证](README.md#windows-跨窗口更新)，每轮检查 40 次交替写入、同键冲突和重启后的最终值。Windows [新包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)还通过常规浏览、Cookie、键盘、页面可见性及 WS/WSS 回归。
 - 2026-12-30　[三端复核 52699424174](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52699424174)核对了 `46689c8` 的 ZIP、单文件摘要及 APK 内三个成员。Linux 与 Android 各自链接了范围统计和精确清理两个函数。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)含 76 份清单、118 份文本及 41 份去重声明。正式再分发许可仍待核对。
 - 2026-12-30　`46689c8` 在三端接入[持久 Cookie 范围管理](README.md#保存和清除持久-cookie)。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698333842) 验证清理后文件仍可由受限页面写入。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810) 用隔离 DNS、两个端口和 9 次 HTTP 访问验证父主机、含子域和子主机三个范围。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697751660) 的 25 次访问覆盖新标签、取消与确认、保留会话和重启读回。
