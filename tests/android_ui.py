@@ -1164,13 +1164,29 @@ def storage_limits_check():
             warned = storage_limits.warning in find('Limit-blocked').get('text')
         finally:
             adb('shell', 'chmod', mode, lock)
+        # Before the page retries, the only background tab has unsaved
+        # edits. Check the actual tab picker and its available actions.
+        assert warned, 'No visible warning when the storage commit failed'
+        both = new_tab()
+        tap(find('标签页'))
+        pending = find('1  ·  '+storage_limits.warning)
+        picker = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        assert '关闭当前页' in picker and '释放内存' not in picker, picker
+        tap(pending)
+        find('Limit-blocked')
         store.resume.set()
-        assert storage_limits.warning not in find('Limit-retried', 25, stop='Limit-error-').get('text')
-        print('Android denied commit, warning, same-page retry', warned, flush=True)
+        find('0.1.0-dev  ·  Limit-retried', 25, stop='Limit-error-')
+        tap(find('标签页'))
+        tap(find('2  ·  Mini Browser'))
+        find('·  Mini Browser')
+        tap(find('标签页'))
+        find('释放内存', button=True)
+        tap(find('1  ·  Limit-retried'))
+        assert processes() == both
+        print('Android failed commit, sleep guard, warning and same-page retry verified', flush=True)
         reopen()
         load('verified')
         assert store.visits == ['fill', 'shrink', 'blocked', 'verified']
-        assert warned, 'No visible warning when the storage commit failed'
 
 
 def storage():

@@ -44,6 +44,8 @@ async function exercise() {
     local.removeItem("pad");
     local.removeItem("x");
     local.setItem(key, "saved");
+  } else if (stage === "read-large") {
+    check(local.length === 1 && local.getItem(key) === "a".repeat(3 * 1024 * 1024), "large-restart");
   } else if (stage === "verified") {
     check(local.length === 2 && local.getItem(key) === "pending" &&
           local.getItem("after") === "retry", "retry-restart");
@@ -79,10 +81,10 @@ class Limits(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/continue':
             self.server.waiting.set()
-            self.send_response(204 if self.server.resume.wait(60) else 408)
+            self.send_response(204 if self.server.resume.wait(150) else 408)
             self.end_headers()
             return
-        if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large'):
+        if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large', '/read-large'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
@@ -114,15 +116,18 @@ def linux(exe, root):
     assert 0 < os.statvfs(root).f_blocks * os.statvfs(root).f_frsize <= 64 * 1024**2
     directory = root/'LocalStorage'
     with site() as server:
-        def load(stage):
+        def load(stage, *flags, failed=False):
             result = subprocess.run([exe, '--title', '--require-landlock', '--timeout', '30',
-                                     '--config', root/'settings.mmb',
+                                     *flags, '--config', root/'settings.mmb',
                                      f'http://127.0.0.1:{server.server_port}/{stage}'],
                                     capture_output=True, text=True, timeout=40, cwd=root,
                                     env=dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root)))
             print('Linux storage', stage, result.returncode, result.stdout.strip(), result.stderr, flush=True)
             assert result.returncode == 0 and result.stdout.strip() == 'Limit-'+stage, result
-            return result.stderr
+            lines = result.stderr.splitlines()
+            assert all(re.match(r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[(mmb|debug)\] ', line) for line in lines), lines
+            assert '\x1b' not in result.stderr
+            assert sum(line.endswith('[mmb] Warning: website data not saved') for line in lines) == int(failed), lines
 
         load('fill')
         path, = directory.glob('*.localsto')
@@ -141,15 +146,16 @@ def linux(exe, root):
         info = os.statvfs(root)
         print('Limited profile available bytes', info.f_bavail*info.f_frsize, flush=True)
         assert 0 < info.f_bavail*info.f_frsize <= 3*1024**2
-        log = load('large')
+        load('large', failed=True)
+        load('large', '-d', '-color', failed=True)
         assert path.read_bytes() == before and set(directory.iterdir()) == names
         pad.unlink()
         load('saved')
         load('large')
         assert path.stat().st_size == 6*1024**2+20
-        assert server.visits == ['fill', 'shrink', 'saved', 'large', 'saved', 'large']
+        load('read-large')
+        assert server.visits == ['fill', 'shrink', 'saved', 'large', 'large', 'saved', 'large', 'read-large']
         print('Quota enforcement, previous file, temporary cleanup and recovery verified', flush=True)
-        assert re.search(r'(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[mmb\] Warning: website data not saved$', log), log
 
 
 if __name__ == '__main__':
