@@ -11,6 +11,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
 - **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。文件仍为明文，尚未验证跨站策略、分区和登录流程。
+- **按范围清理持久 Cookie · implemented**　[共享管理接口](core/site_files.cpp)按主机和是否包含子域分组，仅返回范围及有效条数。确认清理时持锁重读最新文件，保留其他组的有效记录。[Windows 窗口](windows/site_files.inc)、[Android 原生界面](android/Browser.java)和 [Linux CLI](linux/command.cpp) 已通过[双主机读写](tests/preference_profile.py)。[父域与子域](tests/cookie_scopes.py)跨端口验证在 Linux 完成。
 
 - **网页缩放 · implemented**　Windows 启动时读取配置，Linux 使用 `--zoom`，两端均按可见视口验证 50%、75%、100%、125% 和 300%。Android 14 模拟器通过菜单验证 125%、75% 和恢复 100%。[三端数据](README.md#网页缩放)覆盖设置后的实际显示范围。
 - **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴位移，补齐单指抬起时尚未报告的移动，点按停止惯性。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证嵌套区域、反向拖动、菜单缩放、缺少移动事件和切换标签。真机流畅度和拖放待测。
@@ -71,7 +72,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
-- 2026-12-30　`46689c8` 在三端接入[持久 Cookie 范围管理](README.md#保存和清除持久-cookie)。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698333842) 验证清理后文件仍可由受限页面写入。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810) 用隔离 DNS、两个端口和 9 次 HTTP 访问验证父主机、含子域和子主机三个范围。Android 原生界面验证进行中。
+- 2026-12-30　[三端复核 52699424174](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52699424174)核对了 `46689c8` 的 ZIP、单文件摘要及 APK 内三个成员。Linux 与 Android 各自链接了范围统计和精确清理两个函数。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)含 76 份清单、118 份文本及 41 份去重声明。正式再分发许可仍待核对。
+- 2026-12-30　`46689c8` 在三端接入[持久 Cookie 范围管理](README.md#保存和清除持久-cookie)。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698333842) 验证清理后文件仍可由受限页面写入。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810) 用隔离 DNS、两个端口和 9 次 HTTP 访问验证父主机、含子域和子主机三个范围。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697751660) 的 25 次访问覆盖新标签、取消与确认、保留会话和重启读回。
 - 2026-12-30　[三端复核 52695610018](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018)核对了 Linux `5cc668c`、Windows 和 Android `a6c9133` 的 ZIP 及单文件摘要、APK 成员、两个 ELF 的符号。Linux 另核对三处源码和两个地址策略符号。76 份清单、118 份文本及 41 份去重声明见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Linux [5cc668c](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52694444761) 增加 `--allow-ip`。压缩前后验证同端口不同地址、IPv6 和 DNS。另通过[附件与宿主同步](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695079474)及[不同地址间的 WS 和 WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695092950)。[使用说明](README.md#限制页面目标-ip)记录与端口及协议限制的组合方式。
 - 2026-12-30　[三端复核 52692687609](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609)核对 Linux `65eb2de`、Windows 和 Android `a6c9133` 的 ZIP 和单文件摘要、APK 成员及 Linux 与 Android 的 ELF 符号。76 份清单、118 份文本、41 份去重声明和 Linux 系统接口来源见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
