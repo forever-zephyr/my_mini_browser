@@ -1105,8 +1105,10 @@ def form_history_check():
     def action(name):
         tap(find({'back': '后退', 'forward': '前进', 'refresh': '刷新'}[name], button=True))
 
-    def choose(accept):
+    def choose(accept, before_answer=None):
         find('重新提交表单', 18)
+        if before_answer:
+            before_answer()
         tap(find('重新提交' if accept else '取消', button=True))
 
     def check(title, url):
@@ -2339,7 +2341,7 @@ try:
         if os.getenv('MMB_UI_SUITE') == 'startup':
             retry_cold_start()
         else:
-            find('0.1.0-dev  ·  Mini Browser', 100)
+            find('0.1.0-dev  ·  Mini Browser', 100, stop='页面已退出')
         print('Native engine delivered start page title', flush=True)
         if os.getenv('MMB_UI_SUITE') == 'embeds':
             storage_embeds_check()

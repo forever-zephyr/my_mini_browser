@@ -1,7 +1,13 @@
 """Use a disposable order form to observe the browser's actual navigation methods."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 from time import monotonic, sleep
+
+
+redirects = {301: 'GET', 302: 'GET', 303: 'GET', 307: 'POST', 308: 'POST'}
+forms = {'/compose': '/save', '/script': '/receipt', '/moving': '/change',
+         **{f'/form-{code}': f'/send-{code}' for code in redirects}}
+responses = {f'/send-{code}': code for code in redirects}
 
 
 class Form(BaseHTTPRequestHandler):
@@ -12,6 +18,17 @@ class Form(BaseHTTPRequestHandler):
             valid &= self.headers.get_content_type() == 'application/x-www-form-urlencoded'
         order = self.server.order
         route = self.path
+        if self.command == 'GET' and route in ('/wait', '/settled'):
+            # Only the document in the renderer can signal that it committed.
+            if route == '/wait':
+                self.server.waiting.set()
+                if not self.server.resume.wait(60):
+                    return self.send_error(408)
+            else:
+                self.server.settled.set()
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.command == 'POST' and route in ('/save', '/cross-save'):
             display = sorted(part.strip() for header in self.headers.get_all('Cookie', [])
                              for part in header.split(';') if part.strip().startswith('order_'))
@@ -21,19 +38,27 @@ class Form(BaseHTTPRequestHandler):
         print('Form request', len(order), self.command, route, 'matched', valid, flush=True)
         page = ''
         status = 200
-        if route in ('/compose', '/redirect', '/preserve', '/cross', '/script') and self.command == 'GET':
-            destination = {'/compose': '/save', '/redirect': '/to-get', '/preserve': '/to-post',
-                           '/cross': self.server.base+'/cross-save', '/script': '/receipt'}[route]
+        if (route in forms or route == '/cross') and self.command == 'GET':
+            destination = self.server.base+'/cross-save' if route == '/cross' else forms[route]
             if order.count(('GET', route, True)) == 1:
                 page = f"""<form method=post action="{destination}">
                     <input name=book value="书"><input name=quantity value="2"></form>
                     <script>document.forms[0].submit()</script>"""
-        elif route in ('/to-get', '/to-post') and self.command == 'POST':
-            status = 303 if route == '/to-get' else 307
+        elif route in responses and self.command == 'POST':
+            status = responses[route]
+        elif route == '/change' and self.command == 'POST':
+            page = """<script>fetch('/wait').then(r => {
+                if (r.ok) location.replace('/changed')
+            })</script>"""
+        elif route == '/changed' and self.command == 'GET':
+            page = """<script>addEventListener('load', () => fetch('/settled'))</script>"""
         elif route == '/receipt' and self.command == 'POST':
             if order.count(('POST', route, True)) == 1:
                 page = '<script>addEventListener("load",()=>location.reload())</script>'
-        elif route not in ('/after', '/save', '/before', '/result', '/printed', '/cross-save'):
+        elif route in ('/result', '/printed'):
+            if getattr(self.server, 'script_reload', False) and order.count((self.command, route, True)) == 1:
+                page = '<script>addEventListener("load",()=>location.reload())</script>'
+        elif route not in ('/after', '/save', '/before', '/cross-save'):
             valid = False
         label = 'Order-' + str(len(order)) if valid else 'Order-error'
         data = ('<!doctype html><meta charset=utf-8><title>'+label+'</title>'+page).encode()
@@ -42,7 +67,7 @@ class Form(BaseHTTPRequestHandler):
             self.send_header('Set-Cookie', 'order_font=serif; SameSite=Strict; Path=/')
             self.send_header('Set-Cookie', 'order_size=large; SameSite=Lax; Path=/')
         if status != 200:
-            self.send_header('Location', '/result' if status == 303 else '/printed')
+            self.send_header('Location', '/result' if redirects[status] == 'GET' else '/printed')
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(data)))
@@ -60,6 +85,7 @@ def exercise(visit, action, choose, check, reverse=None):
             port = 8767
         base = server.base = f'http://127.0.0.1:{port}'
         server.order = []
+        server.waiting, server.resume, server.settled = Event(), Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             expected = []
@@ -94,18 +120,22 @@ def exercise(visit, action, choose, check, reverse=None):
             assert previous in ('/before', '/compose'), server.order
             reached(('GET', previous))
             resubmit('forward', '/save')
-            visit(base+'/redirect')
-            reached(('GET', '/redirect'), ('POST', '/to-get'), ('GET', '/result'))
-            action('refresh')
-            reached(('GET', '/result'))
-            visit(base+'/preserve')
-            reached(('GET', '/preserve'), ('POST', '/to-post'), ('POST', '/printed'))
-            resubmit('refresh', '/printed')
+            for code, method in redirects.items():
+                start = f'/form-{code}'
+                final = '/result' if method == 'GET' else '/printed'
+                visit(base+start)
+                reached(('GET', start), ('POST', forms[start]), (method, final))
+                if method == 'GET':
+                    action('refresh')
+                    reached(('GET', final))
+                else:
+                    resubmit('refresh', final)
+                print('Form redirect and refresh', code, method, flush=True)
             visit(base+'/save')
             reached(('GET', '/save'))
             action('refresh')
             reached(('GET', '/save'))
-            print('Form history, cancellation, exact body, 303, 307 and fresh GET verified', flush=True)
+            print('Form history, cancellation, exact body and fresh GET verified', flush=True)
             visit(f'http://localhost:{port}/cross')
             reached(('GET', '/cross'), ('POST', '/cross-save'))
             resubmit('refresh', '/cross-save')
@@ -118,7 +148,22 @@ def exercise(visit, action, choose, check, reverse=None):
             reached(('GET', '/script'), ('POST', '/receipt'))
             resubmit('refresh', '/receipt')
             print('Scripted form reload cancelled and toolbar retry verified', flush=True)
+
+            def replace_document():
+                server.resume.set()
+                assert server.settled.wait(20), 'New document did not load while the dialog was open'
+
+            visit(base+'/moving')
+            reached(('GET', '/moving'), ('POST', '/change'))
+            assert server.waiting.wait(10), 'Receipt did not start its navigation check'
+            action('refresh')
+            choose(True, replace_document)
+            reached(('GET', '/changed'))
+            action('refresh')
+            reached(('GET', '/changed'))
+            print('Stale confirmation ignored after the receipt navigated away', flush=True)
         finally:
+            server.resume.set()
             server.shutdown()
             print('Form history documents', server.order, flush=True)
 
@@ -151,5 +196,19 @@ if __name__ == '__main__':
             assert result.returncode == 0 and result.stdout.strip() == 'Order-2'
             assert server.order == [('GET', '/script', True), ('POST', '/receipt', True)]
             assert 'Form resubmission skipped in non-interactive mode' in result.stderr
+            server.script_reload = True
+            for code, method in redirects.items():
+                server.order = []
+                route = f'/form-{code}'
+                command[-1] = server.base+route
+                result = subprocess.run(command, cwd=work, env=env,
+                                        text=True, capture_output=True, timeout=25)
+                expected = [('GET', route, True), ('POST', forms[route], True)]
+                expected += [('GET', '/result', True)] * 2 if method == 'GET' else [('POST', '/printed', True)]
+                print('CLI form redirect', code, result.returncode, result.stdout, result.stderr, server.order,
+                      flush=True)
+                assert result.returncode == 0 and result.stdout.strip() == 'Order-'+str(len(expected))
+                assert server.order == expected, (server.order, expected)
+                assert ('Form resubmission skipped in non-interactive mode' in result.stderr) == (method == 'POST')
         finally:
             server.shutdown()

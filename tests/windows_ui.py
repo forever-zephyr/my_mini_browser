@@ -546,10 +546,13 @@ if sys.argv[2:] == ['formhistory']:
             wait(name, lambda: user.IsWindowEnabled(button))
             post(button, BM_CLICK)
 
-        def choose(accept):
+        def choose(accept, before_answer=None):
             dialog = find(None, '#32770', '重新提交表单')
             buttons = {text(h): h for h in windows(dialog, 'Button')}
             assert {'取消', '重新提交'} <= buttons.keys(), ascii(buttons)
+            if before_answer:
+                before_answer()
+                assert dialog == find(None, '#32770', '重新提交表单')
             post(buttons['重新提交' if accept else '取消'], BM_CLICK)
             wait('form dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
