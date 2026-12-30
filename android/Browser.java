@@ -331,9 +331,10 @@ public final class Browser extends Activity {
         if (!exitAll && pages.index()!=selectedTab) { notice("当前标签已变化，请重新确认"); return; }
         Pages.LeavePlan plan=pages.planLeave(exitAll);
         if (!exitAll && plan.count()==0) { finishClose(plan); return; }
-        confirmLeave(plan,exitAll?"退出":"关闭",()->finishClose(plan));
+        confirmLeave(plan,exitAll?"退出浏览器":"关闭当前页",exitAll?"仍然退出":"仍然关闭",
+                     ()->finishClose(plan));
     }
-    private void confirmLeave(Pages.LeavePlan plan,String action,Runnable proceed) {
+    private void confirmLeave(Pages.LeavePlan plan,String action,String confirm,Runnable proceed) {
         if (leaveDialog!=null) return;
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setNegativeButton("取消",null);
         if (plan.count()==0) {
@@ -341,13 +342,13 @@ public final class Browser extends Activity {
                 .setPositiveButton("退出",(d,k)->finishClose(plan));
         } else {
             dialog.setTitle(plan.count()+" 个标签页有未保存的网站数据")
-                .setMessage((plan.exitAll?"退出浏览器":action)+"可能会丢失草稿。"
+                .setMessage(action+"可能会丢失草稿。"
                     +"重试保存会保留页面。请等未保存提示消失后，再执行刚才的操作。")
                 .setNeutralButton("重试保存",(d,k)->{
                     if (!isFinishing() && !isDestroyed() && !plan.retry())
                         notice("页面状态已变化，请重新查看保存状态");
                 })
-                .setPositiveButton("仍然"+action,(d,k)->{
+                .setPositiveButton(confirm,(d,k)->{
                     if (isFinishing() || isDestroyed()) return;
                     if (!plan.current()) { notice("页面状态已变化，请重新确认"); return; }
                     proceed.run();
@@ -374,7 +375,7 @@ public final class Browser extends Activity {
         } catch(IllegalArgumentException e) { notice("请输入有效的 HTTP 或 HTTPS 网址"); return; }
         // Capture the intended destination. Never resume the navigation from
         // a retry callback or read a changed address field after confirmation.
-        confirmLeave(pages.planLeave(false),action,()->performNavigation(op,url));
+        confirmLeave(pages.planLeave(false),action,"仍然"+action,()->performNavigation(op,url));
     }
     private void performNavigation(int op,String url) {
         try {
