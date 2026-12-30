@@ -1,6 +1,7 @@
 """Exercise an actual registry with the original builder ZIPs, including a bad tag."""
-from contextlib import chdir
+from contextlib import chdir, redirect_stdout
 from functools import partial
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -26,10 +27,13 @@ def check_inputs(target):
     original = fingerprint(target, compiler)
     assert original != fingerprint(target, {"cc": "next"})
     host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
-    for name, invalidate in [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
-                             ("ci/install-oci.sh", False),
-                             ("windows/v8-memory.cpp", target == "windows"),
-                             ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]:
+    cases = [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
+             ("ci/install-oci.sh", False), ("windows/v8-memory.cpp", target == "windows"),
+             ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]
+    pin = receipts.LOCKS / f"link-{target}.json"
+    if pin.exists():
+        cases.append((pin, False))
+    for name, invalidate in cases:
         path = Path(name)
         saved = path.read_bytes()
         try:
@@ -86,9 +90,12 @@ def check_recovery(target, row):
         # Same tag suffix, wrong full SHA-256. No file may be extracted.
         save(dict(row, sha256=different(row["sha256"])))
         expect_rejection(lambda: engine_cache.load_kit(target, tag, "hub"))
-        with patch.object(engine_cache, "find_receipt", return_value=None) as lookup:
+        with (patch.object(engine_cache, "find_receipt", return_value=None) as lookup,
+              redirect_stdout(StringIO()) as messages):
             assert not engine_cache.load_kit(target, tag, "auto")
             lookup.assert_called_once_with(target, tag)
+            assert "trying Actions" in messages.getvalue()
+        print("Rejected a bad digest and attempted Actions fallback", flush=True)
         assert not list(Path.cwd().iterdir())
         save(row)
         assert receipts.pinned_receipt(target, different(tag)) is None
