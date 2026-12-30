@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from page_directory import page_directory
@@ -114,9 +115,9 @@ def visible_page():
     return next(iter(owners)) if len(owners) == 1 else None
 
 
-def low_label(path):
-    # Read just the mandatory label on runner-owned fixtures. IDs, paths
-    # and discretionary access entries are not part of the test output.
+def security_entries(path, label=False):
+    # Inspect only runner-owned fixtures. Never print discretionary entries,
+    # which may contain account identifiers.
     api = ct.WinDLL("advapi32", use_last_error=True)
     ptr = ct.c_void_p
     api.GetNamedSecurityInfoW.argtypes = [wt.LPWSTR, wt.DWORD, wt.DWORD, ptr, ptr, ptr,
@@ -126,32 +127,49 @@ def low_label(path):
     kernel.LocalFree.argtypes = [ptr]
     kernel.LocalFree.restype = ptr
     acl, descriptor = ptr(), ptr()
-    error = api.GetNamedSecurityInfoW(str(path), 1, 16, None, None, None,
-                                      ct.byref(acl), ct.byref(descriptor))
+    error = api.GetNamedSecurityInfoW(str(path), 1, 16 if label else 4, None, None,
+                                      None if label else ct.byref(acl),
+                                      ct.byref(acl) if label else None, ct.byref(descriptor))
     if error:
         raise ct.WinError(error)
     try:
         if not acl.value:
-            return False
+            return ()
+        entries = []
         # ACL.AceCount follows the revision, reserved byte and size.
         for i in range(wt.WORD.from_address(acl.value+4).value):
             entry = ptr()
             assert api.GetAce(acl, i, ct.byref(entry))
-            if ct.c_ubyte.from_address(entry.value).value == 17:  # SYSTEM_MANDATORY_LABEL_ACE
-                return bool(api.IsWellKnownSid(entry.value+8, 66))
-        return False
+            if label:
+                if ct.c_ubyte.from_address(entry.value).value == 17:  # SYSTEM_MANDATORY_LABEL_ACE
+                    entries.append(bool(api.IsWellKnownSid(entry.value+8, 66)))
+            else:
+                entries.append(ct.string_at(entry, wt.WORD.from_address(entry.value+2).value))
+        return tuple(entries)
     finally:
         kernel.LocalFree(descriptor)
 
 
+def low_label(path):
+    return security_entries(path, label=True) == (True,)
+
+
+def website_grants(path):
+    # ACCESS_ALLOWED_ACE, null authority and MMB storage tag, format 1.
+    return sum(item[0] == 0 and item[10:20] == bytes(6)+b'\x01BMM'
+               for item in security_entries(path))
+
+
 def simulate_earlier_install(*paths):
-    # Use actual browser-generated samples in the disposable profile.
-    # Previously the page ran at the ordinary user's integrity level.
+    # Remove both new permissions on actual browser-generated samples.
+    # Reset the directory before resetting files that inherit from it.
+    assert paths[0].is_dir() and paths[0].name == 'LocalStorage'
+    assert all(low_label(path) and website_grants(path) == 1 for path in paths)
     for path in paths:
-        assert path.exists() and low_label(path)
+        subprocess.run(['icacls', str(path), '/reset'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['icacls', str(path), '/setintegritylevel', 'M'],
                        check=True, stdout=subprocess.DEVNULL)
-        assert not low_label(path)
+        assert not low_label(path) and not website_grants(path)
 
 
 def reject_invalid_lock(name, linked):
@@ -547,9 +565,10 @@ if sys.argv[2:] == ['preferences']:
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
                 if 'reopen' in steps:
-                    assert all(low_label(item) for item in legacy)
-                    assert all(not low_label(item) for item in retained)
-                    print('Earlier cookie file and locks upgraded without relabeling unrelated files', flush=True)
+                    assert all(low_label(item) and website_grants(item) == 1 for item in legacy)
+                    assert all(not low_label(item) and security_entries(item) == previous[item]
+                               for item in retained)
+                    print('Earlier cookie file and locks upgraded, unrelated ACLs and labels unchanged', flush=True)
                 for step in steps:
                     if step == 'new':
                         post(user.GetDlgItem(main, 111), BM_CLICK)
@@ -583,6 +602,7 @@ if sys.argv[2:] == ['preferences']:
                     os.link(original, linked)
                     retained = [root.parent, other, original, linked]
                     assert all(not low_label(item) for item in retained)
+                    previous = {item: security_entries(item) for item in retained}
             finally:
                 if app.poll() is None:
                     app.kill()
@@ -702,8 +722,8 @@ if sys.argv[2:] == ['storage']:
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
                 if step == 'resume':
-                    assert low_label(draft)
-                    print('Earlier local storage file opened with low integrity', flush=True)
+                    assert low_label(draft) and website_grants(draft) == 1
+                    print('Earlier local storage file opened with restricted SID and low integrity', flush=True)
                 if step == 'manage':
                     storage('write', kept.server_port)
                 storage('empty' if step == 'restart' else step)
@@ -736,7 +756,7 @@ if sys.argv[2:] == ['storage']:
                 assert app.wait(timeout=15) == 0
                 if step == 'write':
                     draft, = (Path(temp)/'MyMiniBrowser'/'LocalStorage').glob('*.localsto')
-                    simulate_earlier_install(draft)
+                    simulate_earlier_install(draft.parent, draft)
             finally:
                 if app.poll() is None:
                     app.kill()
@@ -747,6 +767,29 @@ if sys.argv[2:] == ['storage']:
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
     sys.exit(0)
 
+
+with page_directory() as temp:
+    # A portable browser must also start from a directory that is not
+    # readable through the shared system groups. Do not grant the EXE access.
+    program = Path(temp) / '便携浏览器.exe'
+    shutil.copyfile(Path(sys.argv[1]).resolve(), program)
+    before = security_entries(program)
+    env = dict(os.environ, LOCALAPPDATA=temp)
+    env.pop('MMB_CA_FILE', None)
+    result = subprocess.run([program, '--check'], env=env, cwd=temp, timeout=60)
+    log = (program.parent/'gui-check.log').read_text(errors='replace')
+    assert result.returncode == 0 and 'Live Win32 tab survived close' in log, (result.returncode, log)
+    assert security_entries(program) == before
+    print('Win32 portable private executable retained its permissions', flush=True)
+    for size in (None, 0, 16*1024*1024+1):
+        ca = program.parent / 'invalid-bundle.pem'
+        if size is not None:
+            with ca.open('wb') as out:
+                out.truncate(size)
+        result = subprocess.run([program, '--check'], env=dict(env, MMB_CA_FILE=str(ca)), cwd=temp, timeout=30)
+        log = (program.parent/'gui-check.log').read_bytes()
+        assert result.returncode == 10 and b'Started renderer' not in log, (result.returncode, log)
+    print('Win32 missing, empty and oversized CA bundles rejected before launch', flush=True)
 
 with page_directory() as temp, viewport.site() as url:
     profile = Path(temp)/'MyMiniBrowser'/'settings.mmb'
