@@ -16,11 +16,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三端开发包来自 `46689c8`，支持[按范围管理持久 Cookie](#保存和清除持久-cookie)。Linux 支持[按目标 IP 限制网页连接](#限制页面目标-ip)和[页面仅用 TCP](#页面仅用-tcp)。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 14:48 至 14:52 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 开发包来自 `c03fc08`，支持[跨窗口更新网页存储](#windows-跨窗口更新)。Linux 和 Android 保持 `46689c8`。三端均支持[按范围管理持久 Cookie](#保存和清除持久-cookie)。Linux 支持[按目标 IP 限制网页连接](#限制页面目标-ip)和[页面仅用 TCP](#页面仅用-tcp)。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 14:48 至 15:21 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 46689c8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697412125) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697412125/artifacts/18218257713)，运行 `MyMiniBrowser.exe` | `57364a84d5372a1d84f103d970cbe8f30c9a04a2c101e389ea5fea867c32db86` |
+| [Windows x64 · c03fc08](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972/artifacts/18219623644)，运行 `MyMiniBrowser.exe` | `e58abe9df940f51557f4648f0d78af027a76bd8b928c5d19759042110bd644d6` |
 | [Linux x64 · 46689c8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752/artifacts/18217944184)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `74cfe11cbeba4bf56ded6e4e1b9089070b6f6579924316e24b3311eab6235dd3` |
 | [Android arm64 · 46689c8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667/artifacts/18218013094)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `307973c7896da5738cbdf95658382f747110bb8b3aeb3338b8eccc1e710999a6` |
 
@@ -28,11 +28,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,563,968 | `a972e64c74b113067eec41684efde4aebbf38b68f11a1e9fef58587d4ad56005` |
+| `MyMiniBrowser.exe` | 28,566,016 | `b6f40307dfd575d4eb05adecf46bc9008986aaaf59144e8c85eab2d39d2b8b50` |
 | `mmb` | 34,054,900 | `26c4ed35fa51006a9363bfa273ff8c34fd87a28335993798ee0ae26d7dee05b2` |
 | `MiniBrowser-dev.apk` | 95,810,056 | `ade0afc1a1567491581ce7b8549eb61ba3b83042e7e747067355188aabf25736` |
 
-- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,844,864 字节压缩至 28,563,968 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698358232)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698346358)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698394007)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698371030)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698383832)。
+- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,853,568 字节压缩至 28,566,016 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702412513)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702472972)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702438887)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702452876)。
 - Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,321,192 字节压缩至 34,054,900 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698039788)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698021914)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698058290)。
 - Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667/job/163089092780)检查静态 NDK 程序。普通 APK 在 Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697788135)、[8 次冷启动，均无重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698251223)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697770666)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698198519)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698213477) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698227131)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698240371)。真机启动、内存和多页稳定性仍待确认。
 
@@ -78,7 +78,7 @@ Windows 对页面使用[低完整性级别](https://learn.microsoft.com/windows/
 
 [旧包并行启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52682559605)时，一个窗口在准备网站目录时遇到 Windows 共享冲突（错误 32），以 16 退出。修复后的[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52682933042)通过[双窗口回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52683881814)和[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52684227321)。[独立自检](tests/windows_startup.py)分别验证了同一账户下的首次启动和再次启动。测试另用目录句柄持续占用到超时，确认未启动页面。短暂占用后释放则能正常打开并退出。
 
-[两个独立窗口](tests/windows_ui.py)同时打开一份还原了旧权限的草稿。[测试网站](tests/site_data.py)等双方都读到原稿，再让两个页面分别写入不同的键。退出后重新启动，原稿和两项修改都能读回。测试还核对空键、内嵌空字符、旧分隔符和 UTF-16 码元。跨窗口实时通知、同时修改同一个键和多账户使用仍未验证。
+[两个独立窗口](tests/windows_ui.py)同时打开一份还原了旧权限的草稿。[测试网站](tests/site_data.py)等双方都读到原稿，再让两个页面分别写入不同的键。退出后重新启动，原稿和两项修改都能读回。测试还核对空键、内嵌空字符、旧分隔符和 UTF-16 码元。[跨窗口测试](#windows-跨窗口更新)还检查了同键更新与冲突。多账户和长时间运行仍待验证。
 
 [构建 52679968374](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52679968374/job/163031423960)用[独立启动器](tests/windows_process.cpp)启动两个受限页面，检查它们不能读取临时配置、附件、证书原件、已有无关文件和硬链接。页面能读到宿主传入的两段公开证书，能在网站目录新建、重读、改名和删除文件，不能新建子目录。完整程序在压缩前后均通过 TLS 1.2、TLS 1.3、主机名错误和不受信任证书检查。
 
@@ -290,7 +290,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 | 平台 | `ac91564` 的表现 | 持久化与清理验证 |
 | --- | --- | --- |
-| Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698333842)覆盖新标签、重启、取消和确认两种清理。按范围清理后，保留的文件仍有低完整性标签和页面读写授权 |
+| Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702427248)覆盖新标签、重启、取消和确认两种清理。按范围清理后，保留的文件仍有低完整性标签和页面读写授权 |
 | Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [31 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、全部清除、两主机分别清理和同名无关文件 |
 | Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697751660)覆盖新标签、重启、取消和确认两种清理。删除所选组后，临时偏好仍在，另一组可以更新并在重启后读回 |
 
@@ -309,7 +309,7 @@ Linux 先用第一条命令查看列表。每行是来源、制表符和字节�
 
 **清除范围仅限该来源的 `localStorage`。** 协议、主机和有效端口共同决定来源。例如 `http://localhost:8080` 和 `http://localhost:8081` 分开列出。同一来源不同分区的文件合并统计、一起删除。已持久化的草稿可能因此丢失。书签、主页、缩放、`sessionStorage` 以及 Cookie、缓存等其他数据不在清理范围内。已打开的网站仍可以再次写入。
 
-[共享文件管理](core/site_files.cpp)按固定版 MiniBlink 的文件命名规则识别 HTTP(S) 来源，核对当前格式的文件头或旧格式的结束标记，不解码全部内容。请勿在 `LocalStorage` 中混放其他文件。清理使用与页面写入相同的 `.mmb-data.lock`，跳过目录、链接和未识别的文件。Windows 和 Android 清理后通知同一宿主内已打开的同源标签重新读取。其他窗口、独立 CLI 进程和第三方嵌入页面没有实时刷新保证。多个分区文件逐个删除，遇到 I/O 错误时可能只完成一部分。
+[共享文件管理](core/site_files.cpp)按固定版 MiniBlink 的文件命名规则识别 HTTP(S) 来源，核对当前格式的文件头或旧格式的结束标记，不解码全部内容。请勿在 `LocalStorage` 中混放其他文件。清理使用与页面写入相同的 `.mmb-data.lock`，跳过目录、链接和未识别的文件。Windows 和 Android 清理后通知已打开的同源标签重新读取。Windows 还会通知同一登录会话中使用同一配置目录的其他窗口。独立 CLI 进程和第三方嵌入页面没有实时刷新保证。多个分区文件逐个删除，遇到 I/O 错误时可能只完成一部分。
 
 [Linux 实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52622227259)用两个 HTTP 端口和两个配置目录写入草稿，删除其中一份。随后各自重开网页，只有指定来源和目录读到空存储，另一端口、另一目录和书签均保留。[压缩前后回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52621727370)还核对了锁冲突、同一来源的多个文件、旧格式、符号链接及无关文件。
 
@@ -321,7 +321,17 @@ Linux 先用第一条命令查看列表。每行是来源、制表符和字节�
 
 [ci/site_data.py](ci/site_data.py) 在运行器的固定 MiniBlink 源码中接入 [ci/site-data.inc](ci/site-data.inc)。Blink 在脚本的微任务检查点提交一批更改，不再依赖原来的 1.5 秒计时器。每次提交在文件锁内重新读取网站数据，只合并实际改动的键，用同目录临时文件替换原文件。清空且无后续写入时删除数据文件。仍沿用内核的 10 MiB 单存储区限额。可读旧格式时，第一次成功写入才转换为带长度的 UTF-16 格式。旧版程序无法读取新格式。
 
-Windows 和 Android 的同源标签通过 [core/site_updates.hpp](core/site_updates.hpp) 传递来源网址与清空标志。接收页在 Blink 线程核对来源、重读对应文件并按差异分发 [`storage` 事件](https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface)。只向同一宿主里已打开的同源页面发通知。短时间内连续修改可能合并，无法保证收到每个中间值。仍需验证跨窗口和跨应用的实时通知、第三方嵌入页面及存储空间耗尽时的行为。
+Windows 和 Android 的同源标签通过 [core/site_updates.hpp](core/site_updates.hpp) 传递来源网址与清空标志。接收页在 Blink 线程核对来源、重读对应文件并按差异分发 [`storage` 事件](https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface)。短时间内连续修改可能合并，无法保证收到每个中间值。第三方嵌入页面及存储空间耗尽时的行为仍待验证。
+
+### Windows 跨窗口更新
+
+同一次 Windows 登录中，打开两个使用同一配置目录的窗口。若它们访问相同协议、主机和端口的网站，一个窗口提交的 `localStorage` 更改可触发另一个窗口的 `storage` 事件。页面可以通过事件更新显示。`sessionStorage` 仍只属于原来的标签。两个窗口若同时写同一个键，以最后一次成功提交的内容为准。
+
+[宿主间共享内存](windows/storage_updates.hpp)保留最近 32 条通知，包含来源网址和是否清空的标记，不传递网站数据的键和值。来源网址可能含查询参数。收到通知的窗口只要求同源页面重读自己的存储。窗口处理不及时导致旧通知被覆盖时，按当前来源补读，可能只能报告来源根网址。系统不支持目录标识或共享内存初始化失败时，同窗口通知仍有效，其他窗口可能要重新加载页面。详见[系统接口与权限](DEPENDENCIES.md#windows-跨窗口存储通知)。
+
+[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)在另一窗口成功写入后等待 25 秒，原页面仍未收到更新。新包在[首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702632275)和[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702644734)中，无需刷新就能观察到写入、删除、脚本清空和通过“网站数据”清空的结果。关闭第一个窗口后，新开的窗口也能参与更新。每轮先交替写同一个键 40 次，逐次核对来源网址、新旧值和各页会话标记，再让两页读到相同值后分别写入 `a` 和 `b`。三轮最终值依次为 `a`、`b`、`a`，每轮两个窗口和重启后的读数均一致。
+
+### 复现三端网页存储测试
 
 可在桌面兼容性或 Android 模拟器工作流中选择 `suite=storage`，传入上方对应平台的构建号。[回环测试页](tests/site_data.py) 在 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608038876) 验证立即退出、不同配置目录、旧数据迁移、两个进程并发更新、空键和 UTF-16 读回。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608465992) 和 [Android 普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608062701) 验证刷新、两页双向写入、跨页删除、退出后读回和清空后重开。两个页面保持打开时，脚本直接核对事件来源网址、键、新旧值和接收页当前内容。
 

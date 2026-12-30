@@ -21,7 +21,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 手动休眠 · implemented**　[标签管理](android/Pages.java)和[原生界面](android/Browser.java)允许用户确认释放后台网页的进程。保留标签、标题和地址，未保存的表单、脚本状态和页内历史会丢失。确认时跳过已换地址、加载中或有附件待处理的标签。选回后需要手动重新访问。模拟器已验证，真机内存和恢复耗时待测。
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
 - **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
-- **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。跨窗口通知、第三方嵌入和存储空间不足时的行为仍待验证。
+- **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。第三方嵌入和存储空间不足时的行为仍待验证。
+- **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 仍共用应用 UID。三端均缺完整沙箱。
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
@@ -67,11 +68,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区及网页存储空间耗尽时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)没有通知另一个 Windows 窗口更新草稿。`c03fc08` 通过[三轮跨窗口验证](README.md#windows-跨窗口更新)，每轮检查 40 次交替写入、同键冲突和重启后的最终值。Windows [新包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)还通过常规浏览、Cookie、键盘、页面可见性及 WS/WSS 回归。
 - 2026-12-30　[三端复核 52699424174](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52699424174)核对了 `46689c8` 的 ZIP、单文件摘要及 APK 内三个成员。Linux 与 Android 各自链接了范围统计和精确清理两个函数。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)含 76 份清单、118 份文本及 41 份去重声明。正式再分发许可仍待核对。
 - 2026-12-30　`46689c8` 在三端接入[持久 Cookie 范围管理](README.md#保存和清除持久-cookie)。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698333842) 验证清理后文件仍可由受限页面写入。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810) 用隔离 DNS、两个端口和 9 次 HTTP 访问验证父主机、含子域和子主机三个范围。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697751660) 的 25 次访问覆盖新标签、取消与确认、保留会话和重启读回。
 - 2026-12-30　[三端复核 52695610018](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018)核对了 Linux `5cc668c`、Windows 和 Android `a6c9133` 的 ZIP 及单文件摘要、APK 成员、两个 ELF 的符号。Linux 另核对三处源码和两个地址策略符号。76 份清单、118 份文本及 41 份去重声明见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
