@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52762350212, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52762313202, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4", "linux-x64-development", "mmb"),
-    "android": (52762328390, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52772343696, "930f876c8e0e085672b200f4698db5b83b201b65", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52773604327, "d730c91fd39b5b085d65615acee9518b444f84d3", "linux-x64-development", "mmb"),
+    "android": (52772325095, "930f876c8e0e085672b200f4698db5b83b201b65", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -124,6 +124,7 @@ def symbol_evidence(platform, run):
                         ("mini::sites::eraseCookieScope", b"_ZN4mini5sites16eraseCookieScope"),
                         ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
                         ("mbnet::attachCookieTransfer", b"_ZN5mbnet20attachCookieTransferE"),
+                        ("content::markHostNavigation", b"_ZN7content18markHostNavigationE"),
                         ("RestrictedCookieManagerImpl::GetCookiesString", b"_ZN7content27RestrictedCookieManagerImpl16GetCookiesStringE"),
                         ("WebSocketChannelCurl::BlobLoader::DidFinishLoading",
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),

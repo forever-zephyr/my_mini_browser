@@ -44,6 +44,7 @@ for target, package in evidence["packages"].items():
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
         assert symbols["matches"]["mbnet::attachCookieTransfer"] == 1
+        assert symbols["matches"]["content::markHostNavigation"] == 1
         assert symbols["matches"]["RestrictedCookieManagerImpl::GetCookiesString"] == 2
         assert symbols["matches"]["WebSocketHandshake::clientHandshakeMessage"] == 1
         assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
