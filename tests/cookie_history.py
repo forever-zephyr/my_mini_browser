@@ -49,7 +49,7 @@ class Page(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scenario(reverse=None):
+def scenario(reverse=None, *, command_line=False):
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
         port = server.server_port
         if reverse:
@@ -73,27 +73,42 @@ def scenario(reverse=None):
         def setting(row, mode='Strict', persistent=True):
             return row+'; Path=/; SameSite='+mode+('; Max-Age=3600' if persistent else '')
 
-        page(reader+'/start', 'start', [], changes=[setting(kept[0]), setting(kept[1], 'Lax'),
-                                                    setting(all_rows[2], persistent=False)])
-        page(reader+'/start', 'direct', all_rows, action='refresh')
-        page(index+'/list', 'list', [], changes=[setting(other[0])])
-        page(reader+'/start', 'back', all_rows, action='back')
-        page(index+'/list', 'forward', other, action='forward')
-        page(index+'/script', 'open-script', other, link=reader+'/script')
-        page(reader+'/script', 'arrive-script', lax, reload=True)
-        page(reader+'/script', 'script', all_rows, start=index+'/script')
-        page(index+'/link', 'open', other, link=reader+'/read')
-        page(reader+'/read', 'linked', lax, start=index+'/link')
-        page(reader+'/read', 'toolbar', lax, action='refresh')
-        page(reader+'/read', 'repeat', lax, action='refresh')
-        page(reader+'/begin', 'begin', all_rows, redirect=index+'/pass')
-        page(index+'/pass', 'pass', [], redirect=reader+'/end')
-        page(reader+'/end', 'bounce', lax, start=reader+'/begin')
-        page(reader+'/end', 'bounce-refresh', lax, action='refresh')
-        # A separate address-bar visit to the very same URL is first-party.
-        page(reader+'/end', 'typed', all_rows)
-        page(reader+'/end', 'typed-refresh', all_rows, action='refresh')
-        page(reader+'/end', 'recovered', kept, visible=kept, action='recover')
+        if command_line:
+            # A CLI invocation opens one document and has no native toolbar.
+            # Exercise the real script path and a second process on the same profile.
+            page(reader+'/start', 'start', [], changes=[
+                setting(kept[0]), setting(kept[1], 'Lax'), setting(all_rows[2], persistent=False)],
+                link=index+'/list')
+            page(index+'/list', 'list', [], changes=[setting(other[0])], link=reader+'/script')
+            page(reader+'/script', 'arrive-script', lax, reload=True)
+            page(reader+'/script', 'script', all_rows, start=reader+'/start')
+            page(reader+'/begin', 'begin', kept, visible=kept, redirect=index+'/pass')
+            page(index+'/pass', 'pass', [], redirect=reader+'/end')
+            page(reader+'/end', 'bounce', lax, visible=kept, reload=True)
+            page(reader+'/end', 'script-after-redirect', kept, visible=kept, start=reader+'/begin')
+            page(reader+'/end', 'recovered', kept, visible=kept)
+        else:
+            page(reader+'/start', 'start', [], changes=[setting(kept[0]), setting(kept[1], 'Lax'),
+                                                        setting(all_rows[2], persistent=False)])
+            page(reader+'/start', 'direct', all_rows, action='refresh')
+            page(index+'/list', 'list', [], changes=[setting(other[0])])
+            page(reader+'/start', 'back', all_rows, action='back')
+            page(index+'/list', 'forward', other, action='forward')
+            page(index+'/script', 'open-script', other, link=reader+'/script')
+            page(reader+'/script', 'arrive-script', lax, reload=True)
+            page(reader+'/script', 'script', all_rows, start=index+'/script')
+            page(index+'/link', 'open', other, link=reader+'/read')
+            page(reader+'/read', 'linked', lax, start=index+'/link')
+            page(reader+'/read', 'toolbar', lax, action='refresh')
+            page(reader+'/read', 'repeat', lax, action='refresh')
+            page(reader+'/begin', 'begin', all_rows, redirect=index+'/pass')
+            page(index+'/pass', 'pass', [], redirect=reader+'/end')
+            page(reader+'/end', 'bounce', lax, start=reader+'/begin')
+            page(reader+'/end', 'bounce-refresh', lax, action='refresh')
+            # A separate address-bar visit to the very same URL is first-party.
+            page(reader+'/end', 'typed', all_rows)
+            page(reader+'/end', 'typed-refresh', all_rows, action='refresh')
+            page(reader+'/end', 'recovered', kept, visible=kept, action='recover')
         server.pages = {item[0] for item in server.plan}
         Thread(target=server.serve_forever, daemon=True).start()
         try:
@@ -102,3 +117,23 @@ def scenario(reverse=None):
         finally:
             server.shutdown()
             print('Reader history requests', len(server.seen), 'of', len(server.plan), flush=True)
+
+
+if __name__ == '__main__':
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    from tempfile import TemporaryDirectory
+
+    binary = Path(sys.argv[1]).resolve()
+    with TemporaryDirectory() as folder, scenario(command_line=True) as (steps, seen):
+        for action, url, title, _, count in steps:
+            assert action == 'visit'
+            completed = subprocess.run(
+                [binary, '--config', Path(folder)/'settings.mmb', '--title', '--require-landlock',
+                 '--allow-ip', '127.0.0.1', '--timeout', '18', '--wait-ms', '1700', url],
+                cwd=folder, env=dict(os.environ, HOME=folder, LANG='C.UTF-8'), check=True,
+                stdout=subprocess.PIPE, text=True, timeout=30)
+            print('Linux reader history', completed.stdout.strip(), len(seen), flush=True)
+            assert completed.stdout.strip() == title and len(seen) == count, (title, count)

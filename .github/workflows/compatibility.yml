@@ -12,7 +12,7 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, storage, limits or preferences. History, embeds, contention, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, visibility and keyboard require Windows.
         default: standard
         options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, visibility, keyboard]
 permissions:
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention' || matrix.suite == 'embeds' || matrix.suite == 'cookiehistory'
+      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention' || matrix.suite == 'embeds'
         run: |
-          echo 'Select Windows for cookie history, embeds, contention, visibility and keyboard checks. Linux quota races run under limits.'
+          echo 'Select Windows for embeds, contention, visibility and keyboard checks. Linux quota races run under limits.'
           exit 1
       - uses: actions/checkout@v4
         with:
@@ -92,6 +92,9 @@ jobs:
         run: |
           python3 tests/cookie_context.py ./mmb
           bash tests/linux_dns.sh ./mmb cookiecontext
+      - name: Verify script reloads after cross-site links and redirects
+        if: matrix.suite == 'cookiehistory'
+        run: python3 tests/cookie_history.py ./mmb
       - name: Check top-level navigation across hosts, HTTP methods and schemes
         if: matrix.suite == 'samesite'
         run: |
