@@ -297,14 +297,19 @@ API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
 }
 #include "shared-frame.inc"
 
-API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyteArray origin,jboolean clearCookies) try {
+API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyteArray selection,jint mode) try {
     const auto path=mini::fs::path(from(env,folder));
     if (!path.is_absolute()) throw std::runtime_error("Storage unavailable");
     std::string rows;
-    if (clearCookies) mini::sites::erasePersistentCookies(path);
-    else if (origin) mini::sites::erase(path,from(env,origin));
-    else for (const auto& [site,size]:mini::sites::list(path))
-        rows+=site+'\t'+std::to_string(size)+'\n';
+    if (mode==2 && !selection) mini::sites::erasePersistentCookies(path);
+    else if (mode!=0 && mode!=1) throw std::runtime_error("Unknown website data operation");
+    else if (selection) {
+        if (mode==1) mini::sites::eraseCookieScope(path,from(env,selection));
+        else mini::sites::erase(path,from(env,selection));
+    } else {
+        const auto items=mode==1?mini::sites::cookieScopes(path):mini::sites::list(path);
+        for (const auto& [site,size]:items) rows+=site+'\t'+std::to_string(size)+'\n';
+    }
     return bytes(env,rows);
 } catch (const std::exception& ex) { fail(env,ex); return nullptr; }
 

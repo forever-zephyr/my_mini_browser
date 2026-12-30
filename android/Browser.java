@@ -30,7 +30,8 @@ public final class Browser extends Activity {
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass,byte[] ca);
-    private static native byte[] siteData(byte[] dir,byte[] origin,boolean clearCookies);
+    private static final int LOCAL_STORAGE=0, COOKIE_SCOPES=1, CLEAR_ALL_COOKIES=2;
+    private static native byte[] siteData(byte[] dir,byte[] selection,int mode);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
     private static volatile String startupError;
@@ -661,7 +662,7 @@ public final class Browser extends Activity {
             case 7: sync(3); break;
             case 8: page.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(page,0); break;
             }
-        }).setNeutralButton("网站数据",(dialog,i)->websiteData(null))
+        }).setNeutralButton("网站数据",(dialog,i)->websiteData(null,LOCAL_STORAGE))
           .setNegativeButton("退出浏览器",(dialog,i)->
             new AlertDialog.Builder(this).setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
                 .setNegativeButton("取消",null)
@@ -671,52 +672,67 @@ public final class Browser extends Activity {
                     finishAndRemoveTask();
                 }).show()).show();
     }
-    private void websiteData(String remove) {
-        websiteData(remove,false);
+    private void confirmCookieCleanup(String scope) {
+        String target=scope==null?"所有网站":scope+(scope.startsWith(".")?"（含子域）":"（仅此主机）");
+        new AlertDialog.Builder(this)
+            .setTitle(scope==null?"清除所有网站的持久 Cookie？":"清除所选范围的持久 Cookie？")
+            .setMessage(target+"\n\n将清除所有路径的持久 Cookie，可能需要重新登录。"
+                +"页面内的会话 Cookie、localStorage 和书签会保留。打开的页面可以再次保存数据。")
+            .setNegativeButton("取消",null)
+            .setPositiveButton("清除数据",(a,b)->websiteData(scope,scope==null?CLEAR_ALL_COOKIES:COOKIE_SCOPES))
+            .show();
     }
-    private void websiteData(String remove,boolean clearCookies) {
+    private void websiteData(String remove,int mode) {
+        boolean cookies=mode!=LOCAL_STORAGE;
         files.execute(()->{
             try {
-                if (clearCookies) {
-                    siteData(dir,null,true);
+                if (mode==CLEAR_ALL_COOKIES) {
+                    siteData(dir,null,CLEAR_ALL_COOKIES);
                 } else if (remove!=null) {
-                    siteData(dir,utf(remove),false);
+                    siteData(dir,utf(remove),mode);
                     // A rotation can replace the Activity while the same pages survive.
-                    ui.post(()->pages.storageCleared(remove));
+                    if (!cookies) ui.post(()->pages.storageCleared(remove));
                 }
-                String summary=new String(siteData(dir,null,false),UTF_8);
+                String summary=new String(siteData(dir,null,cookies?COOKIE_SCOPES:LOCAL_STORAGE),UTF_8);
                 ui.post(()->{
                     if (isDestroyed() || isFinishing()) return;
-                    if (clearCookies) notice("已清除所有网站的持久 Cookie");
-                    AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("网站数据 · 本机存储")
-                        .setNeutralButton("清除持久 Cookie…",(d,k)->new AlertDialog.Builder(this)
-                            .setTitle("清除所有网站的持久 Cookie？")
-                            .setMessage("这可能需要重新登录。页面内的会话 Cookie、localStorage 和书签会保留。"
-                                +"打开的页面可以再次保存数据。")
-                            .setNegativeButton("取消",null)
-                            .setPositiveButton("清除数据",(a,b)->websiteData(null,true)).show())
+                    if (mode==CLEAR_ALL_COOKIES) notice("已清除所有网站的持久 Cookie");
+                    else if (cookies && remove!=null) notice("已清除所选范围的持久 Cookie");
+                    AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+                        .setTitle(cookies?"网站数据 · 持久 Cookie":"网站数据 · 本机存储")
+                        .setNeutralButton(cookies?"本地存储":"持久 Cookie",(d,k)->
+                            websiteData(null,cookies?LOCAL_STORAGE:COOKIE_SCOPES))
                         .setNegativeButton("关闭",null);
-                    if (summary.isEmpty()) dialog.setMessage("暂无网站本地存储数据");
+                    if (cookies) dialog.setPositiveButton("全部清除…",(d,k)->confirmCookieCleanup(null));
+                    if (summary.isEmpty()) dialog.setMessage(cookies?"暂无持久 Cookie":"暂无网站本地存储数据");
                     else {
                         String[] rows=summary.split("\n");
                         String[] origins=new String[rows.length];
                         for (int i=0;i<rows.length;i++) {
                             int split=rows[i].indexOf('\t');
                             origins[i]=rows[i].substring(0,split);
-                            rows[i]=origins[i]+"  ·  "+rows[i].substring(split+1)+" 字节";
+                            String unit=cookies?(origins[i].startsWith(".")?" 条（含子域）":" 条（仅此主机）"):" 字节";
+                            rows[i]=origins[i]+"  ·  "+rows[i].substring(split+1)+unit;
                         }
-                        dialog.setItems(rows,(d,k)->new AlertDialog.Builder(this)
+                        if (cookies) dialog.setItems(rows,(d,k)->confirmCookieCleanup(origins[k]));
+                        else dialog.setItems(rows,(d,k)->new AlertDialog.Builder(this)
                             .setTitle("清除此网站的本地存储？")
                             .setMessage(origins[k]+"\n\n此来源各分区的 localStorage（包括已保存的草稿）将被删除。"
                                 +"书签和当前会话不受影响。打开的页面可以再次保存数据。")
                             .setNegativeButton("取消",null)
-                            .setPositiveButton("清除数据",(a,b)->websiteData(origins[k])).show());
+                            .setPositiveButton("清除数据",(a,b)->websiteData(origins[k],LOCAL_STORAGE)).show());
                     }
                     dialog.show();
                 });
             } catch (Exception e) {
                 ui.post(()->{
-                    if (!isDestroyed()) notice("网站数据可能正在使用或已变更，请重新查看");
+                    if (isDestroyed() || isFinishing()) return;
+                    if (mode==COOKIE_SCOPES && remove==null) {
+                        new AlertDialog.Builder(this).setTitle("无法读取持久 Cookie")
+                            .setMessage("文件可能正在使用或格式异常。可以稍后重试，或清除所有网站的持久 Cookie。")
+                            .setNegativeButton("关闭",null)
+                            .setPositiveButton("全部清除…",(d,k)->confirmCookieCleanup(null)).show();
+                    } else notice("网站数据可能正在使用或已变更，请重新查看");
                 });
             }
         });
