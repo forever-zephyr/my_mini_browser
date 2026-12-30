@@ -50,6 +50,9 @@ def verify_network(path):
     if not any("setCookiesFromDOM@WebCookieJarImpl" in line and "boundary-13.obj" in line for line in table):
         sys.exit(f"Missing updated DOM cookie writer in {path}")
     print("DOM cookie writer from boundary-13.obj:", path, flush=True)
+    if not any("ShowContextMenu@LocalFrameHostImpl" in line and "boundary-14.obj" in line for line in table):
+        sys.exit(f"Missing updated Windows frame host in {path}")
+    print("Context menu host from boundary-14.obj:", path, flush=True)
     if path.name == "MyMiniBrowser.exe":
         if not any(" mmbCookieProfile " in line and "boundary-13.obj" in line for line in table):
             sys.exit("Missing browser cookie profile bridge")
@@ -61,7 +64,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(14)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(15)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

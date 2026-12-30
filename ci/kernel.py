@@ -7,6 +7,7 @@ from embed132 import prepare_renderer
 from tls_defaults import secure_sources
 from view_defaults import prepare_browser_sources, restrict_defaults
 from windows_kernel_network import prepare
+from windows_menu import prepare_menu
 
 index = int(sys.argv[1])
 parts = 20
@@ -18,6 +19,7 @@ restrict_defaults(root)
 # Match bridge.py. Remove the source BOM before adding any C++ declarations.
 secure_sources(root, windows=True)
 prepare_browser_sources(root)
+prepare_menu(root)
 
 built = {p for _, p in inputs()}
 units = {}

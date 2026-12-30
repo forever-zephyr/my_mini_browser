@@ -5,11 +5,12 @@ from build132 import compile_file, root
 from view_defaults import prepare_browser_sources, restrict_defaults
 from tls_defaults import secure_sources
 from windows_kernel_network import prepare, verify_shards
+from windows_menu import prepare_menu
 
 verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
-for index, name in enumerate(prepare_browser_sources(root)):
+for index, name in enumerate((*prepare_browser_sources(root), prepare_menu(root))):
     project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"
     obj = compile_file(("miniblink108/" + project, Path(name)))
     if not obj:

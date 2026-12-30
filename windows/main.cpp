@@ -23,7 +23,7 @@ namespace {
 HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
 int dpi = 96;
-bool checking, verified, quitting;
+bool checking, verified, quitting, editingAddress;
 std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
@@ -137,7 +137,7 @@ void title(DesktopTab* tab,const char* text) {
 }
 void reflectNavigation() {
     bool failed=!selected->nav.error.empty();
-    if (GetFocus()!=field) SetWindowTextW(field,wide(selected->nav.display().c_str()).c_str());
+    if (!editingAddress) SetWindowTextW(field,wide(selected->nav.display().c_str()).c_str());
     EnableWindow(buttons[0],selected->worker.process && (selected->nav.back || failed));
     EnableWindow(buttons[1],selected->nav.forward && !failed);
     ShowWindow(page,failed || selected->nav.loading ? SW_HIDE : SW_SHOWNOACTIVATE);
@@ -156,6 +156,7 @@ bool ensurePage() {
 }
 void visit(std::string url) {
     if (url.empty() || !ensurePage()) return;
+    editingAddress=false;
     // Keep focus on the visible host while the loading page is hidden.
     // Focusing the address field again cancels the pending handoff.
     if (GetForegroundWindow()==window) SetFocus(window);
@@ -263,6 +264,9 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
     if (m==WM_KEYDOWN && shortcut(w,fromPage!=0)) return 0;
     if (fromPage && m==WM_SETFOCUS) mbSetFocus(renderer::view);
     if (fromPage && m==WM_KILLFOCUS) mbKillFocus(renderer::view);
+    if (h==field && m==WM_SETFOCUS) editingAddress=true;
+    if (h==field && m==WM_KILLFOCUS && w &&
+            (HWND(w)==window || IsChild(window,HWND(w)))) editingAddress=false;
     if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {
         PostMessageW(window, navigate, 0, 0);
         return 0;
@@ -274,6 +278,19 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;
     switch (m) {
+    case WM_ACTIVATE:
+        if (!quitting && selected && LOWORD(w)!=WA_INACTIVE && !HIWORD(w)) {
+            // Let Windows reactivate the top-level window. Preserve the edit
+            // selection on return and never bring a background browser forward.
+            auto result=DefWindowProcW(h,m,w,l);
+            if (GetFocus()==h) {
+                if (editingAddress) SetFocus(field);
+                else if (!selected->nav.loading && selected->nav.error.empty())
+                    selected->worker.send(ipc::Op::focus);
+            }
+            return result;
+        }
+        break;
     case WM_KEYDOWN:
         if (shortcut(w,false)) return 0;
         break;
