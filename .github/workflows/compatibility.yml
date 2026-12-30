@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Run browsing, WebSocket, storage or visibility (Windows only) checks
+        description: Run browsing, WebSocket, storage, preferences or visibility (Windows only) checks
         default: standard
-        options: [standard, websocket, storage, visibility]
+        options: [standard, websocket, storage, preferences, visibility]
 permissions:
   actions: read
   contents: read
@@ -74,6 +74,9 @@ jobs:
       - name: Verify Web Storage after normal and immediate CLI exits
         if: matrix.suite == 'storage'
         run: python3 tests/site_data.py ./mmb
+      - name: Verify first-party preferences in JavaScript and HTTP requests
+        if: matrix.suite == 'preferences'
+        run: python3 tests/preferences.py ./mmb
       - name: Exchange UTF-8 messages and close WS and WSS connections
         if: matrix.suite == 'websocket'
         run: |
@@ -121,6 +124,9 @@ jobs:
       - name: Verify Web Storage after a reload, second tab and restart
         if: inputs.suite == 'storage'
         run: python tests/windows_ui.py MyMiniBrowser.exe storage
+      - name: Verify first-party preferences in the Windows browser
+        if: inputs.suite == 'preferences'
+        run: python tests/windows_ui.py MyMiniBrowser.exe preferences
       - name: Verify visibility and animation on tab switch and minimize
         if: inputs.suite == 'visibility'
         run: python tests/windows_ui.py MyMiniBrowser.exe visibility

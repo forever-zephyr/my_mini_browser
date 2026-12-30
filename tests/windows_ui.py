@@ -254,6 +254,29 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+if sys.argv[2:] == ['preferences']:
+    import preferences
+    with page_directory() as temp, preferences.site() as server:
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                               env=dict(os.environ, LOCALAPPDATA=temp))
+        try:
+            main = find(None, 'MiniBrowserHost', '新标签页')
+            field = find(main, 'Edit', '')
+            wait('first renderer', visible_page)
+            url = f'http://127.0.0.1:{server.server_port}/reader/start'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            wait('reader preferences', lambda: 'Prefs-' in text(main))
+            assert 'Prefs-OK' in text(main) and text(field) == url, ascii(text(main))
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait(timeout=10)
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['visibility']:
     import visibility
     user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]

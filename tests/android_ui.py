@@ -1512,6 +1512,16 @@ try:
             visibility_check()
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'preferences':
+            import preferences
+            with preferences.site() as reader:
+                adb('reverse', 'tcp:8767', f'tcp:{reader.server_port}')
+                url = 'http://127.0.0.1:8767/reader/start'
+                visit(url)
+                find('·  Prefs-OK', 35, stop='Prefs-error-')
+                assert find('android.widget.EditText').get('text') == url
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage':
             storage()
             server.shutdown()
