@@ -1,4 +1,5 @@
 """Import an existing, tested link kit without having to run a new compiler job."""
+import json
 import os
 from pathlib import Path
 import re
@@ -6,8 +7,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine_cache import download, find_receipt
-from kernel_inputs import TARGETS, api, digest
+from engine_cache import RECEIPT, download
+from kernel_inputs import TARGETS, api, digest, key
 from kernel_store import transfer
 from oci.receipts import kit_reference, read_pin
 
@@ -22,6 +23,34 @@ def select_kit(target, artifacts):
     return kits[0]
 
 
+def verify_source(target, run, info):
+    workflow = "kernel" if target == "windows" else "relink"
+    if (target not in TARGETS or str(info["id"]) != run or
+            info["path"] != f".github/workflows/{workflow}.yml" or
+            info["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"] or
+            info["head_branch"] != "main" or info["event"] != "workflow_dispatch" or
+            info["status"] != "completed" or info["conclusion"] != "success" or
+            not re.fullmatch("[0-9a-f]{40}", info["head_sha"])):
+        raise ValueError("Expected a successful manual build on main for " + target)
+
+
+def read_build_receipt(target, run, commit, tag, artifacts):
+    # Rebuilding identical inputs can produce a different ZIP. Look up both
+    # artifacts on the selected run, without consulting the newest tag match.
+    matches = [a for a in artifacts if not a["expired"] and a["name"] == "receipt-" + tag]
+    if len(matches) != 1:
+        raise ValueError("Expected one retained receipt from build " + run)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / RECEIPT.name
+        download(matches[0], path)
+        row = json.loads(path.read_bytes())
+    if (not isinstance(row, dict) or not isinstance(row.get("sha256"), str) or
+            not re.fullmatch("[a-f0-9]{64}", row["sha256"]) or
+            row != dict(tag=tag, run=run, commit=commit, baseline=key(target), sha256=row["sha256"])):
+        raise ValueError("Receipt does not match selected build " + run)
+    return row
+
+
 def download_kit(target, run, folder):
     pinned = None
     if run == "pinned":
@@ -31,12 +60,13 @@ def download_kit(target, run, folder):
         run = pinned["run"]
     if not re.fullmatch("[1-9][0-9]*", run):
         raise ValueError("Expected a numeric Actions build ID or pinned")
-    item = select_kit(target, api(f"runs/{run}/artifacts?per_page=100")["artifacts"])
+    info = api("runs/" + run)
+    verify_source(target, run, info)
+    artifacts = api(f"runs/{run}/artifacts?per_page=100")["artifacts"]
+    item = select_kit(target, artifacts)
     tag = item["name"]
     # Never use a checked-in record on its own to authorize publication.
-    receipt = find_receipt(target, tag)
-    if not receipt or receipt["run"] != run:
-        raise ValueError("Select the latest successful build that produced this fingerprint")
+    receipt = read_build_receipt(target, run, info["head_sha"], tag, artifacts)
     if pinned is not None and pinned != receipt:
         raise ValueError("Repository receipt does not match the successful build")
     folder.mkdir()

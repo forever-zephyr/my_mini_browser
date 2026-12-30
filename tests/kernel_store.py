@@ -1,6 +1,7 @@
 """Exercise an actual registry with the original builder ZIPs, including a bad tag."""
 from contextlib import chdir, redirect_stdout
 from functools import partial
+from hashlib import sha256
 from io import StringIO
 import json
 import os
@@ -18,7 +19,7 @@ import engine_cache
 from engine_cache import fingerprint
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
 from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
-from oci import receipts
+from oci import receipts, verified_kit
 from oci.verified_kit import download_kit, select_kit
 
 
@@ -52,6 +53,49 @@ def expect_rejection(operation):
         print("Correctly rejected", error, flush=True)
     else:
         raise AssertionError("Unexpected cache hit")
+
+
+def check_selected_build(target):
+    # Two builds share a fingerprint but only the first ZIP was reviewed.
+    # The import path must never use the global newest-receipt lookup.
+    tag = fingerprint(target, {"cc": "test"})
+    commit = "a" * 40
+    workflow = "kernel" if target == "windows" else "relink"
+    info = dict(id=41, path=f".github/workflows/{workflow}.yml", head_branch="main",
+                head_repository={"full_name": os.environ["GITHUB_REPOSITORY"]},
+                head_sha=commit, event="workflow_dispatch", status="completed", conclusion="success")
+    verified_kit.verify_source(target, "41", info)
+    for change in (dict(id=42), dict(path=".github/workflows/notices.yml"), dict(head_branch="other"),
+                   dict(head_repository={"full_name": "other/repo"}), dict(event="push"),
+                   dict(status="in_progress"), dict(conclusion="failure")):
+        expect_rejection(lambda: verified_kit.verify_source(target, "41", dict(info, **change)))
+    receipt = dict(tag=tag, baseline=key(target), run="41", commit=commit, sha256=sha256(b"first").hexdigest())
+    item = dict(name="receipt-" + tag, expired=False)
+    selected = {"runs/41": info, "runs/41/artifacts?per_page=100":
+                {"artifacts": [item, dict(name=tag, expired=False)]}}
+    def download(artifact, path):
+        path.write_bytes(json.dumps(receipt).encode() if artifact == item else b"first")
+    with (tempfile.TemporaryDirectory() as tmp,
+          patch.object(verified_kit, "api", side_effect=selected.__getitem__),
+          patch.object(verified_kit, "read_pin", return_value=receipt),
+          patch.object(verified_kit, "download", download)):
+        assert download_kit(target, "pinned", Path(tmp)/"selected") == receipt
+        assert download_kit(target, "41", Path(tmp)/"explicit") == receipt
+        with patch.object(verified_kit, "read_pin", return_value=dict(receipt, sha256="c"*64)):
+            expect_rejection(lambda: download_kit(target, "pinned", Path(tmp)/"changed"))
+    def read(items):
+        return verified_kit.read_build_receipt(target, "41", commit, tag, items)
+    for items in ([], [item, item], [dict(item, expired=True)]):
+        expect_rejection(lambda: read(items))
+    for change in ({}, dict(run="42", sha256="c"*64), dict(commit="d"*40), dict(baseline="other"),
+                   dict(tag="other"), dict(sha256="invalid")):
+        row = dict(receipt, **change)
+        with patch.object(verified_kit, "download", lambda _, path: path.write_text(json.dumps(row))):
+            if change:
+                expect_rejection(lambda: read([item]))
+            else:
+                assert read([item]) == receipt
+    print("Verified build-specific receipt selection", target, flush=True)
 
 
 def prepare_kit(target, folder):
@@ -141,6 +185,7 @@ def exercise(target, folder, tag, sha256, row):
 
 target = sys.argv[1]
 check_inputs(target)
+check_selected_build(target)
 restore_archive(target)
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp) / "kit"
