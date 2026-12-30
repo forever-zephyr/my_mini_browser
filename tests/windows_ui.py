@@ -667,6 +667,49 @@ if sys.argv[2:] == ['visibility']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['limits']:
+    import msvcrt
+    import storage_limits
+    from windows_startup import running
+    with page_directory() as temp, storage_limits.site() as store:
+        def show(stage):
+            url = f'http://127.0.0.1:{store.server_port}/{stage}'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            wait(stage, lambda: 'Limit-error-' in text(main) or 'Limit-'+stage in text(main))
+            print('Win32 storage limit', stage, ascii(text(main)), flush=True)
+            assert 'Limit-'+stage in text(main) and text(field) == url
+            if stage != 'blocked':
+                assert storage_limits.warning not in text(main)
+
+        for stage in ('fill', 'shrink', 'blocked', 'verified'):
+            with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                wait('page renderer', visible_page)
+                if stage == 'blocked':
+                    folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
+                    path, = folder.glob('*.localsto')
+                    old = path.read_bytes()
+                    with (folder/'.mmb-data.lock').open('r+b') as lock:
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                        show(stage)
+                        assert store.waiting.wait(10) and path.read_bytes() == old
+                        sleep(.5)
+                        warned = storage_limits.warning in text(main)
+                    store.resume.set()
+                    wait('retried', lambda: 'Limit-retried' in text(main) and
+                         storage_limits.warning not in text(main) and path.read_bytes() != old)
+                    print('Win32 locked commit, warning, same-page retry', warned, flush=True)
+                else:
+                    show(stage)
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+        assert store.visits == ['fill', 'shrink', 'blocked', 'verified']
+        assert warned, 'No visible warning when the storage commit failed'
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['storage']:
     reject_invalid_lock('.mmb-cookies.lock', linked=False)
     reject_invalid_lock('.mmb-data.lock', linked=True)

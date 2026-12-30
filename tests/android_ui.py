@@ -1134,6 +1134,45 @@ def reader_profile():
                     assert find('android.widget.EditText').get('text') == url
 
 
+def storage_limits_check():
+    import storage_limits
+    with storage_limits.site() as store:
+        adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+
+        def load(stage):
+            url = 'http://127.0.0.1:8767/'+stage
+            visit(url)
+            heading = find('Limit-'+stage, 45, stop='Limit-error-').get('text')
+            print('Android storage limit', stage, heading, flush=True)
+            assert find('android.widget.EditText').get('text') == url
+            if stage != 'blocked':
+                assert storage_limits.warning not in heading
+
+        load('fill')
+        reopen()
+        load('shrink')
+        reopen()
+        # Only the disposable emulator can change the isolated test profile.
+        # Deny writes to the lock, leaving the previous document readable.
+        lock = '/data/user/0/'+package+'/files/.mmb-data.lock'
+        mode = adb('shell', 'stat', '-c', '%a', lock)
+        assert re.fullmatch('[0-7]{3,4}', mode)
+        try:
+            adb('shell', 'chmod', '400', lock)
+            load('blocked')
+            assert store.waiting.wait(10)
+            warned = storage_limits.warning in find('Limit-blocked').get('text')
+        finally:
+            adb('shell', 'chmod', mode, lock)
+        store.resume.set()
+        assert storage_limits.warning not in find('Limit-retried', 25, stop='Limit-error-').get('text')
+        print('Android denied commit, warning, same-page retry', warned, flush=True)
+        reopen()
+        load('verified')
+        assert store.visits == ['fill', 'shrink', 'blocked', 'verified']
+        assert warned, 'No visible warning when the storage commit failed'
+
+
 def storage():
     import site_data
     with site_data.site() as store:
@@ -1917,8 +1956,8 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') == 'recovery':
-        # Only this fresh Google APIs AVD needs to stop its own test renderer.
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits'):
+        # Stop a test renderer or change the test profile's lock mode only here.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
         adb('root')
@@ -1969,6 +2008,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'limits':
+            storage_limits_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('attachments', 'transfer'):
             if os.environ['MMB_UI_SUITE'] == 'transfer':
                 transfer_checks()
