@@ -20,11 +20,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 04:09 至 04:16 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 04:10 至 04:53 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 2fb2c0a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789/artifacts/18272298844)，运行 `MyMiniBrowser.exe` | `4d84844026bbbeb6937a07977ad77de3a258b0289368392261c522f330e9ccbb` |
+| [Windows x64 · f5b7a2a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129/artifacts/18277560333)，运行 `MyMiniBrowser.exe` | `f6d87e4c3508690e31072b326894b8ff6b80b68e3d40e0071ffe3de44122db05` |
 | [Linux x64 · 2fb2c0a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574/artifacts/18273573823)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `d439b94e47b061753db44083c4c2b9eb4eace44eb0840441fcd1ab7a17a857dc` |
 | [Android arm64 · ec80d11](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478/artifacts/18273869169)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `872f14d2f14e234f1659c1199f33b034a777e472788971081fe3cd13e6d425f7` |
 
@@ -32,13 +32,17 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,603,392 | `d5149c2c4bba548d97389340cd0a499b5becdc78749d21c056439aace1fa7865` |
+| `MyMiniBrowser.exe` | 28,605,440 | `14aa672018ca0bbef536bedb50b410e9a21122ccdfc1b8c08106b53da4c2b256` |
 | `mmb` | 34,073,352 | `c2a65c1224ed60dc8f8ccc6258c64a084fd806bb11ccf929c83c1a9f7440a107` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `7fccb91222ecfaebb8478074bc9d202b6aa136b120f8e8e3e8fdccf4aa2fdabf` |
 
+#### Windows 后台读取上传文件
+
+[Windows `f5b7a2a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129) 复用了 `52829531789` 的已校验内核，程序由 71,903,744 字节压至 28,605,440 字节。压缩后通过[文件锁与上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837921117)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837907777)、[键盘与焦点](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837893471)以及[窗口、附件与公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837882634)。Linux 和 Android 沿用下列构建。
+
 #### 系统选择文件开发包的验证记录
 
-- Windows 从 71,899,136 字节压到 28,603,392 字节。压缩后通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830628167)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830647309)和[窗口、附件与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830664422)。
+- 上一版 Windows `2fb2c0a` 从 71,899,136 字节压到 28,603,392 字节。压缩后通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830628167)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830647309)和[窗口、附件与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830664422)。
 - Linux 从 90,353,960 字节压到 34,073,352 字节。压缩后的文件与上一批逐字节相同。通过[网页上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830835262)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830846806)和[公网 HTTPS、附件、模块与 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830861225)。
 - Android 在[原生 ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831526792)验证画面传递和选取文件的数据格式。[开发 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `2fb2c0a` 的内核，修正了打开系统选择器时 Activity 暂停可能误发取消的问题。Android 14 模拟器通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832772959)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832783132)、[42 次表单请求](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832795789)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832811676)、[浏览、配置、生命周期与输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832826010)以及[两条升级路径](#android-覆盖安装与数据保留)。
 - [三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)核对了下载表、76 份编译清单和 118 份文本。APK 内的清单、DEX 和 ARM64 库摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。[再次复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52835821477)直接从 APK 读取并逐项比对了该表的三个文件名、大小和 SHA-256。
@@ -573,7 +577,11 @@ Windows 在系统对话框标题中显示请求文件的网站，Android 先显�
 
 [Windows 宿主](windows/upload.inc)和 [Android 宿主](android/UploadSelection.java)读取所选内容，把文件名和字节装入[有长度限制的数据包](core/picked_files.hpp)。[页面进程](ci/file-picker.inc)按请求编号核对原文档、文件控件和选择模式，再构造内存文件。传递中不包含系统路径或 Android 文档 URI。Linux 命令行不弹出选择器。
 
-取消或超限会保留控件上次选中的文件。要更换文件，请重新选择，提交前请再核对文件名。此版本不会按页面的 `accept` 提示筛选文件，不会调用相机，也不会把原文件的修改时间传给网页。Windows 同步读取文件，慢速存储可能让窗口短暂无响应。
+取消或超限会保留控件上次选中的文件。要更换文件，请重新选择，提交前请再核对文件名。此版本不会按页面的 `accept` 提示筛选文件，不会调用相机，也不会把原文件的修改时间传给网页。
+
+Windows 在系统选择器关闭后由后台线程读取文件。约 0.3 秒后仍未读完，标题栏会显示“正在读取文件”，点标签栏旁的“取消读取”可放弃本次选择。切换标签、最小化、导航或关闭页面也会取消读取。超过 30 秒仍未完成会提示超时。正在使用的设备可能延迟响应取消请求，看到“上次文件读取尚未结束”时请稍后重试。网页收到文件后就可以自行发送，“取消读取”无法撤回已交给网页的文件。
+
+[Windows 运行记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)使用[文件锁测试](tests/upload_reads.py)锁住第三个 256 KiB 数据块中的一个字节。解锁后服务器逐字节核对了 16,777,216 字节。保持锁时，取消、切换标签和等待超时都保留原文件。读取期间切换文档后，服务端只收到新页面重新选择的 65,539 字节。最后保持文件锁并正常退出。该验证使用运行器上的 NTFS 文件，尚未覆盖网络共享和失去响应的设备驱动。
 
 在 [Windows 兼容性工作流](.github/workflows/compatibility.yml) 选择 `platform=windows`，或在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 关闭 `public_sites`。两者都选择 `suite=picker` 并填写对应平台的开发包构建号。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834345798)各用系统选择器完成 8 次交互。[回环服务器](tests/file_picker.py)逐字节核对 6 次表单正文，包括 65,539 字节的 `读本.bin`、取消和超限后继续使用原文件，以及同时选取零字节文件。测试还核对了事件顺序和网页可见的文件名。
 
