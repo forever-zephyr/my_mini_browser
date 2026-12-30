@@ -67,10 +67,10 @@ function quota(action) {
   }
   throw Error("quota-missed");
 }
-async function waitForDialog() {
+async function waitForDialog(path = "/guard-ready") {
   // Do not hold one network request across multiple emulator UI actions.
   for (;;) {
-    const response = await fetch("/guard-ready", {cache: "no-store"});
+    const response = await fetch(path, {cache: "no-store"});
     if (response.status === 204) return;
     check(response.status === 200, "guard-gate");
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -107,9 +107,20 @@ async function exercise() {
     const next = changed();
     history.forward();
     check((await next).state.n === 2 && location.hash === "#two", "stale");
-    const previous = changed();
     document.title = "Limit-moved";
     await fetch("/guard-written");
+    // The second dialog starts and ends on exactly the same URL. A host
+    // comparing only the address would mistakenly apply its old decision.
+    await waitForDialog("/roundtrip-ready");
+    const away = changed();
+    history.back();
+    check((await away).state.n === 1 && location.hash === "#one", "away");
+    const again = changed();
+    history.forward();
+    check((await again).state.n === 2 && location.hash === "#two", "again");
+    const previous = changed();
+    document.title = "Limit-roundtrip";
+    await fetch("/roundtrip-done");
     check((await previous).state.n === 1 && location.hash === "#one", "back");
     check(local.getItem(key) === "editing", "lost-draft");
     return "returned";
@@ -221,11 +232,14 @@ exercise().then(result => document.title = "Limit-"+result,
 
 class Limits(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path in ('/guard-ready', '/guard-written'):
+        if self.path in ('/guard-ready', '/guard-written', '/roundtrip-ready', '/roundtrip-done'):
             self.server.waiting.set()
             if self.path == '/guard-written':
                 self.server.finish.set()
-            self.send_response(204 if self.server.resume.is_set() else 200)
+            if self.path == '/roundtrip-done':
+                self.server.returned.set()
+            gate = self.server.roundtrip if self.path.startswith('/roundtrip-') else self.server.resume
+            self.send_response(204 if gate.is_set() else 200)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', '0')
             self.end_headers()
@@ -266,6 +280,7 @@ def site():
         server.barrier = Barrier(2)
         server.peer_port = server.server_port
         server.waiting, server.resume, server.finish = Event(), Event(), Event()
+        server.roundtrip, server.returned = Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server
@@ -290,6 +305,13 @@ def guard_navigation(store, load, heading, blocked, prompt, choose, *, system_ba
         assert store.finish.wait(20), 'No history change during the navigation prompt'
         choose(dialog, '仍然访问')
         heading('moved', warning)
+        dialog = prompt('刷新')
+        store.roundtrip.set()
+        assert store.returned.wait(20), 'The page did not return to the same history entry'
+        choose(dialog, '仍然刷新')
+        heading('roundtrip', warning)
+        assert store.visits == ['seed', 'route']
+        print('Stale reload ignored after a history round trip to the identical URL', flush=True)
         choose(prompt('后退'), '仍然后退')
         heading('returned', warning)
         choose(prompt('刷新'), '重试保存')

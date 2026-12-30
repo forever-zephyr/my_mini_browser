@@ -948,10 +948,10 @@ if sys.argv[2:] in (['closeguard'], ['diskfull'], ['navguard']):
             return prompt_buttons('仍然退出' if exit_all else '仍然关闭', count)
 
         def choose(buttons, label):
-            if label == '仍然访问':
+            if label in ('仍然访问', '仍然刷新'):
                 # The loopback gate sees the renderer's request before the
                 # next host timer necessarily observes its history change.
-                heading('moved', storage_limits.warning)
+                heading('moved' if label == '仍然访问' else 'roundtrip', storage_limits.warning)
             post(buttons[label], BM_CLICK)
             wait('dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
