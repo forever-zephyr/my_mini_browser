@@ -141,7 +141,7 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/moved':
             self.server.moved.set()
             body = b'ok'
-        elif self.path == '/pinch':
+        elif self.path in ('/pinch', '/pinch?next'):
             self.server.pinch_visits += 1
             body = b'''<!doctype html><meta charset=utf-8>
               <style>body{margin:0;background:#008877}
@@ -445,11 +445,33 @@ def pinch_page(server):
     panned = read('One finger pan')
     assert panned[:4] == clicked[:4] and panned[5:] == clicked[5:]
     assert .8*h/12 <= panned[4]-clicked[4] <= 1.25*h/12, panned
+    pinch(radius, radius, -round(width/8), -round(height/10))
+    shifted = read('Two finger pan')
+    assert shifted[:3] == panned[:3] and shifted[5:] == panned[5:], shifted
+    assert abs(shifted[3]-panned[3]-w/16) < 4 and abs(shifted[4]-panned[4]-h/20) < 4, shifted
     pinch(2*radius, radius)
     restored = read('Pinch closed')
     assert abs(restored[0]-1000) <= 5 and max(restored[3:5]) <= 2, restored
     viewport.check_zoom((w, h), restored[1:3], 100)
     assert restored[5:] == (1, 1) and server.pinch_visits == 2
+    tap(find('菜单'))
+    tap(find('缩放 · 100%'))
+    tap(find('125'))
+    layout = read('Menu zoom')
+    viewport.check_zoom((w, h), layout[1:3], 125)
+    assert layout[0] == 1000 and layout[3:] == (0, 0, 1, 1), layout
+    # Apply both scale and translation in each update. The document point
+    # underneath the initial midpoint must follow the moving midpoint.
+    dx, dy = round(width*.07), round(height*.05)
+    pinch(radius, 2*radius, dx, dy)
+    moved = read('Moving center at 125%')
+    viewport.check_zoom(layout[1:3], moved[1:3], 200)
+    assert abs(moved[3]-layout[1]*(x-dx)/(2*width)) < 4, moved
+    assert abs(moved[4]-layout[2]*(y-start-dy)/(2*height)) < 4, moved
+    assert abs(moved[0]-2000) < 30 and moved[5:] == (1, 1), moved
+    visit(url+'?next')
+    fresh = read('New document')
+    assert fresh == (*layout[:3], 0, 0, 0, 0) and server.pinch_visits == 3, fresh
     print('Pinch focus, rendered target, hit test, tab isolation, panning and reset verified', flush=True)
 
 
