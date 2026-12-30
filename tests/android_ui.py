@@ -109,6 +109,23 @@ class Page(BaseHTTPRequestHandler):
               html,body{margin:0;height:100%;background:#df4422}</style>
               <script>let n=0; document.title='Session-0';
               document.onclick=()=>document.title='Session-'+(++n);</script>'''
+        elif self.path in ('/image/1', '/image/2'):
+            self.server.image_visits.append(self.path)
+            n = self.path[-1]
+            base = '#df4422' if n == '1' else '#008877'
+            body = f'''<!doctype html><meta charset=utf-8>
+                <style>html{{background:{base}}}#patch{{position:fixed;inset:30%}}</style>
+                <title>Image-{n}-0</title><input id="draft" type="text"><div id="patch"></div>
+                <script>
+                  let clicks=0;
+                  document.onclick=()=>{{
+                    const field=document.getElementById('draft');
+                    if(field.value!=='x'.repeat(clicks)) {{document.title='Draft-lost';return;}}
+                    field.value+='x';
+                    document.getElementById('patch').style.background=++clicks%2?'#264bda':'#f5b213';
+                    document.title='Image-{n}-'+clicks;
+                  }};
+                </script>'''.encode()
         elif self.path == '/recover':
             self.server.recoveries += 1
             body = f"<!doctype html><script>document.title='Visit-'+{self.server.recoveries}</script>".encode()
@@ -415,7 +432,7 @@ def profile_round_trip():
     print('Imported profile survived restart and reopened the restored bookmark', flush=True)
 
 
-def screen(landscape, *, painted=True, sample=None):
+def screen(landscape, *, painted=True, sample=None, expected=(223, 68, 34)):
     # Only this ephemeral Actions AVD is captured. Retain no image. Check the
     # actual composited pixel independently of the browser's title callback.
     end = monotonic() + 24
@@ -428,10 +445,10 @@ def screen(landscape, *, painted=True, sample=None):
         x, y = sample or (width//2, height//2)
         rgb = struct.unpack_from('3B', data, header+4*(y*width+x))
         if (width > height) == landscape and (not painted or
-                all(abs(a-b) <= 3 for a,b in zip(rgb, (223, 68, 34)))):
+                all(abs(a-b) <= 3 for a,b in zip(rgb, expected))):
             return str(x), str(y)
         sleep(.45)
-    raise RuntimeError(('Screen did not match orientation and page color', width, height, rgb))
+    raise RuntimeError(('Screen did not match orientation and page color', width, height, rgb, expected))
 
 
 def processes():
@@ -1570,6 +1587,49 @@ def sleep_tabs(server):
           'requests', server.tab_visits, flush=True)
 
 
+def packed_image(pid, minimum=1):
+    deadline = monotonic() + 12
+    while monotonic() < deadline:
+        log = adb('logcat', '-d', '--pid', pid, 'MiniBrowser:I', '*:S')
+        sizes = re.findall(r'Hidden frame bytes (\d+) packed (\d+)', log)
+        if len(sizes) >= minimum:
+            raw, packed = map(int, sizes[-1])
+            assert 0 < packed <= min(raw//2, 1024*1024), (pid, raw, packed)
+            print('Background bitmap PID, count, raw, packed', pid, len(sizes), raw, packed, flush=True)
+            return raw, packed
+        sleep(.3)
+    raise RuntimeError(('No compressed background image', pid))
+
+
+def retained_images(server):
+    server.image_visits = []
+    base = {1: (223, 68, 34), 2: (0, 136, 119)}
+    colors = [(38, 75, 218), (245, 178, 19)]
+    def check(n, clicks):
+        find(f'·  Image-{n}-{clicks}', stop='Draft-lost')
+        x, y = screen(False, expected=colors[(clicks-1)%2] if clicks else base[n])
+        screen(False, sample=(int(x)//3, int(y)), expected=base[n])
+        return x, y
+
+    for n in (1, 2):
+        if n == 2:
+            both = new_tab()
+            packed_image(both['page0'])
+        visit(f'http://127.0.0.1:8765/image/{n}')
+        adb('shell', 'input', 'tap', *check(n, 0))
+        check(n, 1)
+    for clicks in (1, 2):
+        for n in (1, 2):
+            tap(find('标签页'))
+            tap(find(f'{n}  ·  Image-{n}-{clicks}'))
+            adb('shell', 'input', 'tap', *check(n, clicks))
+            check(n, clicks+1)
+            packed_image(both[f'page{2-n}'], clicks + (n == 2))
+            assert processes() == both
+    assert server.image_visits == ['/image/1', '/image/2'], server.image_visits
+    print('Four tab restores verified with independent pixels, live form fields and one request each', flush=True)
+
+
 def stability(server, cycles):
     # Keep the first document and its original process alive across cycles.
     initial = processes()
@@ -1591,6 +1651,11 @@ def stability(server, cycles):
     for cycle in range(1, cycles+1):
         fill_tabs(application)
         peak = memory(f'four-{cycle}')
+        if os.environ['MMB_UI_SUITE'] == 'memory':
+            current = processes()
+            sizes = [packed_image(current[f'page{n}']) for n in range(3)]
+            print('Three hidden bitmaps raw and packed bytes', sum(r for r, _ in sizes),
+                  sum(p for _, p in sizes), flush=True)
         close_extra_tabs()
         before = f'·  Session-{cycle-1}'
         assert find(before).get('text').endswith(before)
@@ -1658,6 +1723,8 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
+    if os.getenv('MMB_UI_SUITE') in ('frames', 'memory'):
+        adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'recovery':
         # Only this fresh Google APIs AVD needs to stop its own test renderer.
         # Keep the ordinary package unchanged and non-debuggable.
@@ -1787,6 +1854,10 @@ try:
                 find('·  Completed-40', 240, stop='·  Stopped-')
                 assert processes() == initial
                 memory('after-modules')
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'frames':
+            retained_images(server)
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('memory', 'stability', 'endurance'):

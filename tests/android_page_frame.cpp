@@ -40,7 +40,8 @@ int main() {
     assert(!frame.copy_to(out.data(), width, height, true));
     assert(frame.copy_to(out.data(), height, width, true) && out == pixels);
 
-    std::mt19937 rng(144);
+    // The static ARM64 Bionic executable needs 64-byte TLS alignment.
+    alignas(64) static thread_local std::mt19937 rng(144);
     for (auto& pixel : pixels) pixel = rng();
     assert(frame.submit(pixels.data(), width, height, 0, 0, width, height) == Update::post);
     bytes = frame.compact();
