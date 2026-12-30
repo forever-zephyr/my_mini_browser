@@ -1,4 +1,4 @@
-"""Verify the real Actions download path with an unreachable loopback OCI endpoint."""
+"""Verify real Actions downloads with Docker Hub unconfigured and with OCI offline."""
 from contextlib import chdir, redirect_stdout
 from io import StringIO
 import os
@@ -23,6 +23,15 @@ def exercise(target):
     tag = pin["tag"]
     reference = kit_reference(tag, pin["sha256"])
     refused = []
+
+    # Exercise the default path before any private repository has been set up.
+    # Leave the Actions API and ZIP verification intact, including extraction.
+    with (tempfile.TemporaryDirectory() as tmp, chdir(tmp),
+          patch.dict(os.environ, DOCKERHUB_TOKEN=""),
+          patch.object(engine_cache, "transfer", side_effect=AssertionError("Unexpected OCI request"))):
+        assert engine_cache.load_kit(target, tag, "auto")
+        assert list(engine_cache.files(target))
+        print("Auto restored verified Actions link inputs without Docker Hub credentials", target, flush=True)
 
     def unavailable(name, folder, expected, publish=False, local=False):
         # Use the normal ORAS manifest request, with no registry or GitHub credentials.

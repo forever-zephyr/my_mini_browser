@@ -63,15 +63,25 @@ def report(target):
     pair = retained_pair(target, current)
     reviewed = pair if pin == current else retained_pair(target, pin)
     archive = find_archive(target)
-    match = "matches" if pin and pin["tag"] == tag else "does not match"
+    matches = pin and pin["tag"] == tag
     ready = "present" if all(reviewed) and archive else "incomplete"
     token = "configured" if os.getenv("HUB_CONFIGURED") == "true" else "missing"
     publish = "on" if os.getenv("PUBLISH_ENABLED") == "true" else "off"
+    if token == "missing":
+        routing = "Skip Docker Hub and use the Actions-only path below."
+        if publish == "on":
+            routing += " A newly created kit would fail publication without a token."
+    elif matches:
+        routing = "Try the reviewed private link kit first. If unavailable, look up the current fingerprint."
+    else:
+        routing = "Look up the current fingerprint in Actions before trying any private link kit."
     return f"""### {target} · Kernel cache
+
+**Default `auto` build** · {routing}
 
 **Actions-only build** · {decision(pair, archive)}
 
-The current fingerprint {match} the reviewed record for this baseline.
+The current fingerprint {"matches" if matches else "does not match"} the reviewed record for this baseline.
 
 **First Docker Hub import for this checkout** · {import_hint(target, tag, reviewed, pair, archive)}
 

@@ -1,13 +1,68 @@
 """Boundary checks for the read-only Actions preflight. Live lookup follows in CI."""
+from io import BytesIO
+import json
 import os
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import kernel_store
 from oci import readiness
+
+
+class PrivateRepository(unittest.TestCase):
+    """Exercise the normal transport gate without network access or real credentials."""
+    owner = "foreverzephyr"
+    repo = "my-mini-browser-kernel"
+
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, GITHUB_REF="refs/heads/main",
+                                     GITHUB_EVENT_NAME="workflow_dispatch",
+                                     DOCKERHUB_USERNAME=self.owner, DOCKERHUB_TOKEN="fixture-only"))
+        self.http = self.enterContext(patch.object(kernel_store.urllib.request, "urlopen"))
+        self.oras = self.enterContext(patch.object(kernel_store.subprocess, "run",
+                                                   side_effect=AssertionError("Unexpected registry command")))
+
+    def attempt(self):
+        kernel_store.transfer("test", Path("unused"), {}, publish=True)
+
+    def test_reject_before_login(self):
+        for change in (dict(GITHUB_REF="refs/heads/other"), dict(GITHUB_EVENT_NAME="push"),
+                       dict(DOCKERHUB_USERNAME="other"), dict(DOCKERHUB_TOKEN="")):
+            with self.subTest(change=change), patch.dict(os.environ, change), self.assertRaises(ValueError):
+                self.attempt()
+        self.http.assert_not_called()
+        self.oras.assert_not_called()
+
+    def replies(self, **changes):
+        metadata = dict(namespace=self.owner, name=self.repo, is_private=True)
+        metadata.update(changes)
+        return [BytesIO(b'{"access_token":"fixture-response"}'), BytesIO(json.dumps(metadata).encode())]
+
+    def test_reject_unconfirmed_repository_before_oras(self):
+        for change in (dict(is_private=False), dict(is_private="true"), dict(is_private=None),
+                       dict(namespace="other"), dict(name="other")):
+            self.http.side_effect = self.replies(**change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "already exist and be private"):
+                self.attempt()
+        self.http.side_effect = [self.replies()[0], HTTPError("fixture", 404, "missing", {}, None)]
+        with self.assertRaises(HTTPError):
+            self.attempt()
+        self.oras.assert_not_called()
+
+    def test_check_exact_private_destination(self):
+        self.http.side_effect = self.replies()
+        kernel_store.check_private(self.owner, "fixture-only")
+        login, lookup = [call.args[0] for call in self.http.call_args_list]
+        self.assertEqual((login.get_method(), login.full_url), ("POST", "https://hub.docker.com/v2/auth/token"))
+        self.assertEqual((lookup.get_method(), lookup.full_url),
+                         ("GET", f"https://hub.docker.com/v2/namespaces/{self.owner}/repositories/{self.repo}"))
+        self.assertEqual(lookup.get_header("Authorization"), "Bearer fixture-response")
+        self.assertEqual(kernel_store.HUB, f"docker.io/{self.owner}/{self.repo}")
+        self.oras.assert_not_called()
 
 
 class Readiness(unittest.TestCase):
@@ -55,6 +110,17 @@ class Readiness(unittest.TestCase):
         self.assertIn("Use `linux_build=pinned` (reviewed run `41`)", report)
         with self.assertRaises(ValueError):
             self.report(wrong=True)
+
+    def test_default_route_depends_on_configuration_and_pin(self):
+        with patch.dict(os.environ, HUB_CONFIGURED="false", PUBLISH_ENABLED="false"):
+            report = self.report()
+            self.assertIn("Skip Docker Hub", report)
+            self.assertNotIn("would fail publication", report)
+            os.environ["PUBLISH_ENABLED"] = "true"
+            self.assertIn("would fail publication", self.report())
+            os.environ["HUB_CONFIGURED"] = "true"
+            self.assertIn("Try the reviewed private link kit first", self.report())
+            self.assertIn("Look up the current fingerprint in Actions", self.report(changed=True))
 
     def test_changed_fingerprint_does_not_block_import_of_reviewed_kit(self):
         report = self.report(changed=True)

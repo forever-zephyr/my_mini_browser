@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check decisions for expired, changed and retained inputs
+      - name: Check retention decisions and private repository checks with offline responses
         shell: bash
-        run: python tests/kernel_readiness.py
+        run: python tests/kernel_readiness.py -v
       - name: Verify which source edits invalidate this platform's link kit
         shell: bash
         env:
