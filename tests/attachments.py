@@ -67,6 +67,16 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Files) as server, TemporaryDirectory(
             assert result.returncode == 0 and not result.stdout and restricted.read_bytes() == payload, result
             assert server.received == ["/redirect", "/file"] * 2
             print("TCP-only redirect and attachment verified", len(payload), "bytes", flush=True)
+            target = Path(temp)/"address.bin"
+            for address in ("127.0.0.2", "127.0.0.1"):
+                result = run([app, "--allow-ip", address, "--download", target, base+"/file"],
+                             cwd=temp, capture_output=True, timeout=25)
+                if address == "127.0.0.2":
+                    assert result.returncode == 2 and b"--allow-ip rejected" in result.stderr, result
+                    assert not target.exists() and len(server.received) == 4
+                else:
+                    assert result.returncode == 0 and not result.stdout and target.read_bytes() == payload, result
+            print("IP-restricted attachment refused without a file, then verified", len(payload), "bytes", flush=True)
             dest.write_bytes(b"preserve")
             assert fetch("/file").returncode != 0 and dest.read_bytes()==b"preserve"
             assert fetch("/document", "other.bin").returncode != 0

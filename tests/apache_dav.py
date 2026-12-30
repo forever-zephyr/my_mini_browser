@@ -126,3 +126,10 @@ if __name__ == "__main__":
                        "--title", url) == "Storage-empty\n"
             assert tcp.read_bytes() == remote.read_bytes() and page.visits == ["empty", "empty"]
             print("Host DAV pull verified alongside TCP-only page sockets and a separate allowed port")
+        with site_data.site("127.0.0.2") as page:
+            isolated = root / "ip" / "settings.mmb"
+            url = f"http://127.0.0.2:{page.server_port}/empty"
+            assert cli(isolated, "--pull", "--tcp-only", "--allow-ip", "127.0.0.2",
+                       "--allow-tcp-port", str(page.server_port), "--title", url) == "Storage-empty\n"
+            assert isolated.read_bytes() == remote.read_bytes() and page.visits == ["empty"]
+            print("Host DAV pull used 127.0.0.1 with page IP restricted to 127.0.0.2")

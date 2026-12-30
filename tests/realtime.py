@@ -64,12 +64,13 @@ class Conversation(BaseHTTPRequestHandler):
     def do_GET(self):
         self.close_connection = True
         if self.path == '/page':
+            document = getattr(self.server, 'document', page)
             self.send_response(200)
             self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Content-Length', str(len(page)))
+            self.send_header('Content-Length', str(len(document)))
             self.send_header('Connection', 'close')
             self.end_headers()
-            self.wfile.write(page)
+            self.wfile.write(document)
             return
         if self.path != '/messages':
             return self.send_error(404)
@@ -102,8 +103,11 @@ class Conversation(BaseHTTPRequestHandler):
 
 
 class Loopback(ThreadingHTTPServer):
+    accepted = 0
+
     def get_request(self):
         sock, addr = super().get_request()
+        self.accepted += 1
         sock.settimeout(8)
         if self.tls:
             sock = self.tls.wrap_socket(sock, server_side=True)
@@ -125,6 +129,38 @@ def site(tls=None, device_port=None):
             print('WebSocket origin, UTF-8, binary exchange and normal close verified', scheme, flush=True)
         finally:
             server.shutdown()
+
+
+def check_socket_address(app, temp, env, tls):
+    # The document always loads from the first address. Only the WebSocket
+    # connects to the second listener, on the very same port.
+    scheme = 'https' if tls else 'http'
+    with Loopback(('127.0.0.1', 0), Conversation) as site_server, \
+            Loopback(('127.0.0.2', site_server.server_port), Conversation) as peer:
+        port = site_server.server_port
+        peer.origin = f'{scheme}://127.0.0.1:{port}'
+        peer.completed = Event()
+        site_server.document = page.replace(b'location.host', f"'127.0.0.2:{port}'".encode())
+        for server in (site_server, peer):
+            server.tls = tls
+            Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            args = [app, '-d', '--title', '--timeout', '12', '--wait-ms', '3000',
+                    '--tcp-only', '--allow-tcp-port', str(port), '--allow-ip', '127.0.0.1']
+            def load(*extra):
+                return subprocess.run([*args, *extra, peer.origin+'/page'], cwd=temp, env=env, timeout=30,
+                                      capture_output=True, text=True)
+            denied = load()
+            assert denied.returncode == 0 and denied.stdout.strip() in ('Socket error', 'Close-1006-false'), denied
+            assert 'Page --allow-ip rejected connection attempts:' in denied.stderr, denied
+            assert site_server.accepted and not peer.accepted
+            allowed = load('--allow-ip', '127.0.0.2')
+            assert allowed.returncode == 0 and allowed.stdout == 'Mini-42\n', allowed
+            assert peer.completed.wait(2) and peer.accepted == 1
+            print('WebSocket IP denial before accept and explicit second address verified', scheme, flush=True)
+        finally:
+            peer.shutdown()
+            site_server.shutdown()
 
 
 def diagnose_linux(command, temp, env):
@@ -154,16 +190,18 @@ if __name__ == '__main__':
     windows = app.suffix.lower() == '.exe'
     with page_directory() as temp, TemporaryDirectory() as private:
         cert, key = Path(temp) / 'test.crt', Path(private) / 'test.key'
+        split_addresses = not windows and '--tcp-only' in sys.argv[2:]
+        names = 'IP:127.0.0.1,IP:127.0.0.2' if split_addresses else 'IP:127.0.0.1'
         subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key,
                         '-out', cert, '-days', '1', '-subj', '/CN=localhost',
-                        '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, stderr=subprocess.PIPE)
+                        '-addext', 'subjectAltName='+names], check=True, stderr=subprocess.PIPE)
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cert, key)
         for context in (None, tls):
             with site(context) as (port, url):
                 env = dict(os.environ, MMB_CA_FILE=str(cert), XDG_CONFIG_HOME=temp, LOCALAPPDATA=temp)
                 args = ['--check-http'] if windows else ['-d', '--title', '--timeout', '12', '--wait-ms', '3000']
-                if not windows and '--tcp-only' in sys.argv[2:]:
+                if split_addresses:
                     args.extend(['--tcp-only', '--allow-tcp-port', str(port)])
                 log = Path(temp) / 'gui-check.log'
                 if windows:
@@ -176,3 +214,5 @@ if __name__ == '__main__':
                 elif result.returncode < 0:
                     diagnose_linux([app, *args, url], temp, env)
                 assert result.returncode == 0 and (windows or result.stdout.strip() == 'Mini-42'), result
+            if split_addresses:
+                check_socket_address(app, temp, env, context)

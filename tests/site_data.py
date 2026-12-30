@@ -127,8 +127,8 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def site():
-    with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:
+def site(host='127.0.0.1'):
+    with ThreadingHTTPServer((host, 0), Site) as server:
         server.visits = []
         server.barrier = Barrier(2)
         Thread(target=server.serve_forever, daemon=True).start()
