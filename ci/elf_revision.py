@@ -99,6 +99,13 @@ extern "C" void mmbScroll(mbWebView id, int x, int y, int deltas, bool first)
     WPARAM packet = (WPARAM(first ? 1 : 2) << 32) | static_cast<uint32_t>(deltas);
     view->fireWheelEventOnUiThread(packet, MAKELPARAM(x, y));
 }
+extern "C" void mmbPinch(mbWebView id, int x, int y, int ratio, bool first)
+{
+    auto* view = (content::MbWebView*)common::LiveIdDetect::getMbWebviewIds()->getPtr(id);
+    if (!view) return;
+    WPARAM packet = (WPARAM(first ? 3 : 4) << 32) | static_cast<uint32_t>(ratio);
+    view->fireWheelEventOnUiThread(packet, MAKELPARAM(x, y));
+}
 """)
         scroll = Path(__file__).with_name("android-scroll.inc").read_text(encoding="ascii")
         def gestures(code):

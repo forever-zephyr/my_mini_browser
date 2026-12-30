@@ -352,6 +352,8 @@ public final class Browser extends Activity {
         private float remainderX,remainderY;
         private float startX,startY,touchX,touchY;
         private boolean scrolling,stopTap,singleDrag;
+        private float span,focusX,focusY;
+        private boolean pinching;
 
         // One Blink gesture per drag, including its momentum. Keep the
         // hit-test point fixed and carry fractional bitmap pixels forward.
@@ -398,9 +400,51 @@ public final class Browser extends Activity {
             removeCallbacks(coast);
             fling.forceFinished(true);
             if (scrolling) pages.command(gestureTab,6,anchorX,anchorY,0,null);
-            scrolling=singleDrag=false;
+            if (pinching) pages.command(gestureTab,PageService.PINCH,0,0,0,null);
+            pinching=scrolling=singleDrag=false;
+            span=0;
             gestureTab=0;
             remainderX=remainderY=0;
+        }
+        private boolean pinch(float x,float y,float ratio) {
+            // The native compositor expects a point in bitmap pixels and
+            // an incremental scale. Zero is reserved for ending the gesture.
+            return pages.command(gestureTab,PageService.PINCH,
+                Math.round(x*bitmap.getWidth()/getWidth()),Math.round(y*bitmap.getHeight()/getHeight()),
+                Math.max(1,Math.round(ratio*65536)),null);
+        }
+        private void twoFingers(MotionEvent e) {
+            int action=e.getActionMasked();
+            if (gestureTab==0 || gestureTab!=activeTab || !visible || !attached ||
+                    e.getPointerCount()!=2 || action==MotionEvent.ACTION_CANCEL) {
+                stopScroll();
+                return;
+            }
+            float x=(e.getX(0)+e.getX(1))/2, y=(e.getY(0)+e.getY(1))/2;
+            int slop=touch.getScaledTouchSlop();
+            float distance=Math.max(slop,(float)Math.hypot(e.getX(1)-e.getX(0),e.getY(1)-e.getY(0)));
+            if (action==MotionEvent.ACTION_POINTER_DOWN) {
+                // Cancel the single-finger detector (including its long-press
+                // timer) and finish any drag before starting a viewport gesture.
+                MotionEvent cancel=MotionEvent.obtain(e);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                gestures.onTouchEvent(cancel);
+                cancel.recycle();
+                stopScroll();
+                gestureTab=activeTab;
+                span=distance;
+                focusX=x;
+                focusY=y;
+                return;
+            }
+            if (span>0 && (pinching || Math.abs(distance-span)>slop || Math.hypot(x-focusX,y-focusY)>slop)) {
+                if (!pinching) pinching=pinch(focusX,focusY,1);
+                if (!pinching || !pinch(x,y,distance/span)) { stopScroll(); return; }
+                span=distance;
+                focusX=x;
+                focusY=y;
+            }
+            if (action==MotionEvent.ACTION_POINTER_UP) stopScroll();
         }
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
@@ -447,7 +491,10 @@ public final class Browser extends Activity {
         @Override public boolean onTouchEvent(MotionEvent e) {
             if (bitmap==null) return false;
             int action=e.getActionMasked();
-            if (action==MotionEvent.ACTION_POINTER_DOWN) singleDrag=false;
+            if (e.getPointerCount()>1 || span>0) { twoFingers(e); return true; }
+            // A second finger cancelled the original DOWN. Its remaining
+            // finger cannot produce a click or fling on this or another tab.
+            if (action!=MotionEvent.ACTION_DOWN && gestureTab==0) return true;
             // GestureDetector only calls onScroll for MOVE. A busy device
             // may deliver most (or all) of a swipe in the final UP.
             boolean finish=singleDrag && action==MotionEvent.ACTION_UP;

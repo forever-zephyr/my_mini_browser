@@ -7,12 +7,14 @@
 #if defined(__ANDROID__)
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
+extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbKeyboardMode(mbWebView,int mode) { std::printf("Keyboard mode %d\n",mode); }
 #endif
 namespace {
 bool title_ok, pixels_ok;
 bool editing;
 bool scrolling;
+bool pinching;
 bool pipe_check;
 bool tabs;
 int cycles;
@@ -84,6 +86,28 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
         return;
     }
 #if defined(__ANDROID__)
+    if (pinching && value) {
+        std::printf("Pinch title: %s\n",value);
+        if (phase==0 && !std::strcmp(value,"Pinch-1000-640-480-0-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                // Scale by 1.25 and 1.6 around a noncentral point.
+                mmbPinch(active,200,160,81920,true);
+                mmbPinch(active,200,160,104858,false);
+                mmbPinch(active,200,160,0,false);
+            },nullptr,400);
+        } else if (phase==1 && !std::strcmp(value,"Pinch-2000-320-240-100-80")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mmbPinch(active,200,160,32768,true);
+                mmbPinch(active,200,160,0,false);
+            },nullptr,150);
+        } else if (phase==2 && !std::strcmp(value,"Pinch-1000-640-480-0-0")) {
+            title_ok=true;
+            mbExitMessageLoop();
+        }
+        return;
+    }
     if (scrolling && value) {
         std::printf("Scroll title: %s\n",value);
         if (phase==0 && !std::strcmp(value,"Scroll-ready")) {
@@ -168,6 +192,14 @@ void MB_CALL_TYPE load(void* handle, void*) {
             "document.onclick=()=>document.title='Retained-'+(++count);document.title='First'</script>","about:blank");
         return;
     }
+    if (pinching) {
+        mbLoadHtmlWithBaseUrl(view,R"HTML(<!doctype html><style>body{margin:0}</style>
+            <script>const v=visualViewport;
+            v.onscroll=v.onresize=()=>document.title='Pinch-'+
+              [v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop].map(Math.round).join('-');
+            v.onresize();</script>)HTML","about:blank");
+        return;
+    }
     if (scrolling) {
         mbLoadHtmlWithBaseUrl(view, R"HTML(<!doctype html><style>
             body{margin:0;height:4000px} #panel{position:fixed;inset:0 auto 0 0;width:200px;overflow:auto}
@@ -204,6 +236,7 @@ int main(int argc, char** argv) {
     if (network_url && !std::strcmp(network_url,"--tab-cycles")) { network_url=nullptr; tabs=true; cycles=24; }
     if (network_url && !std::strcmp(network_url,"--edit")) { network_url=nullptr; editing=true; }
     if (network_url && !std::strcmp(network_url,"--scroll")) { network_url=nullptr; scrolling=true; }
+    if (network_url && !std::strcmp(network_url,"--pinch")) { network_url=nullptr; pinching=true; }
     alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
     if (!tls_alignment) return 3;
 #endif
@@ -240,7 +273,7 @@ int main(int argc, char** argv) {
     if (second) mbDestroyWebView(second);
     mbDestroyWebView(view);
     mbUninit();
-    if (editing || scrolling || tabs || pipe_check) return title_ok ? 0 : 2;
+    if (editing || scrolling || pinching || tabs || pipe_check) return title_ok ? 0 : 2;
     std::printf("DOM title %d, green center %d\n", title_ok, pixels_ok);
     return title_ok && pixels_ok ? 0 : 2;
 }

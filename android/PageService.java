@@ -12,7 +12,7 @@ public class PageService extends Service {
     public static final class Second extends PageService {}
     public static final class Third extends PageService {}
     public static final class Fourth extends PageService {}
-    static final int DELETE_CODE_POINTS=18;
+    static final int DELETE_CODE_POINTS=18, PINCH=19;
     static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
@@ -105,7 +105,7 @@ public class PageService extends Service {
             break;
         }
         default:
-            if ((msg.what>=1 && msg.what<=13) || msg.what==16 || msg.what==DELETE_CODE_POINTS)
+            if ((msg.what>=1 && msg.what<=13) || msg.what==16 || msg.what==DELETE_CODE_POINTS || msg.what==PINCH)
                 Browser.dispatch(msg.what,msg.arg1,msg.arg2,data.getInt("arg"),data.getByteArray("text"));
         }
         return true;

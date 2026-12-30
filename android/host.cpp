@@ -16,6 +16,7 @@
 #include "../core/attachment.hpp"
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
+extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
 
 // Each bound page service owns one view for its entire lifetime. Only the
@@ -106,12 +107,18 @@ bool createTab() {
 struct Command { int kind, x, y, value; std::string text; };
 void MB_CALL_TYPE execute(void* ptr, void*) {
     // Only this page's MiniBlink UI thread owns the current scroll sequence.
-    static bool scrolling=false;
+    static bool scrolling=false,pinching=false;
+    static int focusX,focusY;
     std::unique_ptr<Command> cmd(static_cast<Command*>(ptr));
     const auto& [kind,x,y,value,text]=*cmd;
-    if (scrolling && (kind==14 || kind==15)) {
+    const bool interrupt=kind<=4 || kind==9 || kind==10 || kind==14 || kind==15 || (kind==17 && !x);
+    if (scrolling && (interrupt || kind==19)) {
         mmbScroll(view,0,0,0,false);
         scrolling=false;
+    }
+    if (pinching && (interrupt || kind==6 || (kind==19 && !value))) {
+        mmbPinch(view,focusX,focusY,0,false);
+        pinching=false;
     }
     switch (kind) {
     case 17: mmbPageVisible(view,x!=0); break;
@@ -143,6 +150,21 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         if (value || scrolling) mmbScroll(view,x,y,value,!scrolling);
         scrolling=value!=0;
         break;
+    case 19: {
+        if (value<=0) break;
+        if (!pinching) { focusX=x; focusY=y; }
+        // Scale around the previous focus, then translate it to the new
+        // midpoint. A pan belongs to the existing viewport scroll sequence.
+        mmbPinch(view,focusX,focusY,value,!pinching);
+        pinching=true;
+        if (x!=focusX || y!=focusY) {
+            uint32_t delta=(uint32_t(uint16_t(y-focusY))<<16)|uint16_t(x-focusX);
+            mmbScroll(view,focusX,focusY,static_cast<int>(delta),false);
+            focusX=x;
+            focusY=y;
+        }
+        break;
+    }
     case 7: case 11: case 12: case 13: case 18:
         mmbEdit(view, kind, x, y, text.c_str());
         break;
