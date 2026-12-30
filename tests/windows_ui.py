@@ -349,14 +349,31 @@ if sys.argv[2:] == ['keyboard']:
                     return child
 
             def focused(target, label):
+                requested = False
+                def ready():
+                    nonlocal requested
+                    if not requested and user.GetForegroundWindow() != main:
+                        keyboard.activate()
+                        requested = True
+                    return keyboard.focus() == target
                 try:
-                    wait(label, lambda: keyboard.focus() == target)
+                    wait(label, ready)
                 except TimeoutError:
                     focus = keyboard.focus()
                     print('Win32 focus at', label, 'foreground', user.GetForegroundWindow() == main,
                           'address', focus == field, 'page', focus == current(), 'host', focus == main,
                           'title', ascii(text(main)), flush=True)
                     raise
+
+            def restore(target, label):
+                user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]
+                user.IsIconic.argtypes = [wt.HWND]
+                assert user.ShowWindowAsync(main, 6)
+                wait('minimize '+label, lambda: user.IsIconic(main))
+                assert user.ShowWindowAsync(main, 9)
+                wait('restore '+label, lambda: not user.IsIconic(main))
+                focused(target, label+' on restore')
+                print('Win32 focus restored to', label, flush=True)
 
             def enter_address(name):
                 url = f'http://127.0.0.1:{server.server_port}/{name}'
@@ -413,6 +430,7 @@ if sys.argv[2:] == ['keyboard']:
             wait('second draft', lambda: current() == second and 'Editor-two-[b]' in text(main))
             focused(second, 'second editor after Ctrl+W')
             assert kernel.WaitForSingleObject(first_process, 5000) == 0
+            restore(second, 'editor')
             type_in(second, 'two', 'D', 'bd')
             keyboard.press(second, 'L', ctrl=True)
             focused(field, 'selected URL')
@@ -429,6 +447,9 @@ if sys.argv[2:] == ['keyboard']:
             wait('visible slow editor', lambda: keyboard.painted(second, 'slow'))
             keyboard.press(field, 'R')
             wait('draft after commit', lambda: text(field) == 'qr')
+            restore(field, 'address')
+            keyboard.press(field, 'S')
+            wait('draft after restore', lambda: text(field) == 'qrs')
             assert server.visits == ['/one', '/two', '/slow']
             print('Win32 delayed navigation retained address focus and draft', flush=True)
             post(main, WM_CLOSE)

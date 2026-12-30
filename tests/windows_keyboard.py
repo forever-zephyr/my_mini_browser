@@ -78,6 +78,7 @@ class Keyboard:
         self.main, self.user = main, user
         user.GetGUIThreadInfo.argtypes = [wt.DWORD, ct.POINTER(GuiThread)]
         user.GetForegroundWindow.restype = wt.HWND
+        user.SetForegroundWindow.argtypes = [wt.HWND]
         user.SendInput.argtypes = [wt.UINT, ct.POINTER(Input), ct.c_int]
         user.SendInput.restype = wt.UINT
         user.GetWindow.argtypes = [wt.HWND, wt.UINT]
@@ -113,6 +114,18 @@ class Keyboard:
                 self.user.GetGUIThreadInfo(0, ct.byref(info)) and info.active == self.main):
             return info.focus
         return None
+
+    def activate(self):
+        if self.user.GetForegroundWindow() == self.main:
+            return
+        # Only request activation of the browser that the test launched.
+        # Restoring the correct child is up to the application.
+        foreground = self.user.GetForegroundWindow()
+        name = ct.create_unicode_buffer(80)
+        if foreground:
+            self.user.GetClassNameW(foreground, name, len(name))
+        print('Win32 focus changed to', name.value or 'none', 'browser activation',
+              bool(self.user.SetForegroundWindow(self.main)), flush=True)
 
     def send(self, target, sequence):
         if not target or self.focus() != target:
