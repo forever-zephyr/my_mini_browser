@@ -121,3 +121,8 @@ if __name__ == "__main__":
                        "--title", url) == "Storage-empty\n"
             assert fresh.read_bytes() == remote.read_bytes() and page.visits == ["empty"]
             print("Host DAV pull and page-only TCP restriction verified on separate ports")
+            tcp = root / "tcp" / "settings.mmb"
+            assert cli(tcp, "--pull", "--tcp-only", "--allow-tcp-port", str(page.server_port),
+                       "--title", url) == "Storage-empty\n"
+            assert tcp.read_bytes() == remote.read_bytes() and page.visits == ["empty", "empty"]
+            print("Host DAV pull verified alongside TCP-only page sockets and a separate allowed port")

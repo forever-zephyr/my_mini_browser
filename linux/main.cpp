@@ -1,6 +1,7 @@
 #include "command.hpp"
 #include "worker.hpp"
 #include "page_files.hpp"
+#include "page_sockets.hpp"
 #include "mbvip/core/mb.h"
 #include <atomic>
 #include <cstdio>
@@ -105,6 +106,10 @@ int render() {
     if (abi>=4) mini::log_line("Page TCP bind restricted, outbound TCP ports: "+
         (page.request.tcp_ports.any()?std::to_string(page.request.tcp_ports.count()):std::string("unrestricted")),true);
     if (abi>=6) mini::log_line("Page signals and abstract Unix socket connections scoped",true);
+    if (page.request.tcp_only) {
+        worker::tcp_only();
+        mini::log_line("Page network sockets restricted to TCP, DNS over TCP requested",true);
+    }
     if (auto storage=std::getenv("MMB_STORAGE_DIR"))
         mmbCookieProfile(mini::sites::cookieStore(storage));
     mbInit(nullptr);

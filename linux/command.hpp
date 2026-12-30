@@ -12,6 +12,7 @@ struct Request {
     int wait_ms = 0;
     bool title = false;
     bool require_landlock = false;
+    bool tcp_only = false;
     fs::path download;
     TcpPorts tcp_ports;
 };

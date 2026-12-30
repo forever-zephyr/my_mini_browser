@@ -1,6 +1,7 @@
 // Run in a disposable Actions directory. Exercise the same policy as the
 // renderer, without adding file-operation commands to the production CLI.
 #include "../linux/page_files.hpp"
+#include "../linux/page_sockets.hpp"
 #include <cassert>
 #include <cstdio>
 #include <csignal>
@@ -8,6 +9,69 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <thread>
+
+void check_sockets() {
+    auto listener=[](int type,sockaddr_in& address) {
+        int fd=socket(AF_INET,type,0);
+        address.sin_family=AF_INET;
+        address.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        socklen_t size=sizeof(address);
+        assert(fd>=0 && !bind(fd,reinterpret_cast<sockaddr*>(&address),size));
+        assert(!getsockname(fd,reinterpret_cast<sockaddr*>(&address),&size));
+        return fd;
+    };
+    sockaddr_in datagram{},stream{};
+    int udp=listener(SOCK_DGRAM,datagram),tcp=listener(SOCK_STREAM,stream);
+    assert(!listen(tcp,2));
+    auto child=fork();
+    assert(child>=0);
+    if (!child) {
+        close(udp);
+        close(tcp);
+        int before=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+        assert(before>=0 && sendto(before,"u",1,0,reinterpret_cast<sockaddr*>(&datagram),sizeof(datagram))==1);
+        close(before);
+        mini::TcpPorts ports;
+        ports.set(ntohs(stream.sin_port));
+        assert(worker::restrict_page(ports)>=4);
+        worker::tcp_only();
+        auto denied=[] {
+            for (int domain:{AF_INET,AF_INET6}) {
+                assert(socket(domain,SOCK_DGRAM,0)==-1 && errno==EACCES);
+                assert(socket(domain,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,IPPROTO_UDP)==-1 && errno==EACCES);
+                assert(socket(domain,SOCK_STREAM,IPPROTO_UDP)==-1 && errno==EACCES);
+            }
+            assert(socket(AF_UNIX,SOCK_STREAM,0)==-1 && errno==EACCES);
+        };
+        denied();
+        std::thread reader([&] {
+            denied();
+            int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,IPPROTO_TCP);
+            assert(fd>=0 && !connect(fd,reinterpret_cast<sockaddr*>(&stream),sizeof(stream)));
+            assert(send(fd,"t",1,MSG_NOSIGNAL)==1 && !close(fd));
+        });
+        reader.join();
+        int pair[2];
+        assert(!socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair));
+        char byte{};
+        assert(write(pair[0],"p",1)==1 && read(pair[1],&byte,1)==1 && byte=='p');
+        close(pair[0]);
+        close(pair[1]);
+        _exit(0);
+    }
+    int status=0;
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+    char byte{};
+    assert(recv(udp,&byte,1,MSG_DONTWAIT)==1 && byte=='u');
+    assert(recv(udp,&byte,1,MSG_DONTWAIT)<0 && errno==EAGAIN);
+    int incoming=accept(tcp,nullptr,nullptr);
+    assert(incoming>=0 && read(incoming,&byte,1)==1 && byte=='t');
+    close(incoming);
+    close(tcp);
+    close(udp);
+    std::puts("TCP-only page and new thread denied IPv4 and IPv6 datagrams, TCP and local socket pair verified");
+}
 
 void check_scope() {
     sockaddr_un addr{};
@@ -58,6 +122,7 @@ int main() {
     assert(!setenv("MMB_STORAGE_DIR","pages",1) && !setenv("MMB_FONT_DIR","fonts",1));
     assert(!setenv("MMB_CA_FILE","trust.pem",1));
     check_scope();
+    check_sockets();
     int abi=worker::restrict_page({});
     assert(abi>=3 && prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)==1);
     for (auto name:{"fonts/test.ttf","trust.pem"}) {

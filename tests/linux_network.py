@@ -45,8 +45,10 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Site) a
     a, b = first.server_port, other.server_port
     first_url, other_url = f"http://127.0.0.1:{a}", f"http://127.0.0.1:{b}"
 
-    def visit(url, ports, expected):
+    def visit(url, ports, expected, *, tcp_only=False):
         flags = [item for port in ports for item in ("--allow-tcp-port", str(port))]
+        if tcp_only:
+            flags.append("--tcp-only")
         if url.endswith("/fetch"):
             flags.extend(["--wait-ms", "800"])
         result = run([app, "-d", "--title", "--timeout", "8", *flags, url], cwd=temp,
@@ -58,6 +60,7 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Site) a
         count = str(len(set(ports))) if ports else "unrestricted"
         assert ("outbound TCP ports: "+count).encode() in result.stderr, result
         assert b"signals and abstract Unix socket connections scoped" in result.stderr, result
+        assert (b"Page network sockets restricted to TCP" in result.stderr) == tcp_only, result
 
     try:
         visit(first_url+"/title", (a, a), b"Direct-42")
@@ -73,6 +76,16 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Site) a
         assert first.visits[3:] == ["/redirect", "/fetch", "/fetch"]
         assert other.visits == ["/title", "/title", "/value", "/value"]
         print("Both listed ports and the unrestricted default verified with real HTTP responses", flush=True)
+        first.visits.clear()
+        other.visits.clear()
+        visit(first_url+"/title", (), b"Direct-42", tcp_only=True)
+        visit(first_url+"/redirect", (a,), None, tcp_only=True)
+        visit(first_url+"/fetch", (a,), b"Blocked", tcp_only=True)
+        assert first.visits == ["/title", "/redirect", "/fetch"] and not other.visits
+        visit(first_url+"/redirect", (a, b), b"Direct-42", tcp_only=True)
+        visit(first_url+"/fetch", (a, b), b"Fetch-42", tcp_only=True)
+        assert other.visits == ["/title", "/value"]
+        print("TCP-only direct navigation, redirect and Fetch verified with and without a port list", flush=True)
     finally:
         first.shutdown()
         other.shutdown()

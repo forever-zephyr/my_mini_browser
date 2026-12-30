@@ -10,7 +10,7 @@ clang++ "${flags[@]}" -Wall -Wextra -static -fuse-ld=lld -Wl,--gc-sections linux
   core/profile.cpp core/webdav.cpp core/site_files.cpp tests/command.cpp net/lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o command-check
 if readelf -d command-check | grep NEEDED; then exit 1; fi
 python3 tests/command.py ./command-check --driver
-clang++ -std=c++20 -Wall -Wextra -static -fuse-ld=lld tests/page_files.cpp -o page-files-check
+clang++ -std=c++20 -Wall -Wextra -static -pthread -fuse-ld=lld tests/page_files.cpp -o page-files-check
 (
   policy_test="$PWD/page-files-check"
   temp=$(mktemp -d)
