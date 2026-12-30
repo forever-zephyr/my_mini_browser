@@ -1175,7 +1175,7 @@ def storage_contention_check():
         print('Android quota race saved', winner, 'only the other tab warned', flush=True)
         store.winner = winner
         store.release.set()
-        assert warning not in heading('Merged-right')
+        heading('0.1.0-dev  ·  Merged-right')
         switch(1, 'Merged-left')
         reopen()
         visit(origin+'restart')
@@ -1195,7 +1195,7 @@ def storage_limits_check():
             heading = find('Limit-'+stage, 45, stop='Limit-error-').get('text')
             print('Android storage limit', stage, heading, flush=True)
             assert find('android.widget.EditText').get('text') == url
-            if stage != 'blocked':
+            if stage not in ('blocked', 'idle'):
                 assert storage_limits.warning not in heading
 
         load('fill')
@@ -1239,7 +1239,35 @@ def storage_limits_check():
         print('Android failed commit, sleep guard, warning and same-page retry verified', flush=True)
         reopen()
         load('verified')
-        assert store.visits == ['fill', 'shrink', 'blocked', 'verified']
+        original = processes()
+
+        def retry():
+            tap(find('菜单'))
+            tap(find('重试保存', 15, button=True))
+
+        mode = adb('shell', 'stat', '-c', '%a', lock)
+        assert re.fullmatch('[0-7]{3,4}', mode)
+        try:
+            adb('shell', 'chmod', '400', lock)
+            load('idle')
+            find(storage_limits.warning+'  ·  Limit-idle', 20)
+            retry()
+            find(storage_limits.warning+'，重试失败  ·  Limit-idle', 20)
+        finally:
+            adb('shell', 'chmod', mode, lock)
+        retry()
+        find('0.1.0-dev  ·  Limit-idle', 20, stop='Limit-error-')
+        assert processes() == original
+        tap(find('菜单'))
+        find('网站数据', button=True)
+        menu = adb('exec-out', 'uiautomator', 'dump', '/dev/tty')
+        assert '重试保存' not in menu and '退出浏览器' in menu, menu
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        find('0.1.0-dev  ·  Limit-idle')
+        reopen()
+        load('idle-read')
+        assert store.visits == ['fill', 'shrink', 'blocked', 'verified', 'idle', 'idle-read']
+        print('Android manual retry failed then saved both idle frames without a page edit', flush=True)
 
 
 def storage():

@@ -17,7 +17,13 @@ function report(value) {
 }
 try {
   const local = localStorage;
-  if (location.pathname === "/frame-read") {
+  if (location.pathname.startsWith("/frame-idle")) {
+    const read = location.pathname === "/frame-idle-read";
+    if (!read) local.setItem("manual", "child-only");
+    report(local.length === 3 && local.getItem("草稿") === "child" &&
+           local.getItem("after") === "child-retry" &&
+           local.getItem("manual") === "child-only" ? "idle" : "idle-data");
+  } else if (location.pathname === "/frame-read") {
     report(local.length === 2 && local.getItem("草稿") === "child" &&
            local.getItem("after") === "child-retry" ? "verified" : "bad-restart");
   } else {
@@ -115,6 +121,12 @@ async function exercise() {
         local.setItem(other, claim(other));
       }
     }
+  } else if (stage === "idle" || stage === "idle-read") {
+    if (stage === "idle") local.setItem("manual", "main-only");
+    check(local.length === 3 && local.getItem(key) === "pending" &&
+          local.getItem("after") === "retry" && local.getItem("manual") === "main-only", "idle-data");
+    // No further mutation, reload or navigation before the native retry.
+    await exchange("idle", () => openFrame("/frame-"+stage));
   } else if (stage === "verified") {
     check(local.length === 2 && local.getItem(key) === "pending" &&
           local.getItem("after") === "retry", "retry-restart");
@@ -167,7 +179,8 @@ class Limits(BaseHTTPRequestHandler):
             return
         if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large',
                              '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
-                             '/winner-left', '/winner-right', '/both'):
+                             '/winner-left', '/winner-right', '/both', '/idle', '/idle-read',
+                             '/frame-idle', '/frame-idle-read'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
@@ -203,7 +216,7 @@ def paired(ports=None):
     with site() as store, site() as frame:
         frame.peer_port, store.peer_port = ports or (store.server_port, frame.server_port)
         yield store, frame
-        assert frame.visits == ['frame-edit', 'frame-read'], frame.visits
+        assert frame.visits == ['frame-edit', 'frame-read', 'frame-idle', 'frame-idle-read'], frame.visits
 
 
 def linux(exe, root):

@@ -734,6 +734,7 @@ if sys.argv[2:] == ['contention']:
 if sys.argv[2:] == ['limits']:
     import msvcrt
     import storage_limits
+    from windows_keyboard import Keyboard
     from windows_startup import running
     with page_directory() as temp, storage_limits.paired() as (store, frame):
         def show(stage):
@@ -743,10 +744,18 @@ if sys.argv[2:] == ['limits']:
             wait(stage, lambda: 'Limit-error-' in text(main) or 'Limit-'+stage in text(main))
             print('Win32 storage limit', stage, ascii(text(main)), flush=True)
             assert 'Limit-'+stage in text(main) and text(field) == url
-            if stage != 'blocked':
+            if stage not in ('blocked', 'idle'):
                 assert storage_limits.warning not in text(main)
 
-        for stage in ('fill', 'shrink', 'blocked', 'verified'):
+        def retry():
+            keyboard = Keyboard(user, main)
+            post(user.GetDlgItem(main, 105), BM_CLICK)
+            wait('storage menu', lambda: keyboard.menu_open(main))
+            keyboard.press(keyboard.focus(), 36)  # Home selects the first menu entry.
+            keyboard.press(keyboard.focus(), 13)
+            wait('storage menu dismissed', lambda: not keyboard.menu_open(main))
+
+        for stage in ('fill', 'shrink', 'blocked', 'verified', 'idle-read'):
             with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
@@ -772,9 +781,26 @@ if sys.argv[2:] == ['limits']:
                     print('Win32 locked commit, warning, same-page retry', warned, flush=True)
                 else:
                     show(stage)
+                if stage == 'verified':
+                    original = visible_page()
+                    contents = {p: p.read_bytes() for p in folder.glob('*.localsto')}
+                    assert len(contents) == 2 and original
+                    with (folder/'.mmb-data.lock').open('r+b') as lock:
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                        show('idle')
+                        wait('pending retry', lambda: storage_limits.warning in text(main))
+                        retry()
+                        wait('failed retry', lambda: '网站数据未保存，重试失败' in text(main))
+                        assert all(p.read_bytes() == before for p, before in contents.items())
+                    retry()
+                    wait('manual retry complete', lambda: 'Limit-idle' in text(main) and
+                         storage_limits.warning not in text(main))
+                    assert visible_page() == original
+                    assert all(p.read_bytes() != before for p, before in contents.items())
+                    print('Win32 manual retry failed then saved both idle frames without a page edit', flush=True)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
-        assert store.visits == ['fill', 'shrink', 'blocked', 'verified']
+        assert store.visits == ['fill', 'shrink', 'blocked', 'verified', 'idle', 'idle-read']
         assert warned, 'No visible warning when the storage commit failed'
     sys.exit(0)
 

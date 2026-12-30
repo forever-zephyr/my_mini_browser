@@ -13,6 +13,15 @@ const peer = role === "left" ? "right" : "left";
 function check(ok, reason) { if (!ok) throw Error(reason); }
 function show(state) { document.title = state+"-"+role; }
 function fail(e) { document.title = "Race-error-"+role+"-"+e.message; }
+async function gate(name) {
+  // Opening and inspecting three emulator tabs can exceed a single
+  // network request's timeout. The server keeps the gate across polls.
+  for (let attempt = 0; attempt < 50; ++attempt) {
+    const response = await fetch("/"+name+"-"+role, {cache:"no-store"});
+    if (response.status !== 202) return response.status;
+  }
+  throw Error(name+"-timeout");
+}
 function both() {
   return local.length === 3 && local.getItem("reserve") === null &&
          local.getItem("left") === values.left && local.getItem("right") === values.right;
@@ -49,7 +58,7 @@ async function run() {
   sessionStorage.setItem("owner", role);
   show("Armed");
   // No synchronous request while the user is still opening a second tab.
-  check((await fetch("/join")).status === 204, "join");
+  check(await gate("join") === 204, "join");
   const barrier = new XMLHttpRequest();
   barrier.open("GET", "/ready", false);
   barrier.send();
@@ -67,9 +76,9 @@ async function run() {
   });
   // Only the already saved tab frees space. The other tab never writes
   // again, so recovery requires the original pending edit to survive.
-  const response = await fetch("/release-"+role);
-  check(response.status === 200 || response.status === 204, "release");
-  if (response.status === 204) local.removeItem("reserve");
+  const status = await gate("release");
+  check(status === 200 || status === 204, "release");
+  if (status === 204) local.removeItem("reserve");
 }
 run().catch(fail);
 </script>'''
@@ -78,17 +87,19 @@ run().catch(fail);
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         server = self.server
-        if self.path in ('/join', '/ready'):
-            barrier = server.join if self.path == '/join' else server.ready
-            barrier.wait(timeout=150 if self.path == '/join' else 20)
+        if self.path in ('/join-left', '/join-right'):
+            side = self.path.split('-')[1]
+            server.join[side].set()
+            peer = 'right' if side == 'left' else 'left'
+            self.send_response(204 if server.join[peer].wait(4) else 202)
+        elif self.path == '/ready':
+            server.ready.wait(timeout=20)
             self.send_response(204)
         elif self.path in ('/release-left', '/release-right'):
             side = self.path.split('-')[1]
             server.claims[side].set()
-            if not server.release.wait(180):
-                self.send_error(408)
-                return
-            self.send_response(204 if server.winner == side else 200)
+            released = server.release.wait(4)
+            self.send_response((204 if server.winner == side else 200) if released else 202)
         elif self.path in ('/left', '/right', '/inspect', '/restart'):
             server.visits.append(self.path)
             body = page.encode()
@@ -102,6 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_error(404)
             return
+        self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', '0')
         self.end_headers()
 
@@ -109,7 +121,8 @@ class Handler(BaseHTTPRequestHandler):
 @contextmanager
 def site():
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
-        server.join, server.ready = Barrier(2), Barrier(2)
+        server.join = {key: Event() for key in ('left', 'right')}
+        server.ready = Barrier(2)
         server.winner, server.release = None, Event()
         server.claims = {key: Event() for key in ('left', 'right')}
         server.visits = []
@@ -118,7 +131,8 @@ def site():
             yield server
             assert server.visits == ['/left', '/right', '/inspect', '/restart'], server.visits
         finally:
-            server.join.abort()
+            for event in server.join.values():
+                event.set()
             server.ready.abort()
             server.release.set()
             server.shutdown()
