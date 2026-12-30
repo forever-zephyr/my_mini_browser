@@ -46,6 +46,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 [两窗口交替写入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52862112370)在约 348 秒内逐次核对了 4,096 次改动的旧值和新值。两个宿主和两个可见页面合计私有内存较首次采样增加 2,684 KiB，句柄减少 8 个。第三个窗口读到了最终值，且会话存储为空。两窗口同时写入同一键后结果一致，重启仍能读回。这是一次运行的采样。
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863433403)核对了上表中各包的下载链接、构建提交、大小和摘要，以及 Android 安装版本 8 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
+
 #### Android 安装版本 8 的网页证书
 
 [普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856266118)在 Android 14 模拟器上用两个页面服务分别打开 example.org 和 IANA。[版本 7 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52855534864)能打开两站，启动和访问完成后均检测到 `roots.pem`，因此未通过新增检查。[版本 8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857116488)两次检查均未发现证书副本，两个标签的标题、地址和进程符合预期。
@@ -208,7 +210,9 @@ Windows 对页面使用[低完整性级别](https://learn.microsoft.com/windows/
 
 [`48dde37` 复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52862410462)在上述八种情况之外，保持同步记录的访问列表不变，仅将所有者换为另一账户。九次均拒绝打开网页，且文件、目录和权限均未改变。测试恢复所有者后核对了完整的安全描述符。两个宿主中只有所属账户能读书签和同步记录，两个受限页面都无法读取。两个账户各完成 256 轮有序存储通知和回执，未混入对方的消息。
 
-[回环网站](tests/windows_accounts.py)在同一地址核对了压缩版浏览器的 9 次启动。两个账户分别保存、重开和清空中文草稿及 Cookie 偏好，清空一方后另一方仍能读回自己的数据。每次都验证了请求、回执、标题回调和退出。测试只设置独立的应用数据目录，没有加载完整的桌面用户配置。独立的[页面启动器测试](tests/windows_accounts.cpp)确认两个普通账户及其受限页面都无法读取对方的 Cookie 文件。受限页面仍能读取明确授权给 Users 或 Everyone 的普通样本文件，写入被拒。
+[回环网站](tests/windows_accounts.py)在第一轮核对了压缩版浏览器的 9 次启动。两个账户分别保存、重开和清空中文草稿及 Cookie 偏好，清空一方后另一方仍能读回自己的数据。每次都验证了请求、回执、标题回调和退出。这一轮指定独立的应用数据目录，以便控制继承权限。独立的[页面启动器测试](tests/windows_accounts.cpp)确认两个普通账户及其受限页面都无法读取对方的 Cookie 文件。受限页面仍能读取明确授权给 Users 或 Everyone 的普通样本文件，写入被拒。
+
+[增加系统用户配置后的复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863891126)在同一回环地址完成两轮共 18 次正常启动。第二轮由 Windows 加载两个临时账户的用户配置，测试不再指定 `LOCALAPPDATA`。两个账户的注册表配置单元均已加载。程序将草稿和 Cookie 写入各自的 `AppData\Local\MyMiniBrowser\LocalStorage`，文件所有者符合预期，两个账户均无法读取对方的 Cookie。测试结束后已核对临时用户配置、目录和账户均已删除。此测试没有交互式桌面登录，也未覆盖企业组策略。
 
 [旧权限迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850443094)曾在检查无关文件时失败。[对照检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851324207)确认同一硬链接文件的访问列表逐字节不变，按第二个路径查询时仅 `INHERITED_ACE` 标志变化。[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851617698)核对了文件身份、访问列表、完整性标签和原路径的授权顺序，只有第二个路径的名称查询允许该标志变化。25 次偏好导航均符合预期。
 
@@ -326,7 +330,9 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
-要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在两个临时副本中修改应用入口和 `core/site_files.cpp`，Windows 另改 `windows/page_access.hpp`，Android 另改 `android/host.cpp` 和 `android/PageService.java`。第二份副本还修改内核补丁，Android 改 `ci/android_page_trust.py`，其他两端改 `ci/file_picker.py`。测试调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容，再逐字节检查全部改动是否保留，并重算指纹。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
+要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在三个临时副本中修改应用入口和 `core/site_files.cpp`，Windows 另改 `windows/page_access.hpp`，Android 另改 `android/host.cpp` 和 `android/PageService.java`。第二份副本还修改内核补丁，Android 改 `ci/android_page_trust.py`，其他两端改 `ci/file_picker.py`。第三份副本仅改应用代码，在测试进程中把本次查询返回的匹配链接包标为已过期，保留真实的校验记录。不会更改或删除服务器上的归档。三种情况均调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容，再逐字节检查全部改动是否保留，并重算指纹。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
+
+[三端下载与到期测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52864378316)覆盖三个平台共九次恢复。仅改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁时，以及指纹匹配但链接包已过期时，三端均返回 `hit=false`，分别下载并核验 36、24、24 份基线 ZIP。所有源码改动都保留了下来。此处只模拟链接包过期，校验记录和基线均取自真实 Actions 归档。
 
 [版本 8 对应的三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52858104566)每端通过 10 项预检、63 项文件改动检查，以及新增补丁、更换编译器和三份独立基线的测试。仅改应用时，Windows 复用 291 个链接输入文件，Linux 和 Android 各复用 226 个。再改内核补丁时，分别取回 36、24、24 份基线 ZIP。六次恢复后源码修改均逐字节保留。这里实际下载和解包，未编译临时改动。
 
