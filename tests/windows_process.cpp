@@ -83,18 +83,23 @@ int checkPage(const wchar_t* number) {
     CloseHandle(file);
     if (!MoveFileExW(data.c_str(),(data+L".saved").c_str(),MOVEFILE_WRITE_THROUGH) ||
             !DeleteFileW((data+L".saved").c_str())) return 37;
-    auto parent=reinterpret_cast<HWND>(shared->container);
+    auto parent=ipc::stagingWindow(80,60);
+    if (!parent) return 42;
     auto child=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
                                0,0,80,60,parent,nullptr,GetModuleHandleW(nullptr),nullptr);
     if (!child) return 1000+GetLastError();
     if (GetParent(child)!=parent) return 41;
+    shared->control=reinterpret_cast<UINT_PTR>(child);
     if (!shared->events.push(ipc::Op::ready,{},LONG(denied))) return 17;
     while (!ipc::read(shared->stopping)) {
         MSG message{};
         while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
         Sleep(10);
     }
+    if (!ipc::read(shared->attached) ||
+        GetParent(child)!=reinterpret_cast<HWND>(shared->container)) return 43;
     DestroyWindow(child);
+    DestroyWindow(parent);
     UnmapViewOfFile(shared);
     return 0;
 }
@@ -153,6 +158,10 @@ int wmain(int argc,wchar_t** argv) {
             Sleep(10);
         }
         assert(result.op==ipc::Op::ready && result.argument);
+        if (!ipc::attach(*page->link,container,page->process,L"Static")) {
+            std::fprintf(stderr,"Failed to attach test page control: %lu\n",GetLastError());
+            return 44;
+        }
         DWORD owner{};
         assert(GetWindowThreadProcessId(GetWindow(container,GW_CHILD),&owner) &&
                owner==GetProcessId(page->process));

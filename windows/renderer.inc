@@ -3,13 +3,14 @@
 namespace renderer {
 ipc::Channel* channel;
 mbWebView view;
-HWND control;
+HWND control,staging;
 LONG extent;
 mini::Attachments downloads;
 
 void notify(ipc::Op op,std::string_view value={},LONG argument=0) {
     if (!channel->events.push(op,value,argument)) mbExitMessageLoop();
 }
+void shortcut(ipc::Op op) { notify(op); }
 void MB_CALL_TYPE title(mbWebView,void*,const char* value) {
     notify(ipc::Op::title,std::string_view(value ? value : "").substr(0,768));
 }
@@ -33,6 +34,16 @@ void attachment(mini::Attachment file,void*) {
 
 void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     if (ipc::read(channel->stopping)) { mbExitMessageLoop(); return; }
+    if (!ipc::read(channel->attached)) return;
+    if (staging) {
+        if (GetParent(control)!=reinterpret_cast<HWND>(channel->container)) {
+            mbExitMessageLoop();
+            return;
+        }
+        DestroyWindow(staging);
+        staging=nullptr;
+        ShowWindow(control,SW_SHOWNOACTIVATE);
+    }
     auto update=mini::sites::take();
     if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);
@@ -96,7 +107,9 @@ int run(std::wstring_view arg) {
     // reaches Blink. Start at the actual tab size, including on recovery.
     RECT client{};
     if (!GetClientRect(container,&client)) return 26;
-    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,
+    staging=ipc::stagingWindow(std::max(1L,client.right),std::max(1L,client.bottom));
+    if (!staging) return 29;
+    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,staging,0,0,
                            std::max(1L,client.right),std::max(1L,client.bottom));
     if (!view) return 23;
     if (!(control=mbGetHostHWND(view))) return 27;
@@ -107,7 +120,7 @@ int run(std::wstring_view arg) {
     mbOnURLChanged(view,changed,nullptr);
     mbOnLoadUrlFail(view,failed,nullptr);
     downloads.listen(view,attachment);
-    ShowWindow(control,SW_SHOWNOACTIVATE);
+    channel->control=reinterpret_cast<UINT_PTR>(control);
     auto timer=SetTimer(nullptr,0,16,pump);
     if (!timer) return 24;
     InterlockedExchange(&channel->startup,5);
@@ -116,6 +129,7 @@ int run(std::wstring_view arg) {
     KillTimer(nullptr,timer);
     RemoveWindowSubclass(control,edit,1);
     mbDestroyWebView(view);
+    if (staging) DestroyWindow(staging);
     mbUninit();
     UnmapViewOfFile(channel);
     return 0;

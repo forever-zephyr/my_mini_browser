@@ -236,13 +236,16 @@ void layout() {
     MoveWindow(retryButton,(w-px(120))/2,h/2+px(46),px(120),px(36),TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
+namespace renderer { void shortcut(ipc::Op op); }
 LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
     if (m == WM_KEYDOWN && w == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-        PostMessageW(window, focusAddress, 0, 0);
+        if (h==field) PostMessageW(window, focusAddress, 0, 0);
+        else renderer::shortcut(ipc::Op::addressKey);
         return 0;
     }
     if (m==WM_KEYDOWN && (GetKeyState(VK_CONTROL)&0x8000) && (w=='T'||w=='W'||w==VK_TAB)) {
-        PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
+        if (h==field) PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
+        else renderer::shortcut(w=='T'?ipc::Op::newTabKey:w=='W'?ipc::Op::closeTabKey:ipc::Op::nextTabKey);
         return 0;
     }
     if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {

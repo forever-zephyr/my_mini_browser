@@ -102,17 +102,25 @@ void pollPages() {
             std::string data(p.data,p.bytes);
             switch (p.op) {
             case ipc::Op::ready: {
-                DWORD owner{};
-                HWND control=GetWindow(tab->child,GW_CHILD);
-                if (!GetWindowThreadProcessId(control,&owner) || owner!=GetProcessId(worker.process)) {
+                if (!ipc::attach(*link,tab->child,worker.process,L"_WebWindow_")) {
+                    if (checking) std::fprintf(stderr,"Cannot attach renderer control: %lu\n",GetLastError());
                     worker.stop();
                     break;
                 }
                 worker.ready=true;
                 worker.deadline=0;
-                if (checking) std::fprintf(stderr,"Renderer %lu owns the web control\n",owner);
+                if (checking) std::fprintf(stderr,"Renderer %lu owns the web control\n",GetProcessId(worker.process));
                 break;
             }
+            case ipc::Op::addressKey: case ipc::Op::newTabKey:
+            case ipc::Op::closeTabKey: case ipc::Op::nextTabKey:
+                if (tab==selected && worker.ready && GetForegroundWindow()==window &&
+                        GetFocus()==GetWindow(tab->child,GW_CHILD)) {
+                    if (p.op==ipc::Op::addressKey) PostMessageW(window,focusAddress,0,0);
+                    else PostMessageW(window,WM_COMMAND,p.op==ipc::Op::newTabKey?addTab:
+                        p.op==ipc::Op::closeTabKey?closeTab:cycleTab,0);
+                }
+                break;
             case ipc::Op::title: title(tab,data.c_str()); break;
             case ipc::Op::address: changed(tab,data.c_str(),p.argument&1,p.argument&2); break;
             case ipc::Op::failure: failed(tab,data.c_str(),p.argument); break;

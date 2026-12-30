@@ -11,7 +11,8 @@ namespace ipc {
 // pointers in the wire format. Each queue has just one writer and one reader.
 enum class Op : LONG {
     load, html, back, forward, reload, zoom, focus, blur, click,
-    ready, title, address, failure, file, fileError, storage, visibility
+    ready, title, address, failure, file, fileError, storage, visibility,
+    addressKey, newTabKey, closeTabKey, nextTabKey
 };
 struct Packet {
     Op op;
@@ -47,13 +48,37 @@ struct Queue {
     }
 };
 struct Channel {
-    std::uintptr_t container;
+    std::uintptr_t container,control;
     DWORD host;
-    volatile LONG stopping,extent,filePending,startup;
+    volatile LONG stopping,extent,filePending,startup,attached;
     Queue commands,events;
     char attachment[mini::max_attachment_size];
 };
 inline Channel* map(HANDLE handle) {
     return static_cast<Channel*>(MapViewOfFile(handle,FILE_MAP_WRITE,0,0,sizeof(Channel)));
+}
+
+// The renderer creates its child locally. Only the host can attach the
+// child to a tab. Do not change any window message filters.
+inline HWND stagingWindow(int width,int height) {
+    return CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP|WS_CLIPCHILDREN,
+                           0,0,width,height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+}
+inline bool attach(Channel& channel,HWND container,HANDLE process,std::wstring_view kind) {
+    if (read(channel.attached) || GetWindow(container,GW_CHILD)) return false;
+    const auto pid=GetProcessId(process);
+    auto control=reinterpret_cast<HWND>(channel.control);
+    auto staging=GetParent(control);
+    DWORD owner{},parentOwner{};
+    wchar_t name[80]{};
+    if (!pid || !GetWindowThreadProcessId(control,&owner) || owner!=pid ||
+        !GetWindowThreadProcessId(staging,&parentOwner) || parentOwner!=pid ||
+        !(GetWindowLongPtrW(control,GWL_STYLE)&WS_CHILD) ||
+        !GetClassNameW(control,name,80) || kind!=name ||
+        WaitForSingleObject(process,0)!=WAIT_TIMEOUT) return false;
+    if (SetParent(control,container)!=staging || GetParent(control)!=container ||
+        !GetWindowThreadProcessId(control,&owner) || owner!=pid) return false;
+    InterlockedExchange(&channel.attached,1);
+    return true;
 }
 }
