@@ -891,7 +891,7 @@ if sys.argv[2:] == ['contention']:
     sys.exit(0)
 
 
-if sys.argv[2:] in (['closeguard'], ['diskfull']):
+if sys.argv[2:] in (['closeguard'], ['diskfull'], ['navguard']):
     import msvcrt
     import storage_limits
     from windows_startup import running
@@ -934,21 +934,64 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
             wait('second tab', lambda: '新标签页' in text(main))
             return wait('new page process', visible_page)
 
+        def prompt_buttons(label, count=1):
+            dialog = find(None, '#32770', f'{count} 个标签页有未保存的网站数据')
+            buttons = {text(h): h for h in windows(dialog, 'Button')}
+            assert {'取消', '重试保存', label} <= buttons.keys(), ascii(buttons)
+            return buttons
+
         def close_prompt(exit_all=False, count=1):
             if exit_all:
                 post(main, WM_CLOSE)
             else:
                 post(user.GetDlgItem(main, 112), BM_CLICK)
-            dialog = find(None, '#32770', f'{count} 个标签页有未保存的网站数据')
-            buttons = {text(h): h for h in windows(dialog, 'Button')}
-            assert {'取消', '重试保存', '仍然退出' if exit_all else '仍然关闭'} <= buttons.keys(), ascii(buttons)
-            return buttons
+            return prompt_buttons('仍然退出' if exit_all else '仍然关闭', count)
 
         def choose(buttons, label):
             post(buttons[label], BM_CLICK)
             wait('dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
         pending = storage_limits.warning
+        if sys.argv[2] == 'navguard':
+            from contextlib import contextmanager
+
+            @contextmanager
+            def blocked():
+                path, = folder.glob('*.localsto')
+                before = path.read_bytes()
+                with (folder/'.mmb-data.lock').open('r+b') as lock:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    yield
+                    assert path.read_bytes() == before
+
+            def navigation_prompt(action):
+                print('Win32 navigation prompt', ascii(action), ascii(text(main)), flush=True)
+                if action == '访问':
+                    url = f'http://127.0.0.1:{store.server_port}/read-route'
+                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                    post(field, WM_KEYDOWN, 13)
+                else:
+                    button = user.GetDlgItem(main, {'后退':100, '前进':101, '刷新':102, '主页':103}[action])
+                    assert user.IsWindowEnabled(button)
+                    post(button, BM_CLICK)
+                return prompt_buttons('仍然'+('回主页' if action == '主页' else action))
+
+            for cold in (False, True):
+                with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                    main = find(None, 'MiniBrowserHost', '新标签页')
+                    field = find(main, 'Edit', '')
+                    first = wait('first renderer', visible_page)
+                    if cold:
+                        visit_guard('read-route')
+                    else:
+                        storage_limits.guard_navigation(store, visit_guard, heading, blocked,
+                                                        navigation_prompt, choose)
+                        assert visible_page() == first
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=15) == 0
+            assert store.visits == ['seed', 'route', 'read-route', 'read-route']
+            print('Win32 navigation guard and cold readback verified', flush=True)
+            sys.exit(0)
         if volume:
             def preflight(directory):
                 site = Path(directory)/'MyMiniBrowser'/'LocalStorage'

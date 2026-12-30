@@ -67,6 +67,15 @@ function quota(action) {
   }
   throw Error("quota-missed");
 }
+async function waitForDialog() {
+  // Do not hold one network request across multiple emulator UI actions.
+  for (;;) {
+    const response = await fetch("/guard-ready", {cache: "no-store"});
+    if (response.status === 204) return;
+    check(response.status === 200, "guard-gate");
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
 async function exercise() {
   const local = localStorage, session = sessionStorage;
   const key = "草稿", mark = "📒";
@@ -79,17 +88,33 @@ async function exercise() {
     check(local.length === 0, "fresh");
     local.setItem("marker", "original");
     document.title = "Limit-guard";
-    // A cold emulator can spend longer on the second tab than the engine's
-    // network timeout. Do not leave a single request open across UI actions.
-    for (;;) {
-      const response = await fetch("/guard-ready", {cache: "no-store"});
-      if (response.status === 204) break;
-      check(response.status === 200, "guard-gate");
-      await new Promise(resolve => setTimeout(resolve, 1000));
-    }
+    await waitForDialog();
     local.setItem("late", "during-dialog");
     await fetch("/guard-written");
     return "late";
+  } else if (stage === "route") {
+    check(local.length === 1 && local.getItem(key) === "saved", "first-draft");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    history.pushState({n:1}, "", "#one");
+    history.pushState({n:2}, "", "#two");
+    const changed = () => new Promise(resolve => addEventListener("popstate", resolve, {once:true}));
+    const first = changed();
+    history.back();
+    check((await first).state.n === 1 && location.hash === "#one", "start");
+    local.setItem(key, "editing");
+    document.title = "Limit-route";
+    await waitForDialog();
+    const next = changed();
+    history.forward();
+    check((await next).state.n === 2 && location.hash === "#two", "stale");
+    const previous = changed();
+    document.title = "Limit-moved";
+    await fetch("/guard-written");
+    check((await previous).state.n === 1 && location.hash === "#one", "back");
+    check(local.getItem(key) === "editing", "lost-draft");
+    return "returned";
+  } else if (stage === "read-route") {
+    check(local.length === 1 && local.getItem(key) === "editing", "recovered-draft");
   } else if (stage === "draft") {
     check(local.length === 1 && local.getItem("marker") === "original", "base");
     local.setItem(key, "retry-me");
@@ -220,7 +245,7 @@ class Limits(BaseHTTPRequestHandler):
                              '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
                              '/winner-left', '/winner-right', '/both', '/idle', '/idle-read',
                              '/frame-idle', '/frame-idle-read', '/guard', '/draft', '/guard-read',
-                             '/discard', '/quit', '/seed', '/disk'):
+                             '/discard', '/quit', '/seed', '/disk', '/route', '/read-route'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
@@ -249,6 +274,32 @@ def site():
             server.finish.set()
             server.shutdown()
             print('Storage limit documents', server.visits, flush=True)
+
+
+def guard_navigation(store, load, heading, blocked, prompt, choose, *, system_back=False):
+    load('seed')
+    with blocked():
+        load('route', warning)
+        assert store.waiting.wait(10)
+        for action in ['刷新', '后退', '前进', '主页'] + (['系统返回'] if system_back else []):
+            choose(prompt(action), '取消')
+            heading('route', warning)
+            assert not store.finish.is_set() and store.visits == ['seed', 'route']
+        dialog = prompt('访问')
+        store.resume.set()
+        assert store.finish.wait(20), 'No history change during the navigation prompt'
+        choose(dialog, '仍然访问')
+        heading('moved', warning)
+        choose(prompt('后退'), '仍然后退')
+        heading('returned', warning)
+        choose(prompt('刷新'), '重试保存')
+        heading('returned', warning+'，重试失败')
+    choose(prompt('主页'), '重试保存')
+    heading('returned')
+    assert store.visits == ['seed', 'route']
+    load('read-route')
+    assert store.visits == ['seed', 'route', 'read-route']
+    print('Cancelled navigation, stale decision, explicit back and retry without leaving verified', flush=True)
 
 
 @contextmanager

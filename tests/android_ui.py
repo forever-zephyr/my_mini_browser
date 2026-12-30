@@ -1284,7 +1284,7 @@ def storage_contention_check():
         print('Android automatic quota retry, storage events and restart verified', flush=True)
 
 
-def storage_close_check():
+def storage_guard_check(navigation):
     import storage_limits
     from contextlib import contextmanager
 
@@ -1318,6 +1318,29 @@ def storage_close_check():
     pending = storage_limits.warning
     with storage_limits.site() as store:
         adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+        if navigation:
+            def navigation_prompt(action):
+                print('Android navigation prompt', action, flush=True)
+                if action == '访问':
+                    visit('http://127.0.0.1:8767/read-route')
+                elif action == '系统返回':
+                    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+                else:
+                    tap(find(action, 12, button=True))
+                find('1 个标签页有未保存的网站数据', 12)
+                label = {'系统返回':'后退', '主页':'回主页'}.get(action, action)
+                find('仍然'+label, 10, button=True)
+
+            original = processes()
+            storage_limits.guard_navigation(store, load, heading, block_writes, navigation_prompt,
+                                            lambda _, label: choose(label), system_back=True)
+            assert processes() == original
+            reopen()
+            load('read-route')
+            assert processes()['page0'] != original['page0']
+            assert store.visits == ['seed', 'route', 'read-route', 'read-route']
+            print('Android navigation guard and cold readback verified', flush=True)
+            return
         load('guard')
         assert store.waiting.wait(10)
         both = new_tab()
@@ -2246,7 +2269,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'diskfull'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2310,8 +2333,8 @@ try:
             storage_contention_check()
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'closeguard':
-            storage_close_check()
+        if os.getenv('MMB_UI_SUITE') in ('closeguard', 'navguard'):
+            storage_guard_check(os.getenv('MMB_UI_SUITE') == 'navguard')
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'diskfull':

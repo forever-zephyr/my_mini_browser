@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, closeguard, diskfull, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, closeguard, navguard, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, diskfull, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","diskfull"]'), matrix.suite)
+      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","diskfull"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -168,6 +168,9 @@ jobs:
       - name: Exercise tab close and exit while website data cannot be saved
         if: inputs.suite == 'closeguard'
         run: python tests/windows_ui.py MyMiniBrowser.exe closeguard
+      - name: Check navigation while website data cannot be saved
+        if: inputs.suite == 'navguard'
+        run: python tests/windows_ui.py MyMiniBrowser.exe navguard
       - name: Build a small preflight for the disposable volume with the usual page launcher
         if: inputs.suite == 'diskfull'
         shell: cmd
