@@ -77,6 +77,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[跨站嵌入页存储分区](README.md#跨站嵌入页存储分区)在三端各完成 39 次文档请求。Linux 和 Android 使用 `9b2cf87`，Windows `09ef63c` 另将用户清理与网页脚本清空的通知分开。Windows 9 组、Linux 6 组、Android 14 模拟器 14 组回归通过。[复核 52744447887](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52744447887)核对三个开发包、重编清单和网页存储符号，真机和再分发许可仍待确认。
 - 2026-12-30　`55548b6` 的开发包通过 Windows 8 组、Linux 5 组和 Android 14 模拟器 13 组回归。[复核 52738619292](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738619292)验证三端包和文件摘要、Android 的菜单文字和重试符号，以及 76 份编译清单、118 份文本和 41 份去重声明。Windows 使用系统菜单点击，模拟器的 WSS 使用临时证书副本，真机和再分发许可仍待核实。
 - 2026-12-30　`55548b6` 在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738029839) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736583434)验证文件不可写时手动重试失败，解除限制后从菜单补写两个存储区，重启可读回。两端还通过了[三个同源标签的配额测试](README.md#网站数据未保存)。
 - 2026-12-30　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733279753) 和 [Android 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733294161)在主页面已补写、嵌入页仍未保存时继续显示提醒。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52734276770)验证两进程写满同一来源配额后，保留已提交数据，释放配额并重新写入后能读回两项修改。[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732851326)核对了 `92f3541` 的开发包、链接符号、76 份编译清单、118 份文本和 41 份去重的首段声明。
