@@ -33,6 +33,8 @@ for target, package in evidence["packages"].items():
         assert (symbols["matches"]["mmbPageVisible"] > 0) == (target == "android")
         assert symbols["matches"]["mini::sites::list"] > 0
         assert symbols["matches"]["mini::sites::erase"] > 0
+        for function in ("mini::sites::cookieScopes", "mini::sites::eraseCookieScope"):
+            assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
