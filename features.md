@@ -74,6 +74,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Android `45ed34c` 修正了在系统文件选择器横屏后重复询问是否保存附件的问题。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708714555)验证旋转后只确认一次，保存并读回 16 MiB，恢复竖屏后继续浏览。[上一版的八项传输测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52706323584)还验证了写端迟迟不关闭和回执缺失时的超时处理。
 - 2026-12-30　Android `b8390cb` 将系统文件句柄留在主进程。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)通过取消、超限和完整 16 MiB 保存测试。[临时测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705408852)核对管道类型、数据长度、回执、页面退出及后续恢复。
 - 2026-12-30　[三端复核 52703294363](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)核对 Windows `c03fc08`、Linux 与 Android `46689c8` 的下载链接、构建提交、文件大小和摘要，另检查 APK 三个成员和两端 ELF 符号。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含 76 份清单、118 份文本和 41 份去重声明。V8、Abseil 和 libuv 的许可仍需人工复核。
 - 2026-12-30　[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)没有通知另一个 Windows 窗口更新草稿。`c03fc08` 通过[三轮跨窗口验证](README.md#windows-跨窗口更新)，每轮检查 40 次交替写入、同键冲突和重启后的最终值。Windows [新包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)还通过常规浏览、Cookie、键盘、页面可见性及 WS/WSS 回归。
