@@ -274,14 +274,19 @@ def verify_saved_file(name, expected):
     raise RuntimeError(('File picker did not write expected bytes', name, len(saved.stdout)))
 
 
-def save_offer(name):
+def save_offer(name, *, rotate=False):
     tap(find('选择保存位置', button=True))
     find(name, 30, picker=True)
+    if rotate:
+        adb('shell', 'wm', 'user-rotation', 'lock', '1')
+        screen(True, painted=False)
+        find(name, 30, picker=True)
     tap(find('Save', 25, picker=True))
     find('菜单', 25)
 
 
 def attachment_checks():
+    initial = processes()
     base = 'http://127.0.0.1:8765/attachment'
     visit(base)
     find('131072 字节', 25)
@@ -298,11 +303,15 @@ def attachment_checks():
     find('16 MiB', 40)
     visit(base+'-max')
     find('16777216 字节', 45)
-    save_offer('download.bin')
+    save_offer('download.bin', rotate=True)
     verify_saved_file('download.bin', bytes(range(256))*65536)
+    assert processes() == initial, (processes(), initial)
+    adb('shell', 'wm', 'user-rotation', 'lock', '0')
+    screen(False, painted=False)
     visit('http://127.0.0.1:8765/page')
     find('Android-42')
-    print('Android ordinary APK rejected oversize and saved all 16777216 bytes via picker', flush=True)
+    assert processes() == initial
+    print('Android ordinary APK rejected oversize and saved all 16777216 bytes across picker rotation', flush=True)
 
 
 def transfer_checks():
