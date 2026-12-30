@@ -65,6 +65,9 @@ void closeCurrentTab() {
 }
 
 void pageExited(DesktopTab* tab) {
+    tab->storageTopics.clear();
+    tab->pendingStorage.clear();
+    tab->checkRemoved=false;
     DWORD status=0;
     GetExitCodeProcess(tab->worker.process,&status);
     if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx, startup %ld\n",

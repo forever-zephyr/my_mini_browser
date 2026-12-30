@@ -2,7 +2,9 @@
 // A storage area belongs to one Blink sequence. Never retain the renderer's
 // StorageAreaMap: clear() replaces it, and the owning frame can disappear.
 using SiteObserver = ::blink::mojom::blink::StorageAreaObserver;
-using SiteSignal = void (*)(const char*, bool);
+// A null source registers or releases an embedded partition. Other calls
+// publish the writer URL only after committing the corresponding file.
+using SiteSignal = void (*)(const char*, const char*, bool);
 static SiteSignal siteSignal = nullptr;
 extern "C" void mmbWatchStorage(SiteSignal fn) { siteSignal = fn; }
 
@@ -29,15 +31,15 @@ class StorageAreaImpl {
     bool nonempty = false;
     bool beforeClear = false;
     std::map<Text, std::optional<Text>> pending;
-    // Only first-party GUI areas mirror values for cross-tab changes.
-    std::string origin, writer;
+    // Only GUI areas mirror values. The topic identifies both the frame
+    // origin and its top-level site, without sending a path to the host.
+    std::string origin, writer, topic;
     Items known;
     mojo::RemoteSet<SiteObserver>& observers;
     static auto& live() {
         static auto* areas = new std::set<StorageAreaImpl*>;
         return *areas;
     }
-    // Unlike first-party storage observers, retries include embedded areas.
     // Only the Blink sequence touches these pointers. Hosts see a status code.
     static auto& failed() {
         static auto* areas = new std::set<StorageAreaImpl*>;
@@ -158,14 +160,20 @@ public:
             if (name.empty()) return;
             path = dir.Append(blink::StringToFilePath(name));
             if (siteSignal) {
+                if (partitioned) {
+                    auto id = storageDigest(name.Utf8());
+                    if (id.empty()) return;
+                    topic = "@" + id;
+                }
                 origin = storageKey.GetSecurityOrigin()->ToString().Utf8();
                 origin += "/";
             }
         }
     }
     ~StorageAreaImpl() {
-        if (!origin.empty()) live().erase(this);
         flush();
+        if (!origin.empty() && live().erase(this) && partitioned)
+            siteSignal(topic.c_str(), nullptr, true);
         forgetFailure(true);
     }
     bool isLocal() const { return local; }
@@ -181,12 +189,13 @@ public:
         for (const auto& [key,value] : items)
             out->push_back(::blink::mojom::blink::KeyValue::New(encode(key), encode(value)));
         if (!origin.empty()) {
-            if (!partitioned) known = std::move(items);
-            live().insert(this);
+            known = std::move(items);
+            if (live().insert(this).second && partitioned)
+                siteSignal(topic.c_str(), nullptr, false);
         }
     }
     void source(const WTF::String& packed) {
-        if (partitioned || origin.empty()) return;
+        if (origin.empty()) return;
         // CachedStorageArea::PackSource combines the URL and a local area id.
         std::string value = packed.Utf8();
         auto end = value.find('\n');
@@ -212,13 +221,13 @@ public:
             return;
         }
         forgetFailure(false);
-        if (!partitioned && !origin.empty()) {
+        if (!origin.empty()) {
             if (cleared) known.clear();
             for (const auto& [key,value] : pending) {
                 if (value) known[key] = *value;
                 else known.erase(key);
             }
-            if (!writer.empty()) siteSignal(writer.c_str(), cleared);
+            if (!writer.empty()) siteSignal(topic.c_str(), writer.c_str(), cleared);
             writer.clear();
         }
         pending.clear();
@@ -236,7 +245,6 @@ public:
                 if (observer.TryGet()) observer->AllDeleted(true, from);
             return;
         }
-        if (partitioned) return;
         if (!url.starts_with(origin)) return;
         if (!pending.empty() || cleared) flush();
         if (!pending.empty() || cleared) return;
@@ -270,11 +278,12 @@ public:
             if (area && failed().contains(area.get())) area->flush();
         if (!failed().empty()) pendingStatus.store(3);
     }
-    static void refresh(const std::string& url, bool clearEvent) {
+    static void refresh(const std::string& channel, const std::string& url, bool clearEvent) {
         // Bindings, their observers and all storage calls stay on Blink.
         std::vector<base::WeakPtr<StorageAreaImpl>> targets;
         for (auto* area : live())
-            if ((url.empty() && clearEvent) || (!area->partitioned && url.starts_with(area->origin)))
+            if ((channel.empty() && url.empty() && clearEvent) ||
+                (channel == area->topic && url.starts_with(area->origin)))
                 targets.push_back(area->weak.GetWeakPtr());
         for (auto& area : targets)
             if (area) area->reconcile(url, clearEvent);
@@ -285,8 +294,8 @@ extern "C" void mmbRetryStorage() {
     ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [] { StorageAreaImpl::retry(); });
 }
 
-extern "C" void mmbRefreshStorage(const char* url, bool cleared) {
-    ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [source=std::string(url), cleared] {
-        StorageAreaImpl::refresh(source, cleared);
+extern "C" void mmbRefreshStorage(const char* channel, const char* url, bool cleared) {
+    ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [topic=std::string(channel), source=std::string(url), cleared] {
+        StorageAreaImpl::refresh(topic, source, cleared);
     });
 }

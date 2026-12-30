@@ -1,12 +1,13 @@
 #pragma once
 #include "browser.hpp"
 #include <deque>
+#include <map>
 #include <mutex>
 
 // Only GUI page processes subscribe. Neither values nor filesystem paths
 // cross the host channel. Blink rechecks the source and reads its own area.
-extern "C" void mmbWatchStorage(void (*notify)(const char*, bool));
-extern "C" void mmbRefreshStorage(const char* url, bool cleared);
+extern "C" void mmbWatchStorage(void (*notify)(const char*, const char*, bool));
+extern "C" void mmbRefreshStorage(const char* topic, const char* url, bool cleared);
 
 namespace mini::sites {
 inline std::string_view origin(std::string_view url) {
@@ -15,33 +16,76 @@ inline std::string_view origin(std::string_view url) {
     return url.substr(0,url.find_first_of("/?#",split+3));
 }
 
+// +/- [@<64 lowercase hex digits>] <writer URL>. The ? and ~ control
+// records contain only a topic and are consumed by the local host.
+inline constexpr std::size_t topicSize=65, maxTopics=64;
+inline std::string_view topic(std::string_view update) {
+    if (update.size()<topicSize+1 || update[1]!='@') return {};
+    auto id=update.substr(1,topicSize);
+    return id.find_first_not_of("0123456789abcdef",1)==id.npos?id:std::string_view{};
+}
+inline std::string_view scope(std::string_view update) {
+    if (auto id=topic(update); !id.empty()) return id;
+    return update.empty()?std::string_view{}:origin(update.substr(1));
+}
 inline bool valid(std::string_view update) {
     if (update.size()<2 || update.size()>8192 || (update[0]!='+' && update[0]!='-')) return false;
-    auto url=update.substr(1);
-    return address(url)==url;
+    auto url=update.substr(1+topic(update).size());
+    return !url.empty() && address(url)==url;
 }
 inline bool matches(std::string_view update,std::string_view current) {
-    return valid(update) && origin(update.substr(1))==origin(current);
+    return valid(update) && topic(update).empty() && origin(update.substr(1))==origin(current);
 }
 
 // The producer runs on Blink's sequence. The host-facing consumer runs on
 // the page's UI thread. Repeated edits between frames need one disk refresh.
 inline std::mutex mutex;
 inline std::deque<std::string> changes;
-inline void changed(const char* source,bool cleared) {
+struct Interest { unsigned references=0; bool announced=false; };
+inline std::map<std::string,Interest> subscriptions;
+inline void changed(const char* channel,const char* source,bool cleared) {
+    std::string id(channel);
+    if (!id.empty() && topic("?"+id).size()!=id.size()) return;
+    if (!source) {
+        if (id.empty()) return;
+        std::lock_guard lock(mutex);
+        auto it=subscriptions.find(id);
+        if (cleared) {
+            if (it!=subscriptions.end() && it->second.references) --it->second.references;
+        } else if (it!=subscriptions.end() || subscriptions.size()<maxTopics) {
+            ++subscriptions[id].references;
+        }
+        return;
+    }
     std::string url=address(source);
-    if (url.empty() || url.size()>8191) return;
+    if (url.empty() || url.size()+id.size()>8191) return;
+    auto payload=id+url;
     std::lock_guard lock(mutex);
-    if (!changes.empty() && std::string_view(changes.back()).substr(1)==url) {
+    if (!id.empty() && !subscriptions.contains(id)) return;
+    if (!changes.empty() && std::string_view(changes.back()).substr(1)==payload) {
         if (cleared) changes.back()[0]='-';
         return;
     }
     if (changes.size()>=32) changes.pop_front();
-    changes.push_back((cleared?"-":"+")+url);
+    changes.push_back((cleared?"-":"+")+payload);
 }
 inline std::string take() {
     std::lock_guard lock(mutex);
-    if (changes.empty()) return {};
+    // Registration cannot be displaced by a burst of writes. Drain the
+    // final committed changes before sending a release for their topic.
+    for (auto& [id,entry]:subscriptions) if (!entry.announced) {
+        entry.announced=true;
+        return "?"+id;
+    }
+    if (changes.empty()) {
+        for (auto it=subscriptions.begin();it!=subscriptions.end();++it)
+            if (!it->second.references) {
+                auto remove="~"+it->first;
+                subscriptions.erase(it);
+                return remove;
+            }
+        return {};
+    }
     auto value=std::move(changes.front());
     changes.pop_front();
     return value;
@@ -49,8 +93,10 @@ inline std::string take() {
 inline void receive(const std::string& update) {
     // Host-only maintenance message. A page cannot publish it via valid().
     if (update=="!")
-        mmbRefreshStorage("",true);
-    else if (valid(update))
-        mmbRefreshStorage(update.c_str()+1,update[0]=='-');
+        mmbRefreshStorage("","",true);
+    else if (valid(update)) {
+        std::string id(topic(update));
+        mmbRefreshStorage(id.c_str(),update.c_str()+1+id.size(),update[0]=='-');
+    }
 }
 }

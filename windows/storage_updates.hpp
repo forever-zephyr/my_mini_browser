@@ -57,12 +57,13 @@ class StorageUpdates {
         LocalFree(sd);
         return ok;
     }
+public:
     static void merge(std::vector<std::string>& queue,std::string signal) {
-        // A single refresh reads the final state for this origin. Preserve
+        // A single refresh reads the final state for this partition. Preserve
         // clear() even when another change follows it before the next tick.
-        const auto origin=mini::sites::origin(std::string_view(signal).substr(1));
+        const auto key=mini::sites::scope(signal);
         for (auto& item:queue) {
-            if (mini::sites::origin(std::string_view(item).substr(1))!=origin) continue;
+            if (mini::sites::scope(item)!=key) continue;
             if (item.front()=='-') signal.front()='-';
             item=std::move(signal);
             return;
@@ -70,7 +71,6 @@ class StorageUpdates {
         if (queue.size()==capacity) queue.erase(queue.begin());
         queue.push_back(std::move(signal));
     }
-public:
     StorageUpdates()=default;
     StorageUpdates(const StorageUpdates&)=delete;
     StorageUpdates& operator=(const StorageUpdates&)=delete;

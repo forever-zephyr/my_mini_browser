@@ -5,6 +5,7 @@
 #include <commdlg.h>
 #include <thread>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <cstdio>
@@ -43,7 +44,13 @@ struct DesktopTab {
     HWND child{};
     mini::Navigation nav{visits};
     std::string caption;
-    std::string pendingStorage;
+    std::vector<std::string> pendingStorage;
+    std::set<std::string,std::less<>> storageTopics;
+    bool accepts(std::string_view update) const {
+        if (auto id=mini::sites::topic(update); !id.empty())
+            return storageTopics.contains(id) && mini::sites::valid(update);
+        return mini::sites::matches(update,nav.current);
+    }
     bool checkRemoved=false;
     LONG storageStatus{};
     bool canRetryStorage() const {
@@ -59,16 +66,38 @@ struct DesktopTab {
 std::vector<std::unique_ptr<DesktopTab>> tabs,retiring;
 DesktopTab* selected{};
 desktop::StorageUpdates storageUpdates;
+// Preserve a bounded history only for the race between an iframe's first
+// disk read and the host receiving its registration. Blink checks the diff.
+std::vector<std::string> lastEmbedded;
+void rememberEmbedded(const std::string& signal) {
+    auto id=mini::sites::topic(signal);
+    if (id.empty()) return;
+    std::erase_if(lastEmbedded,[&](const auto& item){ return mini::sites::topic(item)==id; });
+    if (lastEmbedded.size()>=32) lastEmbedded.erase(lastEmbedded.begin());
+    lastEmbedded.push_back(signal);
+}
 
 void localStorageChanged(const std::string& signal,DesktopTab* writer=nullptr) {
-    // Only a committed same-origin address may issue a notification.
-    if (writer && !mini::sites::matches(signal,writer->nav.current)) return;
+    if (writer) {
+        auto id=mini::sites::topic(signal);
+        if (!id.empty() && signal.size()==1+id.size()) {
+            if (signal.front()=='~') writer->storageTopics.erase(std::string(id));
+            if (signal.front()=='?' && writer->storageTopics.size()<mini::sites::maxTopics &&
+                    writer->storageTopics.emplace(id).second)
+                for (const auto& update:lastEmbedded)
+                    if (mini::sites::topic(update)==id)
+                        desktop::StorageUpdates::merge(writer->pendingStorage,update);
+            return;
+        }
+        if (!writer->accepts(signal)) return;
+        rememberEmbedded(signal);
+    } else lastEmbedded.clear();
     for (auto& tab:tabs) {
         if (tab.get()==writer || !tab->worker.ready) continue;
         if (!writer)
             tab->checkRemoved=true;
-        else if (mini::sites::matches(signal,tab->nav.current))
-            tab->worker.send(ipc::Op::storage,signal);
+        else if (tab->accepts(signal))
+            desktop::StorageUpdates::merge(tab->pendingStorage,signal);
     }
     if (writer) storageUpdates.publish(signal);
     else storageUpdates.removed();
@@ -76,24 +105,25 @@ void localStorageChanged(const std::string& signal,DesktopTab* writer=nullptr) {
 
 void pollStorage() {
     auto batch=storageUpdates.poll();
+    if (batch.removed || batch.missed) lastEmbedded.clear();
+    for (const auto& update:batch.changes) rememberEmbedded(update);
     // Do not republish remote events. A temporarily full renderer queue must
     // not terminate a tab just because another window is writing frequently.
     for (auto& tab:tabs) {
-        auto& signal=tab->pendingStorage;
+        auto& pending=tab->pendingStorage;
         const auto& current=tab->nav.current;
-        if (!tab->worker.ready || !mini::sites::matches(signal,current)) signal.clear();
         if (!tab->worker.ready) continue;
         if (batch.removed || batch.missed) tab->checkRemoved=true;
-        for (const auto& update:batch.changes) if (mini::sites::matches(update,current)) {
-            const bool cleared=signal.starts_with('-');
-            signal=update;
-            if (cleared) signal.front()='-';
-            break;
-        }
+        for (const auto& update:batch.changes)
+            if (tab->accepts(update)) desktop::StorageUpdates::merge(pending,update);
         // If a busy host missed the original URL, reconcile the current
         // origin once. Blink still compares the data before emitting events.
-        if (batch.missed && signal.empty() && !current.empty()) signal="+"+std::string(mini::sites::origin(current))+"/";
-        if (!signal.empty() && tab->worker.link->commands.push(ipc::Op::storage,signal)) signal.clear();
+        if (batch.missed && !current.empty() && std::none_of(pending.begin(),pending.end(),
+                [&](const auto& item){ return mini::sites::matches(item,current); }))
+            desktop::StorageUpdates::merge(pending,"+"+std::string(mini::sites::origin(current))+"/");
+        std::erase_if(pending,[&](const auto& signal){
+            return !tab->accepts(signal) || tab->worker.link->commands.push(ipc::Op::storage,signal);
+        });
         if (tab->checkRemoved && tab->worker.link->commands.push(ipc::Op::storage,"!"))
             tab->checkRemoved=false;
     }

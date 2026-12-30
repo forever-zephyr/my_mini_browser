@@ -72,21 +72,29 @@ def prepare(root):
 namespace content {""")
     # Preserve the previous first-party names, including legacy profiles.
     # Cross-site files use a disjoint tag and the complete site digest.
+    replace("class StorageAreaImplMgr {", """static std::string storageDigest(std::string_view value)
+{
+    unsigned char digest[SHA256_DIGEST_LENGTH];
+    if (!SHA256(reinterpret_cast<const unsigned char*>(value.data()), value.size(), digest))
+        return {};
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    result.reserve(2 * sizeof(digest));
+    for (unsigned char byte : digest) {
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
+
+class StorageAreaImplMgr {""")
     replace("        WTF::String key = storageKey.ToDebugString();", """        if (storageKey.IsThirdPartyContext()) {
-            const auto site = storageKey.GetTopLevelSite().Serialize().Utf8();
-            unsigned char digest[SHA256_DIGEST_LENGTH];
-            if (!SHA256(reinterpret_cast<const unsigned char*>(site.data()), site.size(), digest))
-                return {};
-            constexpr char hex[] = "0123456789abcdef";
-            std::string tag = "p";
-            for (unsigned char byte : digest) {
-                tag += hex[byte >> 4];
-                tag += hex[byte & 15];
-            }
-            return WTF::String::Format("local_%s_%s.localsto", name.Utf8().c_str(), tag.c_str());
+            const auto tag = storageDigest(storageKey.GetTopLevelSite().Serialize().Utf8());
+            if (tag.empty()) return {};
+            return WTF::String::Format("local_%s_p%s.localsto", name.Utf8().c_str(), tag.c_str());
         }
         WTF::String key = storageKey.ToDebugString();""")
-    section("class StorageAreaImpl;", "class StorageAreaImplMgr {", "")
+    section("class StorageAreaImpl;", "static std::string storageDigest(", "")
     section("    static StorageAreaImplMgr* get();", "private:", "")
     section("    WTF::HashMap<String, StorageAreaImpl*> m_areas;",
             "static base::FilePath getLocalStorageDirByLocalFrameToken", "};\n\n"+backend+"\n")

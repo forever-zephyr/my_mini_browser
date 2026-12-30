@@ -18,6 +18,9 @@ final class Pages {
     private final Context context;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ArrayList<Tab> tabs=new ArrayList<>();
+    // A frame may load while another process commits. Replay the latest
+    // notice on registration, then let Blink compare the actual file.
+    private final LinkedHashMap<String,String> lastEmbedded=new LinkedHashMap<>();
     final ArrayList<String> recent=new ArrayList<>();
     private long generation;
     private Tab selected;
@@ -49,6 +52,7 @@ final class Pages {
         private IBinder previous;
         boolean bound,ready,dead;
         final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
+        final Set<String> storageTopics=new HashSet<>();
         String title="",url="",error="",pending;
         int flags=4,keyboard;
         String download="",size="";
@@ -106,6 +110,7 @@ final class Pages {
             failed("页面启动超时",phase+"超时，请重新访问。");
         }
         void release() {
+            storageTopics.clear();
             ui.removeCallbacks(timeout);
             for (CompletableFuture<Boolean> transfer:writes) transfer.complete(false);
             writes.clear();
@@ -250,17 +255,44 @@ final class Pages {
             download=values[5];
             offer=(id<<32)|(Long.parseLong(values[6])&0xffffffffL);
             size=values[7];
-            if (values[8].length()>1 && values[8].length()<=8192) {
-                String site=origin(values[8].substring(1));
-                if (!site.isEmpty() && site.equals(origin(url))) {
-                    byte[] signal=values[8].getBytes(UTF_8);
-                    for (Tab other:tabs)
-                        if (other!=this && other.ready && site.equals(origin(other.url)))
-                            other.command(16,0,0,0,signal);
-                }
-            }
+            storageUpdate(values[8]);
             dirty=true;
             return true;
+        }
+        private void storageUpdate(String update) {
+            if (update.length()<2 || update.length()>8192) return;
+            char action=update.charAt(0);
+            String topic=null;
+            int offset=1;
+            if (update.charAt(1)=='@') {
+                if (update.length()<66) return;
+                topic=update.substring(1,66);
+                if (!topic.matches("@[0-9a-f]{64}")) return;
+                if (update.length()==66) {
+                    if (action=='~') storageTopics.remove(topic);
+                    if (action=='?' && storageTopics.size()<64 && storageTopics.add(topic)) {
+                        String recent=lastEmbedded.get(topic);
+                        if (recent!=null) command(16,0,0,0,recent.getBytes(UTF_8));
+                    }
+                    return;
+                }
+                if (!storageTopics.contains(topic)) return;
+                offset=66;
+            }
+            if (action!='+' && action!='-') return;
+            String site=origin(update.substring(offset));
+            if (site.isEmpty() || (topic==null && !site.equals(origin(url)))) return;
+            byte[] signal=update.getBytes(UTF_8);
+            if (signal.length>8192) return;
+            if (topic!=null) {
+                lastEmbedded.remove(topic);
+                lastEmbedded.put(topic,update);
+                if (lastEmbedded.size()>32) lastEmbedded.remove(lastEmbedded.keySet().iterator().next());
+            }
+            for (Tab other:tabs)
+                if (other!=this && other.ready &&
+                        (topic==null ? site.equals(origin(other.url)) : other.storageTopics.contains(topic)))
+                    other.command(16,0,0,0,signal);
         }
     }
     void setVisible(boolean shown) {
@@ -383,6 +415,7 @@ final class Pages {
     }
     SleepPlan planSleep() { return new SleepPlan(); }
     void storageCleared() {
+        lastEmbedded.clear();
         // A loaded frame may be embedded by a different top-level site.
         byte[] signal="!".getBytes(UTF_8);
         for (Tab tab:tabs) if (tab.ready)

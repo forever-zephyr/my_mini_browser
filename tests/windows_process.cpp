@@ -122,6 +122,34 @@ int checkPage(const wchar_t* number) {
     return 0;
 }
 
+void checkEmbeddedSignals() {
+    using namespace mini::sites;
+    const auto a="@"+std::string(64,'a'), b="@"+std::string(64,'b');
+    const char* url="https://example.org/component";
+    assert(valid("+"+a+url) && !matches("+"+a+url,url));
+    assert(!valid("+"+a) && !valid("+"+a.substr(1)+url) && !valid("?"+a));
+    assert(!valid("+@"+std::string(64,'Z')+url));
+    changed(a.c_str(),nullptr,false);
+    changed(a.c_str(),nullptr,false);
+    changed(a.c_str(),url,false);
+    changed(a.c_str(),url,true);
+    changed(a.c_str(),nullptr,true);
+    assert(take()=="?"+a && take()=="-"+a+url && take().empty());
+    changed(a.c_str(),url,false);
+    changed(a.c_str(),nullptr,true);
+    assert(take()=="+"+a+url && take()=="~"+a && take().empty());
+    changed(a.c_str(),url,false);
+    assert(take().empty());
+    std::vector<std::string> pending;
+    desktop::StorageUpdates::merge(pending,"-"+a+url);
+    desktop::StorageUpdates::merge(pending,"+"+b+url);
+    desktop::StorageUpdates::merge(pending,std::string("+")+url);
+    desktop::StorageUpdates::merge(pending,"+"+a+url+"?last");
+    assert(pending.size()==3 && pending[0]=="-"+a+url+"?last" &&
+           pending[1]=="+"+b+url && pending[2]==std::string("+")+url);
+    std::puts("Embedded storage subscriptions, final write, partition separation and clear flags verified");
+}
+
 int wmain(int argc,wchar_t** argv) {
     if (argc==2 && std::wstring_view(argv[1])==L"--control") return 42;
     if (argc==3 && std::wstring_view(argv[1])==L"--renderer") return checkPage(argv[2]);
@@ -144,6 +172,7 @@ int wmain(int argc,wchar_t** argv) {
         return 42;
     }
     assert(argc==1 && startControl()==ERROR_SUCCESS);
+    checkEmbeddedSignals();
     assert(page_trust::load(pageCertificates));
     std::string discard;
     assert(!page_trust::certificates(pageCertificates+"-----BEGIN OTHER-----\n",discard));
