@@ -24,6 +24,7 @@ for target, package in evidence["packages"].items():
             assert part["size"] > 0 and len(bytes.fromhex(part["sha256"])) == 32
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
+            "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
             "Restarting page slot ": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
             "org/minibrowser/mmb/testime/": False}

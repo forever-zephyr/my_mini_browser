@@ -23,7 +23,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。第三方嵌入和存储空间不足时的行为仍待验证。
 - **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
-- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 仍共用应用 UID。三端均缺完整沙箱。
+- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
@@ -43,6 +43,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 当前能力
 - **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子更新。HTTPS WebDAV 支持条件创建和强 ETag 更新。Windows、Linux 与 Android NDK 程序已通过 TLS 文件读写与冲突验证。Android 14 模拟器上，[普通 APK](README.md#android-webdav-同步)通过系统选择器读取单张 PEM 或 DER 格式的 CA，核对指纹后只用于本次同步。临时 Apache 服务已验证创建、更新、冲突保护、拉取和重启恢复。外部部署和真机仍需验证。
 - **附件 · implemented**　`core/attachment.hpp` 每次接收一个最多 16 MiB 的主文档附件。Windows 验证了取消和中文路径保存，Android 模拟器通过系统选择器保存，两端各核对 131,072 字节。Linux 验证完整上限、拒绝覆盖、超限和传输中断时不留残缺文件。
+- **Android 附件保存 · implemented**　[主进程](android/AttachmentTransfer.java)用匿名管道接收原标签的附件，核对确认的大小、管道结束和成功回执后才写入文档。[模拟器](README.md#android-保存附件)已验证取消、16 MiB 上限和故障后恢复。系统选择器可能创建空文档，写入文档服务时中断仍可能留下部分内容。真机及第三方文档服务待测。
 - **多标签 · in progress**　Windows 最多 8 个，Android 最多 4 个。每个视图保留各自的脚本和导航状态。Windows 每页独立运行 MiniBlink，退出后可以重开原地址。Android 在四个私有服务进程中各运行一个视图，前台通过匿名共享内存获取画面。移动端多页内存和长期稳定性还需跟踪。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
 - **49 MSVC 媒体库 · implemented**　`ci/native-media.sh` 和 `ci/prepare49.py` 在 x86 和 x64 上构建、链接及运行 FFmpeg 静态验证程序。未测试整个 49 内核。
@@ -73,6 +74,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Android `b8390cb` 将系统文件句柄留在主进程。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)通过取消、超限和完整 16 MiB 保存测试。[临时测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705408852)核对管道类型、数据长度、回执、页面退出及后续恢复。
 - 2026-12-30　[三端复核 52703294363](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)核对 Windows `c03fc08`、Linux 与 Android `46689c8` 的下载链接、构建提交、文件大小和摘要，另检查 APK 三个成员和两端 ELF 符号。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含 76 份清单、118 份文本和 41 份去重声明。V8、Abseil 和 libuv 的许可仍需人工复核。
 - 2026-12-30　[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)没有通知另一个 Windows 窗口更新草稿。`c03fc08` 通过[三轮跨窗口验证](README.md#windows-跨窗口更新)，每轮检查 40 次交替写入、同键冲突和重启后的最终值。Windows [新包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)还通过常规浏览、Cookie、键盘、页面可见性及 WS/WSS 回归。
 - 2026-12-30　[三端复核 52699424174](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52699424174)核对了 `46689c8` 的 ZIP、单文件摘要及 APK 内三个成员。Linux 与 Android 各自链接了范围统计和精确清理两个函数。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)含 76 份清单、118 份文本及 41 份去重声明。正式再分发许可仍待核对。

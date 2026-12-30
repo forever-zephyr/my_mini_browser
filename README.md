@@ -16,13 +16,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-Windows 开发包来自 `c03fc08`，支持[跨窗口更新网页存储](#windows-跨窗口更新)。Linux 和 Android 保持 `46689c8`。三端均支持[按范围管理持久 Cookie](#保存和清除持久-cookie)。Linux 支持[按目标 IP 限制网页连接](#限制页面目标-ip)和[页面仅用 TCP](#页面仅用-tcp)。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 14:48 至 15:21 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+Windows 开发包来自 `c03fc08`，支持[跨窗口更新网页存储](#windows-跨窗口更新)。Android 开发包来自 `b8390cb`，由[主进程保存附件](#android-保存附件)。Linux 保持 `46689c8`。三端均支持[按范围管理持久 Cookie](#保存和清除持久-cookie)。Linux 支持[按目标 IP 限制网页连接](#限制页面目标-ip)和[页面仅用 TCP](#页面仅用-tcp)。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 14:50 至 15:43 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · c03fc08](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972/artifacts/18219623644)，运行 `MyMiniBrowser.exe` | `e58abe9df940f51557f4648f0d78af027a76bd8b928c5d19759042110bd644d6` |
 | [Linux x64 · 46689c8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752/artifacts/18217944184)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `74cfe11cbeba4bf56ded6e4e1b9089070b6f6579924316e24b3311eab6235dd3` |
-| [Android arm64 · 46689c8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667/artifacts/18218013094)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `307973c7896da5738cbdf95658382f747110bb8b3aeb3338b8eccc1e710999a6` |
+| [Android arm64 · b8390cb](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705013014) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705013014/artifacts/18220933320)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `5f0f2b0c1a4dfa55011cc0f95296e2c453dad4389ac7cfbf76a0d000f48ba3f6` |
 
 解压后可以用下表核对单个文件。
 
@@ -30,11 +30,11 @@ Windows 开发包来自 `c03fc08`，支持[跨窗口更新网页存储](#windows
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,566,016 | `b6f40307dfd575d4eb05adecf46bc9008986aaaf59144e8c85eab2d39d2b8b50` |
 | `mmb` | 34,054,900 | `26c4ed35fa51006a9363bfa273ff8c34fd87a28335993798ee0ae26d7dee05b2` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `ade0afc1a1567491581ce7b8549eb61ba3b83042e7e747067355188aabf25736` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `2af764102333e13d9c5c7fac63e05dfe330c1e44e0bfe1a3f153e1bc1b8ee824` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,853,568 字节压缩至 28,566,016 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702412513)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702472972)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702438887)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702452876)。
 - Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,321,192 字节压缩至 34,054,900 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698039788)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698021914)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698058290)。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667/job/163089092780)检查静态 NDK 程序。普通 APK 在 Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697788135)、[8 次冷启动，均无重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698251223)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697770666)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698198519)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698213477) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698227131)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698240371)。真机启动、内存和多页稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705013014/job/163113953496)检查静态 NDK 程序。普通 APK 在 Android 14 模拟器通过[附件保存](#android-保存附件)、[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705418303)、[8 次冷启动，均无重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705507566)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705432162)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705472713)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705444245) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705485556)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705497039)。真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -113,6 +113,18 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 `core/attachment.hpp` 接收浏览内核识别为附件的 HTTP(S) 主文档响应，只接受状态码 200。每个页面进程一次接收一个附件，最多在内存中收取 16 MiB 的文件数据。服务器未提供长度时，超过上限会丢弃数据，网络请求可能继续到响应结束。客户端忽略服务器给出的文件名，不自动打开文件。Windows 询问是否保存，Android 通过系统文件选择器指定位置，Linux 需要显式传入 `--download`。Windows 和 Linux 均不覆盖已存在的文件。
 
 [Android 14 模拟器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52545201740)通过系统选择器保存附件，逐字节验证了 131,072 字节。切回第一页后，点击计数从 49 继续到 50，关闭第一页后第二页的表单仍能获得焦点。Windows 在压缩前后检查双标签切换、关闭及保留页脚本。[Windows 界面回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52549128249)在临时配置目录启动压缩后的程序，从地址栏请求两次附件，第一次取消保存，第二次在原生窗口输入中文文件名，核对实际保存的 131,072 字节和正常退出。
+
+### Android 保存附件
+
+看到“保存附件”后，核对来源和字节数。点“放弃”可取消，点“选择保存位置”后由系统选择器指定文件。浏览器默认建议文件名 `download.bin`。保存成功后请从所选位置打开文件。
+
+网页进程只向[匿名管道](android/Pages.java)写入附件内容。系统选择器返回的地址和目标文件句柄留在主进程。[保存代码](android/AttachmentTransfer.java)在后台分段接收数据，核对来源标签、用户确认的字节数、管道结束及页面回执。管道传输和等待回执合计限时 45 秒，最多需要 16 MiB 可用缓存空间。检查通过后才向选定位置写入。
+
+取消或中断时，系统文件选择器可能已创建空文件。开始写入后，存储空间不足或文档服务中断仍可能留下部分内容。主进程与页面服务仍共用应用 UID。这项改动限制了附件保存时传递的句柄，未提供完整的进程隔离。
+
+在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 选择 `suite=attachments` 可测试普通 APK。[原版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705584307)和[新版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)均验证了放弃附件、取消系统选择器、拒绝超限 1 字节的响应，以及保存后逐字节读回 16,777,216 字节。[日常浏览测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705418303/job/163114589392)另核对了 131,072 字节的附件和保存后的标签切换。
+
+`suite=transfer` 使用临时签名的 [Java 测试副本](ci/android-test-copy.sh)，保留对应 APK 的原生库。[旧版对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52704570231)在保存成功时检测到页面收到的句柄并非管道。[新版六项验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705408852)中每次均为管道。少传、多传、回执失败和页面退出时，系统创建的文件均为空。正常保存和故障后再次保存均逐字节一致。
 
 ### 后台标签与动画
 
@@ -542,7 +554,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 ### Android 页面与进程
 
-`android/Pages.java` 在应用主进程管理标签、当前地址和本次会话的最近访问。四个不可导出的 `PageService` 分别运行在 `:page0` 到 `:page3`，各自只创建一个 MiniBlink 视图。Binder 传递输入、页面状态和选定文件的描述符，画面使用 Android 8.0 起可用的匿名共享内存。切换标签和改变尺寸都会更换画面映射。服务与应用仍共用 UID，页面进程仍有应用的文件和网络权限。
+`android/Pages.java` 在应用主进程管理标签、当前地址和本次会话的最近访问。四个不可导出的 `PageService` 分别运行在 `:page0` 到 `:page3`，各自只创建一个 MiniBlink 视图。Binder 传递输入、页面状态和[附件管道](#android-保存附件)的写端，画面使用 Android 8.0 起可用的匿名共享内存。切换标签和改变尺寸都会更换画面映射。服务与应用仍共用 UID，页面进程仍有应用的文件和网络权限。
 
 页面服务已连接、浏览内核尚未就绪时，如果服务退出，应用会保留标签和待访问地址，自动重启该服务一次。连续两次失败后，点“重新访问”或输入新地址即可再试。内核已经就绪后，页面进程退出仍需手动恢复。已发送的访问不会重放，未保存的表单和脚本状态无法恢复。
 
