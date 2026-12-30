@@ -13,7 +13,7 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, preferences, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch]
+        options: [all, browsing, profile, lifecycle, ime, history, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, preferences, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
 permissions:
   actions: read
@@ -85,7 +85,7 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends apache2-bin
           fi
-          if [[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit ]]; then
+          if [[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit || "$MMB_UI_SUITE" == transfer ]]; then
             revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .head_sha)
             for file in android/{Browser,DavCertificate,Pages,PageService}.java android/AndroidManifest.xml; do
               gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$revision" \
@@ -123,7 +123,7 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: contains(fromJSON('["ime","scroll","pinch","wss","startup","slowexit"]'), matrix.suite)
+        if: contains(fromJSON('["ime","scroll","pinch","wss","startup","slowexit","transfer"]'), matrix.suite)
         with:
           distribution: temurin
           java-version: '17'

@@ -222,8 +222,10 @@ class Page(BaseHTTPRequestHandler):
                 return self.send_error(422)
             self.server.submitted = value[0]
             body = '<!doctype html><meta charset=utf-8><title>已提交-42</title>'.encode()
-        elif self.path == '/attachment':
-            body = bytes(range(256))*512
+        elif self.path in ('/attachment', '/attachment-max', '/attachment-over'):
+            body = bytes(range(256))*(512 if self.path == '/attachment' else 65536)
+            if self.path == '/attachment-over':
+                body += b'!'
             self.send_response(200)
             self.send_header('Content-Type','application/octet-stream')
             self.send_header('Content-Disposition','attachment; filename="from-server.bin"')
@@ -268,6 +270,68 @@ def verify_saved_file(name, expected):
             return
         sleep(1)
     raise RuntimeError(('File picker did not write expected bytes', name, len(saved.stdout)))
+
+
+def save_offer(name):
+    tap(find('选择保存位置', button=True))
+    find(name, 30, picker=True)
+    tap(find('Save', 25, picker=True))
+    find('菜单', 25)
+
+
+def attachment_checks():
+    base = 'http://127.0.0.1:8765/attachment'
+    visit(base)
+    find('131072 字节', 25)
+    tap(find('放弃', button=True))
+    visit(base)
+    find('131072 字节', 25)
+    tap(find('选择保存位置', button=True))
+    find('download.bin', 30, picker=True)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find('菜单', 25)
+    assert adb('shell', 'test ! -e /sdcard/Download/download.bin && echo absent') == 'absent'
+    print('Android attachment rejected and picker cancelled without a file', flush=True)
+    visit(base+'-over')
+    find('16 MiB', 40)
+    visit(base+'-max')
+    find('16777216 字节', 45)
+    save_offer('download.bin')
+    verify_saved_file('download.bin', bytes(range(256))*65536)
+    visit('http://127.0.0.1:8765/page')
+    find('Android-42')
+    print('Android ordinary APK rejected oversize and saved all 16777216 bytes via picker', flush=True)
+
+
+def transfer_checks():
+    before = processes()
+    expected = bytes(range(256))*512
+    for number, case in enumerate(('normal', 'short', 'extra', 'negative-ack', 'recovered', 'exit'), 1):
+        visit('http://127.0.0.1:8765/attachment')
+        find('131072 字节', 25)
+        name = f'transfer-{number}.bin'
+        save_offer(name)
+        deadline = monotonic()+15
+        while True:
+            log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
+            results = re.findall('Test save result (附件[^\\r\\n]+)', log)
+            if len(results) >= number or monotonic() > deadline:
+                break
+            sleep(.3)
+        channel = re.findall(rf'Test attachment channel {number} pipe=(true|false)', log)
+        print('Attachment delivery', number, case, 'pipe', channel, 'results', results, flush=True)
+        assert channel == ['true'], 'Page service must receive a pipe, never the selected document'
+        success = case in ('normal', 'recovered')
+        assert len(results) == number
+        assert results[-1].startswith('附件已保存' if success else '附件保存失败')
+        assert adb('shell', f'test -f /sdcard/Download/{name} && echo created') == 'created'
+        verify_saved_file(name, expected if success else b'')
+        if case == 'exit':
+            find('页面已退出', 15)
+            assert processes()['host'] == before['host']
+        else:
+            assert processes() == before
+    print('Android transfer verified regular, short, extra, negative acknowledgement, recovery and exit', flush=True)
 
 
 def profile_round_trip():
@@ -1577,7 +1641,7 @@ try:
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
             dav_round_trip(Path(temp), *endpoint)
         sys.exit(0)
-    if os.getenv('MMB_UI_SUITE') in ('startup', 'slowexit'):
+    if os.getenv('MMB_UI_SUITE') in ('startup', 'slowexit', 'transfer'):
         with TemporaryDirectory() as temp:
             install_test_copy(Path(temp))
     else:
@@ -1603,6 +1667,13 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') in ('attachments', 'transfer'):
+            if os.environ['MMB_UI_SUITE'] == 'transfer':
+                transfer_checks()
+            else:
+                attachment_checks()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'coldstart':
             cold_starts(server)
             server.shutdown()

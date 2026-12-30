@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build a disposable test-only APK with a loopback CA or a lifecycle change.
+# Build a disposable test-only APK with a loopback CA or a controlled fault.
 # Do not change system trust, weaken TLS verification or publish it.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-[[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit ]]
+[[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit || "$MMB_UI_SUITE" == transfer ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
@@ -46,6 +46,32 @@ elif sys.argv[2] == "slowexit":
         '            android.util.Log.i("MiniBrowser","Holding retired second page");\n'
         '            ui.postDelayed(() -> ' + anchor[:-1] + ', 9000);\n'
         '        } else ' + anchor)
+elif sys.argv[2] == "transfer":
+    # Inspect the actual descriptor received through Binder before forwarding
+    # normal transfers to the APK's unmodified JNI implementation.
+    anchor = "ok=Browser.attachment(id,fd.getFd());"
+    assert service.count(anchor) == 1
+    service = service.replace(anchor, """try {
+                        java.io.FileDescriptor out=fd.getFileDescriptor();
+                        boolean pipe=android.system.OsConstants.S_ISFIFO(android.system.Os.fstat(out).st_mode);
+                        android.util.Log.i("MiniBrowser","Test attachment channel "+id+" pipe="+pipe);
+                        if (id==2 || id==6) {
+                            ok=Browser.attachment(id,-1);
+                            android.system.Os.write(out,new byte[]{1,2,3},0,3);
+                            if (id==6) terminate();
+                        } else {
+                            ok=Browser.attachment(id,fd.getFd());
+                            if (id==3) android.system.Os.write(out,new byte[]{4},0,1);
+                            if (id==4) ok=false;
+                        }
+                    } catch (android.system.ErrnoException e) { throw new IOException(e); }""")
+    name = 'intent.putExtra(Intent.EXTRA_TITLE,"download.bin");'
+    notice = "private void notice(String s) {"
+    assert browser.count(name) == browser.count(notice) == 1
+    browser = browser.replace(name, 'intent.putExtra(Intent.EXTRA_TITLE,"transfer-"+(pickerOffer&0xffffffffL)+".bin");')
+    browser = browser.replace(notice, notice + """
+        if (s.startsWith("附件")) android.util.Log.i("MiniBrowser","Test save result "+s);
+        """)
 else:
     cert = b64encode((root / "root.pem").read_bytes()).decode("ascii")
     anchor = "            for(Enumeration<String> e=roots.aliases();e.hasMoreElements();) {"
