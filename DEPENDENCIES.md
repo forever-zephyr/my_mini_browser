@@ -28,11 +28,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [`--tcp-only`](linux/page_sockets.hpp)直接使用 [Linux seccomp 接口](https://docs.kernel.org/userspace-api/seccomp_filter.html)和[内核头文件](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/seccomp.h)，无需链接 libseccomp。过滤器按 [x86-64 的系统调用约定](https://man7.org/linux/man-pages/man2/seccomp.2.html)核对架构和套接字参数。主进程只在新页面的环境中设置 glibc 的 [`RES_OPTIONS=use-vc`](https://man7.org/linux/man-pages/man5/resolv.conf.5.html)。目标端口仍由 Landlock 管理。
 
+[`--allow-ip`](linux/page_ip.hpp)复用静态 curl 的 [CURLOPT_OPENSOCKETFUNCTION](https://curl.se/libcurl/c/CURLOPT_OPENSOCKETFUNCTION.html)。[固定版本的连接实现](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/lib/cf-socket.c)将解析出的候选地址交给应用，回调对不匹配的地址返回 `CURL_SOCKET_BAD`。curl 可以继续尝试其他候选地址。该选项不替换域名、证书校验或系统解析器。
+
+[Linux 构建补丁](ci/linux_page_ip.py)仅作用于运行器的固定源码副本，在 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 的四处 curl 初始化路径接入回调。[符号和清单复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018)确认 Linux 重编了这三个文件，链接结果各有一个 `mmbPageSocketPolicy` 和 `mmbConfigurePageSocket` 定义。主进程 WebDAV 使用独立句柄。该改动未新增第三方运行库。
+
 [DNS 测试](tests/linux_dns.sh)使用运行器上的 util-linux 和 iproute2 创建独立挂载及网络命名空间，切回普通用户后运行 [Python 回环服务](tests/linux_dns.py)和实际 CLI。测试工具和[拒绝安装过滤器的启动器](tests/linux_no_filter.cpp)均不随开发包分发。
 
 ## 三端开发构建的复核材料
 
-[运行 52692687609](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609)复核了 [Windows `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)、[Linux `65eb2de`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900) 和 [Android `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609/artifacts/18216293882)，SHA-256 为 `2272559e9f8ff830071ff29bc6bdfe401c6d4a4c3b0377fb6143349a13201d9d`，预计北京时间 2027-01-29 14:14 到期。
+[运行 52695610018](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018)复核了 [Windows `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)、[Linux `5cc668c`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52694444761) 和 [Android `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018/artifacts/18218396410)，SHA-256 为 `ff6c0ae8718a02acaeb13725e836bbf878b46a9d7ec88dde7b31051c38e61d8d`，预计北京时间 2027-01-29 14:35 到期。
 
 Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate` 类名和自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 

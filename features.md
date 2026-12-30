@@ -71,6 +71,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52695610018](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695610018)核对了 Linux `5cc668c`、Windows 和 Android `a6c9133` 的 ZIP 及单文件摘要、APK 成员、两个 ELF 的符号。Linux 另核对三处源码和两个地址策略符号。76 份清单、118 份文本及 41 份去重声明见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Linux [5cc668c](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52694444761) 增加 `--allow-ip`。压缩前后验证同端口不同地址、IPv6 和 DNS。另通过[附件与宿主同步](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695079474)及[不同地址间的 WS 和 WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52695092950)。[使用说明](README.md#限制页面目标-ip)记录与端口及协议限制的组合方式。
 - 2026-12-30　[三端复核 52692687609](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609)核对 Linux `65eb2de`、Windows 和 Android `a6c9133` 的 ZIP 和单文件摘要、APK 成员及 Linux 与 Android 的 ELF 符号。76 份清单、118 份文本、41 份去重声明和 Linux 系统接口来源见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Linux [65eb2de](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900) 压缩前后使用独立回环 DNS 验证仅 TCP 模式、未放行 53 时停止解析及放行后脚本标题正确。[回归记录](README.md#页面仅用-tcp)另涵盖拒绝安装过滤器、公开 HTTPS、附件、WS/WSS、宿主 WebDAV、重定向和 Fetch。Windows、Android 开发包保持 `a6c9133`。
