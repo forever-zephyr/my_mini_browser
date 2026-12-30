@@ -171,6 +171,44 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | [Linux and Android source inputs](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/ports.yml) | 编译平台入口、HTML 解析、软件绘制、字体和消息循环，静态链接独立检查程序 | `inventory.json` 记录旧路径，`manifest-*.json` 记录候选源码和平台替换，`port-builds.json` 记录各编译单元的命令、返回码和诊断 |
 | [Review source inputs and third-party notices](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml) | 校验三端开发构建的源码清单，保留许可文本和原始文件比较结果 | [复核记录](DEPENDENCIES.md)列出固定构建、缺失项及覆盖范围，材料保留 30 天 |
 
+### 内核缓存与重链
+
+在 `main` 上手动运行 [Windows 构建](.github/workflows/kernel.yml) 时，留空所有运行号和分片号。运行 [Linux 或 Android 重链](.github/workflows/relink.yml) 时选择 `target`。两者默认使用 `cache_mode=auto`。只改文档不需要派发构建。平台界面、主程序、配置和 WebDAV 的实现每次按当前提交构建。
+
+| `cache_mode` | 读取链接输入的方式 |
+| --- | --- |
+| `auto` | 查找指纹相同且成功的主分支构建。有 Docker Hub 凭据时先尝试私有仓库，取不到时回到 Actions。没有匹配结果就从固定的源码构建分片重编适配代码 |
+| `archive` | 只从 Actions 读取已验证的链接输入或归档，适合排除外部仓库的影响 |
+| `rebuild` | 忽略之前的链接输入，用固定基线重新编译当前适配代码并生成新缓存 |
+| `hub` | 要求私有 OCI 仓库提供匹配的链接输入或基线，找不到时报告失败，仍从 Actions 读取校验记录 |
+
+[构建指纹](ci/engine_cache.py)包括目标平台、工具链信息、基线清单、构建脚本、内核补丁和共享头文件。Windows 还包含按 V8 参数编译的 `windows/v8-memory.cpp`。普通窗口代码、Android 界面、Linux 入口和说明文档不参与指纹。首次构建将原链接输入移开，解包新缓存后再链接，防止漏收对象文件。命中缓存时日志包含 `Reused verified link inputs` 和原构建号。两种路径都要重链、检查程序并测试压缩后的桌面程序。
+
+链接输入在 Actions 保存 14 天，独立的 SHA-256 校验记录保存 90 天。记录必须来自本仓库 `main` 上成功的对应构建。找不到有效记录时回到基线。基线由 [84 份原始 ZIP](ci/inputs/) 组成，Windows 36 份，Linux 和 Android 各 24 份。[归档工作流](.github/workflows/kernel-inputs.yml) 的 `source=auto` 从现有 Actions 归档或原始运行更新 30 天副本。`source=original` 强制核对原始运行，`source=hub` 可从已发布的私有仓库恢复。没有设置自动续期。若所有副本都已过期，需要按下文从源码构建并更新清单。
+
+更换 MiniBlink 版本、V8 快照、公共 ABI、基础编译选项或依赖时，应全量重建受影响的基线并复核 [输入清单](ci/inputs/)。`rebuild` 只重编基线之上的适配代码。Windows 原有完整构建和单分片修复入口保留，填写 `snapshot_run` 时使用下面的运行号参数。
+
+#### 可选的 Docker Hub 私有仓库
+
+1. 预先创建私有仓库 `foreverzephyr/my-mini-browser-kernel`。在 [Actions Secrets](https://github.com/forever-zephyr/my_mini_browser/settings/secrets/actions) 保存新建的 `DOCKERHUB_TOKEN`，上传需要读写权限，不需要删除权限。`DOCKERHUB_USERNAME` 默认取 `foreverzephyr`。不要将令牌写入代码、日志或工作流输入。
+2. 在 `main` 运行 [OCI 验证与发布](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-registry.yml)。默认只测临时仓库。若要同时保存现有的链接输入，分别在 `windows_build`、`linux_build`、`android_build` 填写下表中生成缓存的运行号。也可以只填其中一项。选择同一指纹下最新的成功生成记录，已经命中缓存的构建没有再上传链接输入。若文件已过期，可先运行 `cache_mode=rebuild` 获取新记录。
+3. 选择 `publish` 后，工作流先在临时仓库验证传输，再检查目标仓库的名称和私有状态，上传三端基线和选定的链接输入，按清单摘要拉回逐层核对。目标缺失或公开时拒绝上传。随后用 `cache_mode=hub` 验证从私有仓库读取。
+4. 若需自动保存后续新编译的链接输入，把仓库变量 `DOCKERHUB_PUBLISH` 设为 `true`。手动构建产生了新缓存且平台检查通过后才会执行[发布工作流](.github/workflows/publish-kernel.yml)。`archive` 只限制读取来源，关闭自动上传需移除该变量或将它设为 `false`。缓存不包含临时证书私钥、APK 签名密钥或用户配置。
+
+#### 内核缓存实测
+
+2026-12-30，提交 `5873cf1` 在 GitHub Actions 上先恢复固定基线并编译适配代码，再由同一平台的另一次构建按指纹复用。下表各测一次，计时从第一个实际作业开始到最后一个实际作业结束，包含应用重链和平台检查，未计入单独派发的应用回归。
+
+| 平台 | 生成缓存的运行号与用时 | 命中缓存的运行号与用时 | 省去的工作 |
+| --- | --- | --- | --- |
+| Windows x64 | [52755578427](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755578427) · 6 分 29 秒 | [52756781749](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52756781749) · 2 分 09 秒 | 获取上游源码及编译 17 个适配对象、管道检查和 V8 内存对象 |
+| Linux x64 | [52755618708](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755618708) · 7 分 55 秒 | [52757072275](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757072275) · 4 分 11 秒 | 解开源码树并编译 56 个文件 |
+| Android arm64 | [52755599095](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755599095) · 3 分 22 秒 | [52756310730](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52756310730) · 1 分 26 秒 | 解开源码树并编译 66 个文件 |
+
+三端均通过强制重编验证（[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52754656134)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52754702532)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52754675767)）。[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)预计于北京时间 2027-01-29 21:00 前后过期。[回环仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757449239)已验证 84 份基线 ZIP 和表中三份实际链接归档的推送、按摘要拉取和逐文件比对，并拒绝错误平台、重复、过期和摘要不匹配的输入。Windows 客户端另在独立的 OCI 目录读写清单。以上时间来自 Actions 归档，Docker Hub 私有仓库的登录和推拉尚待验证。
+
+命中后生成的程序继续接受应用测试。Windows 通过[窗口、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757346320)及[嵌入页跨标签更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757366019)。Linux 通过[网页、附件、模块和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757928655)及[存储分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757944960)。Android 14 模拟器通过[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52756642547)及[嵌入页跨标签更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52756664475)。[Windows 跨提交验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757924284)在只修改归档工具和测试的 `7aec492` 上继续复用 `5873cf1` 的链接输入。
+
 ### 在 GitHub Actions 从头构建 Windows x64
 
 1. 在 `main` 运行 `Source dependencies` 和 `ICU source data`，分别记下运行页面 URL 末尾的数字。前者提供从源码编译的 YY-Thunks，后者提供 ICU 数据。`full` 是默认完整配置。`compact` 保留英文、中文和香港繁体数字规则依赖的粤语，去掉音译和字符名称数据，其他语言可能回退到默认格式。
@@ -549,7 +587,7 @@ WebDAV 环境变量与 Windows 相同。证书路径可用 `MMB_CA_FILE` 指定�
 
 ### ELF 增量验证
 
-`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 分别锁定 [Linux `072b619`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573145078) 和 [Android `5a2a6ff`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573164485) 的全量构建，两端都使用 [52572701087](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52572701087) 的网络头文件和静态库。工作流核验来源、提交和成功状态，按归档目录移除受影响的旧对象，再编译失败或修改的文件。修改公共头、ABI、工具链或依赖后必须重新全量编译。旧产物到期后需更新基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
+`ports.yml` 的完整编译接收 `kernel`、`v8` 和 `network`，生成 20 个静态分片和源码清单。`relink.yml` 分别锁定 [Linux `072b619`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573145078) 和 [Android `5a2a6ff`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573164485) 的全量构建，两端都使用 [52572701087](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52572701087) 的网络头文件和静态库。工作流核验来源、提交和成功状态，按归档目录移除受影响的旧对象，再编译失败或修改的文件。修改公共头、ABI、工具链或依赖后必须重新全量编译。原始分片到期后可从[已验证的归档](#内核缓存与重链)恢复同一基准。Linux 在页面检查通过后验证命令行及回环 HTTP，超过 20 MiB 时压缩后重测。
 
 Android 的 `trace_mutex` 默认关闭。仅在临时模拟器上排查关闭页面时启用。诊断包记录最近销毁过的互斥锁地址，重新初始化时清除记录。若尝试再次锁定同一地址，先打印原生调用栈，再执行系统原有检查。地址也可能被复用，需要结合系统错误和同次构建的符号判断。
 

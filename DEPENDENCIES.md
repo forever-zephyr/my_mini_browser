@@ -50,6 +50,21 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 共享内存及[互斥量](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw)的句柄不可继承。创建时将所有者和唯一授权项指定为当前用户，打开后[复查对象权限](https://learn.microsoft.com/en-us/windows/win32/memory/file-mapping-security-and-access-rights)。[消息循环](windows/main.cpp)用 [WaitForSingleObject](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitforsingleobject) 尝试立即取得互斥量，忙时留到下一轮。没有增加第三方实现库。
 
+## 内核缓存来源与构建工具
+
+[Windows](ci/inputs/windows.tsv)、[Linux](ci/inputs/linux.tsv) 和 [Android](ci/inputs/android.tsv) 的清单分别固定 36、24、24 份原始 Actions ZIP。每行记录归档名、工作流、运行号、完整提交、构件编号和 SHA-256。[首次归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52751544221)核对来源和原始字节，Windows 只取 52573923329 中可用的 19 份内核分片，另取 52578536184 的第 15 号。ELF 基线包含生成后的源码树、字体、网络归档和 V8。缓存只复用本仓库从源码构建的结果。
+
+[清单复核 52753453787](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52753453787)直接从保留的 ZIP 读取 74 份内核和 V8 清单，另从对应开发包的诊断构件取两份重编清单。共核对 76 份清单、118 份文本和 41 份去重声明。校验记录只说明文件和来源匹配，不能替代再分发许可复核。
+
+[安装脚本](ci/install-oci.sh)在 Actions 中按平台下载官方工具并核对 SHA-256。下列工具只用于归档传输或回环验证，不链接到浏览器中。
+
+| 工具及源码 | 用途 | 许可 |
+| --- | --- | --- |
+| [ORAS 1.5.0](https://github.com/oras-project/oras/tree/85bcd54c913eacf63fee3fd559252d2f5a3211b6) | Linux 和 Windows 的 OCI 客户端，推送、读取清单和按摘要下载 | [Apache-2.0](https://github.com/oras-project/oras/blob/85bcd54c913eacf63fee3fd559252d2f5a3211b6/LICENSE) |
+| [Distribution 3.1.5](https://github.com/distribution/distribution/tree/f38ddef084a9ce6fe1060d51cd45ad3d3cbceb61) | 在临时 Linux 运行器的回环地址提供真实 OCI 仓库 | [Apache-2.0](https://github.com/distribution/distribution/blob/f38ddef084a9ce6fe1060d51cd45ad3d3cbceb61/LICENSE) |
+
+按 [Docker Hub OCI 说明](https://docs.docker.com/docker-hub/repos/manage/hub-images/oci-artifacts/)保存 ZIP。[传输程序](ci/kernel_store.py)将清单中的文件名和层摘要逐项与 Git 清单或独立的 Actions 校验记录比较，再按已读清单的摘要拉取并逐文件复查。访问私有仓库的令牌使用 [Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)，ORAS 通过标准输入登录，配置只在运行器临时目录中保留。临时仓库测试不使用 Docker Hub 令牌。
+
 ## 三端开发构建的复核材料
 
 [运行 52749119438](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52749119438)复核了 [Windows `c78b33f`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746515533)、[Linux `c78b33f`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746552430) 和 [Android `c78b33f`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746531765) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52749119438/artifacts/18240935725)，SHA-256 为 `cbc042d84b7831d2af3875b8939241227537a5807f0f8419e73a6eb2a286e1c1`，预计北京时间 2027-01-29 20:24 到期。

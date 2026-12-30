@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
+- **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)支持导入已有的链接输入。GitHub Actions 上的临时 OCI 仓库通过三端真实归档传输和摘要校验，私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
 - **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。文件仍为明文，尚未验证跨站策略、分区和登录流程。
@@ -78,6 +80,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[84 份基线 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)已另存 30 天。[回环验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757449239)使用 `5873cf1` 生成的三份链接归档，按独立记录核对来源、指纹和内容。命中缓存后的应用通过 Windows 窗口和嵌入页、Linux 公网及 WebDAV 和存储分区、Android 14 模拟器常规操作和嵌入页回归。运行号与用时见[内核缓存实测](README.md#内核缓存实测)。
 - 2026-12-30　`c78b33f` 的[嵌入页跨标签更新](README.md#嵌入页跨标签更新)在 Windows 同窗口、跨窗口和 Android 14 模拟器中各完成 14 次文档请求。三端开发包通过 Windows 10 组、Linux 6 组、Android 15 组回归。[复核 52749119438](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52749119438)核对包和文件摘要、存储通知符号、76 份编译清单、118 份文本和 41 份去重声明。Android 真机和再分发许可仍待核实。
 - 2026-12-30　[跨站嵌入页存储分区](README.md#跨站嵌入页存储分区)在三端各完成 39 次文档请求。Linux 和 Android 使用 `9b2cf87`，Windows `09ef63c` 另将用户清理与网页脚本清空的通知分开。Windows 9 组、Linux 6 组、Android 14 模拟器 14 组回归通过。[复核 52744447887](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52744447887)核对三个开发包、重编清单和网页存储符号，真机和再分发许可仍待确认。
 - 2026-12-30　`55548b6` 的开发包通过 Windows 8 组、Linux 5 组和 Android 14 模拟器 13 组回归。[复核 52738619292](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738619292)验证三端包和文件摘要、Android 的菜单文字和重试符号，以及 76 份编译清单、118 份文本和 41 份去重声明。Windows 使用系统菜单点击，模拟器的 WSS 使用临时证书副本，真机和再分发许可仍待核实。
