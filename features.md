@@ -98,6 +98,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52843939199)通过，Android 安装版本 7 的 DEX 增加 260 字节，ARM64 库与版本 6 一致。[缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52844025813)确认三个平台都能复用已核验的链接包，自动发布关闭。
 - 2026-12-31　Android 安装版本 7 修复了[版本 6 打开文档时未能转发取消信号](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52841151738)的问题。通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842467472)、[独立文档服务](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842452944)和[常用操作](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842481624)验证。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52841353233)核对了 Android 安装版本 6 的下载表和应用内容。与版本 5 相比，DEX 增加 4,536 字节，ARM64 库摘要不变。Android 14 模拟器的[两条升级路径](README.md#android-覆盖安装与数据保留)均通过。
 - 2026-12-31　[Android 安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)复用 `52829519679` 的内核，重新链接应用。[三端缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52840652483)每个平台通过 10 项检查和 46 项文件改动测试，新增的文档服务不改变内核指纹。

@@ -40,6 +40,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 [Android `2779fb4`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146) 修复了[打开文件时无法取消](#从系统选择文件上传)的问题。[源码检查与 ARM64 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842151869)通过。新包和上一个版本都从 `52829519679` 恢复了已核对的链接包，跳过内核编译，使用各自的界面代码重新链接应用。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842467472)通过单选、多选、取消、超限、替换控件、跳转和旋转检查。同一 APK 通过[慢速文档服务](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842452944)、[浏览、配置、生命周期与输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842481624)和[两条升级路径](#android-覆盖安装与数据保留)。
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52843939199)核对了下载表、APK 中的清单、DEX 和 ARM64 库，复核材料包含 76 份编译清单和 118 份文本。见[复核 ZIP 与文件摘要](DEPENDENCIES.md#三端开发构建的复核材料)。
+
 #### Android 安装版本 6 的后台读取验证
 
 [Android `97724d9`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625) 将安装版本升到 6。文件读取独立于配置和 WebDAV，支持[取消和超时](#从系统选择文件上传)。[源码检查与 ARM64 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839751378)通过。构建复用了 `52829519679` 的内核，按当前提交重新链接应用，跳过了内核编译。
@@ -271,6 +273,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 在 `main` 手动运行[内核指纹与归档检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-readiness.yml)。各平台使用与构建相同的工具链计算指纹。打开运行摘要，可看到只使用 Actions 归档时能否复用链接包、是否需要从基线重编，以及各份文件的到期时间（UTC）。
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
+
+[安装版本 7 的三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52844025813)确认 Windows、Linux 和 Android 都能复用各自的链接包。按作业起止时间计，Android [安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)耗时 1 分 38 秒，[安装版本 7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146)耗时 1 分 36 秒。两次都是 `cache_mode=archive`，内核编译步骤均跳过。与[从基线重编](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679)相比，单次约节省 2 分半钟。未连接 Docker Hub。
 
 [新增文档服务后的三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52840652483)每个平台均通过 10 项检查和 46 项文件修改测试。新增的 6 项包含 Android 标签会话、两份上传测试和独立文档服务的清单、Java 源码、构建脚本。这些修改都保留原指纹。实际[重链安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)时，应用和 APK 摘要已更新，内核仍取自 `52829519679`。
 
