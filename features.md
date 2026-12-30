@@ -8,7 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴拖动，松手后用系统惯性滚动，点按停止。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证普通网页、嵌套横纵滚动、停止后点击和切换标签。真机流畅度、多指缩放及拖放待测。
+- **网页缩放 · implemented**　Windows 启动时读取配置，Linux 使用 `--zoom`，两端均按可见视口验证 50%、75%、100%、125% 和 300%。Android 14 模拟器通过菜单验证 125%、75% 和恢复 100%。[三端数据](README.md#网页缩放)覆盖设置后的实际显示范围。
+- **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴位移，补齐单指抬起时尚未报告的移动，点按停止惯性。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证嵌套区域、反向拖动、菜单缩放、缺少移动事件和切换标签。真机流畅度、多指缩放及拖放待测。
 - **逐站管理本地存储 · implemented**　[共享文件管理](core/site_files.cpp)按协议、主机和端口汇总本机 `localStorage` 文件。Windows 和 Android 通过“网站数据”确认清理，Linux 提供 `--site-data` 和 `--clear-site-data`。同一来源的各分区一并删除，保留其他来源、标签会话和书签。仅核对文件名和格式标记，多文件清理可能部分失败。[操作说明](README.md#查看或清除一个网站的本地存储)
 - **开发包复核 · implemented**　当前三端版本、体积和下载地址见 [README 开发包表](README.md#010-dev-开发包)。[复核材料](DEPENDENCIES.md)记录对应提交、源码清单和文件摘要。下方各模块的历史构建体积仅用于追溯。签名、稳定分发和许可工作仍在进行。
 - **Android 手动休眠 · implemented**　[标签管理](android/Pages.java)和[原生界面](android/Browser.java)允许用户确认释放后台网页的进程。保留标签、标题和地址，未保存的表单、脚本状态和页内历史会丢失。确认时跳过已换地址、加载中或有附件待处理的标签。选回后需要手动重新访问。模拟器已验证，真机内存和恢复耗时待测。
@@ -17,7 +18,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。跨窗口通知、第三方嵌入和存储空间不足时的行为仍待验证。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用受限令牌和每页独立的单进程作业。Windows 仍可使用普通用户的文件及网络权限，Android 仍共用应用 UID。三端均缺完整沙箱。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
-- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)等待旧进程退出后才可绑定同一页面服务，等待中关闭标签会取消绑定。退出等待与服务连接合计限时 45 秒，内核和首页分别限时 90、30 秒。模拟器已验证延迟退出时重开和取消，仍需核查早前第四页首次启动时的偶发退出及真机表现。
+- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)等待旧进程退出后才可绑定同一页面服务，等待中关闭标签会取消绑定。退出等待与服务连接合计限时 45 秒，内核和首页分别限时 90、30 秒。模拟器已验证延迟退出时重开和取消。第二个和第四个页面进程都曾在启动时退出，仍需查找原因并核查真机表现。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
 - **网页通信 · implemented**　`tests/realtime.py` 核对中文消息、带偏移的 256 字节二进制消息、逆序回复和正常关闭。Windows 与 Linux 已通过 WS 和 WSS。Android 模拟器的普通包通过 WS，另用 `suite=wss` 的临时证书副本通过 WSS。长时间断线重连、Blob 发送和真机仍待验证。
@@ -63,6 +64,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　三端 `2b6c6dc` 的[缩放回归](README.md#网页缩放)通过。修改前 Android 125% 的可见范围从 574 × 959 缩到 367 × 614，修正后为 459 × 767。Windows 和 Linux 的开发包分别压至 28,550,144 和 34,044,232 字节。三端均已使用真实 HTTP 页面核对尺寸。
+- 2026-12-30　Android `37c4ff3` 补发单指抬起的位移。旧包[仅有按下和抬起](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52639504313)时误触。新版 `2b6c6dc` 的[同一手势](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641331309)在 125% 缩放下移动了 196 像素，未触发点击。[单独输入测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641851173)在没有移动事件的 95 毫秒快滑后继续滚动，位移合计 795 像素。
+- 2026-12-30　[中间包的第二个页面进程](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640201487)在内核就绪前退出，系统栈只显示模拟器转译层。新包通过[四页休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641341893)和[第四页重复启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641354455)。将三个后台标签休眠后，常驻与换出 PSS 合计由 959,803 降至 293,258 KiB。启动退出的根因尚未确认。
 - 2026-12-30　Android `226f0c4` 修复短距离拖动滚过多屏。约 240 个 CSS 像素的慢拖在旧版 52636409479 移动了 5,500 像素，在新版 52637681366 移动了 249 像素。52637011604 的 SDK 编译发现所选三参数构造方法未公开，改用公开接口后 52637291515、52637313047 通过，静态 ARM64 检查核对了内外层的精确位移。
 - 2026-12-30　Android `33c7700` 的 [14 次模拟器工作流](README.md#android-14-模拟器验证--33c7700)均通过。52633685510 四次重开第四页成功。52633699634 休眠三个后台标签后，常驻与换出 PSS 合计由 944,449 降到 293,562 KiB。带临时证书的副本通过了 WSS 和 Apache WebDAV。此前 06b6f4d 在 52632490336 因系统镜像解压失败而未启动输入法测试，单独重跑该作业通过。
 - 2026-12-30　[三端复核 52634708400](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52634708400)核对了 Android `33c7700`、Windows `1b6ebf4` 和 Linux `cd4639e` 的下载记录与摘要。共复核 76 份清单、118 份文本和 41 份首段声明。再分发许可仍待逐项确认。
