@@ -588,8 +588,19 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 # Explorer can return without a focused child. Mouse input is
                 # routed by hit testing, so verify the actual target at delivery.
                 clicks = (Input * 2)(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)])
-                assert user.WindowFromPoint(point) == control and user.IsWindowEnabled(main)
-                assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
+                previous = text(main)
+                # An activation click can be consumed by the desktop. Never
+                # send another click once the page or its dialog responded.
+                for attempt in range(3):
+                    if text(main) != previous or not user.IsWindowEnabled(main):
+                        break
+                    assert visible_page() == first and user.WindowFromPoint(point) == control
+                    assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
+                    end = monotonic()+1.5
+                    while monotonic() < end and text(main) == previous and user.IsWindowEnabled(main):
+                        sleep(.05)
+                    print('Win32 mouse attempt', attempt+1, 'foreground', user.GetForegroundWindow() == main,
+                          'focused', keyboard.focus() == control, ascii(text(main)), flush=True)
                 try:
                     dialog = find(None, '#32770', '选择文件上传到 '+site)
                 finally:

@@ -63,7 +63,7 @@ def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None
                         return node
                     continue
                 if picker and label == 'Open':
-                    if node.get('text', '').casefold() == 'open' and node.get('enabled') == 'true':
+                    if node.get('text', '').casefold() in ('open', 'select') and node.get('enabled') == 'true':
                         return node
                     continue
                 if label in node.get('text', '') or label in (node.get('content-desc'), node.get('class')):
