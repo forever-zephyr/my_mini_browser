@@ -36,6 +36,8 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
+        for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
+            assert symbols["matches"][function] == int(target == "linux"), symbols
         for function in ("mmbScroll", "mmbPinch", "mmbEdit"):
             assert symbols["matches"][function] == int(target == "android"), symbols
         assert not symbols["matches"]["DefaultPlatformWrap"]
@@ -53,6 +55,8 @@ for row in evidence["inventories"]:
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
                 "mbnet/cookies/WebCookieJarCurlImpl.cpp"} <= set(path.read_text().splitlines())
+        if row["target"] == "linux":
+            assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
                     "third_party/blink/common/input/web_gesture_event.cc",
