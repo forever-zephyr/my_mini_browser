@@ -72,7 +72,7 @@ elif sys.argv[2] == "transfer":
     name = 'intent.putExtra(Intent.EXTRA_TITLE,"download.bin");'
     notice = "private void notice(String s) {"
     assert browser.count(name) == browser.count(notice) == 1
-    browser = browser.replace(name, 'intent.putExtra(Intent.EXTRA_TITLE,"transfer-"+(pickerOffer&0xffffffffL)+".bin");')
+    browser = browser.replace(name, 'intent.putExtra(Intent.EXTRA_TITLE,"transfer-"+(pages.pickerOffer&0xffffffffL)+".bin");')
     browser = browser.replace(notice, notice + """
         if (s.startsWith("附件")) android.util.Log.i("MiniBrowser","Test save result "+s+" t="+SystemClock.elapsedRealtime());
         """)

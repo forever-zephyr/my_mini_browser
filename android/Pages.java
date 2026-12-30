@@ -21,6 +21,10 @@ final class Pages {
     final ArrayList<String> recent=new ArrayList<>();
     private long generation;
     private Tab selected;
+    // The picker and its response belong to this live session. Never apply
+    // saved Activity state to a new process that could reuse a tab number.
+    long pickerOffer;
+    int pickerBytes;
     private int width,height,zoom=100;
     private boolean dirty,visible;
     Pages(Context app) { context=app; }
@@ -48,7 +52,7 @@ final class Pages {
         String title="",url="",error="",pending;
         int flags=4,keyboard;
         String download="",size="";
-        long offer;
+        long offer,answeredOffer;
 
         Tab(int index,String target) {
             slot=index;

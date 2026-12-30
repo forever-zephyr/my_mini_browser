@@ -40,8 +40,7 @@ public final class Browser extends Activity {
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
     private DavForm dav;
-    private long dialogOffer, pickerOffer;
-    private int pickerBytes;
+    private AlertDialog downloadDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -125,10 +124,6 @@ public final class Browser extends Activity {
         Retained retained=(Retained)getLastNonConfigurationInstance();
         pages=retained==null?new Pages(getApplicationContext()):retained.pages;
         draft=retained==null?null:retained.draft;
-        if (state!=null && retained!=null) {
-            pickerOffer=state.getLong("attachmentPicker",0);
-            pickerBytes=state.getInt("attachmentBytes",-1);
-        }
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
@@ -228,6 +223,7 @@ public final class Browser extends Activity {
     }
     @Override protected void onDestroy() {
         if (dav!=null) dav.dialog.dismiss();
+        if (downloadDialog!=null) downloadDialog.dismiss();
         if (!isChangingConfigurations()) pages.close();
         super.onDestroy();
     }
@@ -287,7 +283,7 @@ public final class Browser extends Activity {
         back.setEnabled((tab.flags&1)!=0); next.setEnabled((tab.flags&2)!=0);
         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
         page.setKeyboardMode(failed || loading?0:tab.keyboard);
-        if (!tab.download.isEmpty()) offerDownload(tab.download,tab.offer,tab.size);
+        if (!tab.download.isEmpty()) offerDownload(tab);
     }
     private void send(int op) {
         page.stopScroll();
@@ -745,32 +741,33 @@ public final class Browser extends Activity {
         new AlertDialog.Builder(this).setMessage("将替换本机主页、书签和缩放设置。继续吗？")
             .setNegativeButton("取消",null).setPositiveButton("继续",(d,i)->task.run()).show();
     }
-    @Override protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        out.putLong("attachmentPicker",pickerOffer);
-        out.putInt("attachmentBytes",pickerBytes);
-    }
-    private void offerDownload(String url,long token,String size) {
-        if (pickerOffer!=0 || dialogOffer==token) return;
-        dialogOffer=token;
+    private void offerDownload(Pages.Tab tab) {
+        long token=tab.offer;
+        if (pages.pickerOffer!=0 || tab.answeredOffer==token || downloadDialog!=null) return;
+        // The page reports the same offer until its asynchronous save or
+        // discard arrives. A recreated Activity must not prompt for it again.
+        Runnable discard=()->{ tab.answeredOffer=token; pages.discard(token); };
+        String size=tab.size;
         int expected;
         try { expected=Integer.parseInt(size); }
         catch (NumberFormatException e) { expected=-1; }
         if (expected<0 || expected>AttachmentTransfer.LIMIT) {
-            pages.discard(token);
+            discard.run();
             notice("附件大小异常，无法保存");
             return;
         }
         final int length=expected;
-        Uri uri=Uri.parse(url);
+        Uri uri=Uri.parse(tab.download);
         String source=uri.getScheme()+"://"+uri.getEncodedAuthority();
-        new AlertDialog.Builder(this).setTitle("保存附件")
+        downloadDialog=new AlertDialog.Builder(this).setTitle("保存附件")
             .setMessage(source+"\n"+size+" 字节，保存后不会自动打开。")
-            .setNegativeButton("放弃",(d,i)->pages.discard(token))
-            .setOnCancelListener(d->pages.discard(token))
+            .setNegativeButton("放弃",(d,i)->discard.run())
+            .setOnCancelListener(d->discard.run())
+            .setOnDismissListener(d->downloadDialog=null)
             .setPositiveButton("选择保存位置",(d,i)->{
-                pickerOffer=token;
-                pickerBytes=length;
+                tab.answeredOffer=token;
+                pages.pickerOffer=token;
+                pages.pickerBytes=length;
                 document(DOWNLOAD);
             }).show();
     }
@@ -780,7 +777,7 @@ public final class Browser extends Activity {
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
         if (op==DOWNLOAD) intent.putExtra(Intent.EXTRA_TITLE,"download.bin");
         try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) {
-            if (op==DOWNLOAD) { pages.discard(pickerOffer); pickerOffer=0; }
+            if (op==DOWNLOAD) { pages.discard(pages.pickerOffer); pages.pickerOffer=0; }
             notice("系统没有文件选择器");
         }
     }
@@ -932,9 +929,13 @@ public final class Browser extends Activity {
             return;
         }
         if (op==DOWNLOAD) {
-            long token=pickerOffer;
-            int expected=pickerBytes;
-            pickerOffer=0;
+            long token=pages.pickerOffer;
+            int expected=pages.pickerBytes;
+            pages.pickerOffer=0;
+            if (token==0) {
+                if (result==RESULT_OK) notice("附件保存失败，原页面已关闭");
+                return;
+            }
             Uri target=intent==null?null:intent.getData();
             if (result!=RESULT_OK || target==null || !"content".equals(target.getScheme())) {
                 pages.discard(token); return;
