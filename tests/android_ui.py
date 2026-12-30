@@ -463,7 +463,7 @@ def processes():
     return result
 
 
-def memory(label):
+def memory(label, *, allocated=None):
     current = processes()
     expected = 5 if label.startswith('four') else 2
     assert len(current) == expected and 'host' in current, (label, current)
@@ -475,6 +475,15 @@ def memory(label):
         match = re.search(r'TOTAL PSS:\s*(\d+)', report)
         assert match, ('Missing process memory snapshot', name, pid)
         samples[name] = int(match[1])
+        if allocated is not None:
+            # In API 34's top table the last three columns are heap size,
+            # allocation and free space. The earlier PSS columns include swap.
+            rows = [line.split()[2:] for line in report.split('App Summary', 1)[0].splitlines()
+                    if line.split()[:2] == ['Native', 'Heap']]
+            assert len(rows) == 1 and len(rows[0]) == 8, (name, rows)
+            size, used, free = map(int, rows[0][-3:])
+            assert 0 < used <= size and 0 <= free <= size, (name, rows)
+            allocated[name] = used
         # Android 14 Debug.MemoryInfo.getTotalPss() includes SwapPss.
         # Raw "TOTAL SWAP (KB)" is not proportional and cannot be subtracted.
         swap = re.search(r'TOTAL SWAP PSS:\s*(\d+)', report)
@@ -1630,6 +1639,29 @@ def retained_images(server):
     print('Four tab restores verified with independent pixels, live form fields and one request each', flush=True)
 
 
+def compare_heap():
+    current = processes()
+    hidden = [f'page{n}' for n in range(3)]
+    before, after = {}, {}
+    first = memory('four-before-compact', allocated=before)
+    for name in hidden:
+        log = adb('logcat', '-d', '--pid', current[name], 'MiniBrowser:I', '*:S')
+        assert 'Hidden frame bytes' not in log, ('Premature compaction', name)
+    adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'DEBUG')
+    buffers = {name: packed_image(current[name]) for name in hidden}
+    second = memory('four-after-compact', allocated=after)
+    assert processes() == current
+    freed = {name: before[name]-after[name] for name in current}
+    print('Native heap allocated KiB before, after, decrease', before, after, freed, flush=True)
+    print('Three background native heaps KiB', sum(before[k] for k in hidden),
+          sum(after[k] for k in hidden), 'whole app combined PSS KiB', first, second, flush=True)
+    for name, (raw, packed) in buffers.items():
+        # Allow unrelated engine allocations but require a visible reduction
+        # in each individual background process, not just in the total.
+        assert freed[name]*1024 >= (raw-packed)//2, (name, before, after, raw, packed)
+    assert find('·  History-branch-2').get('text').endswith('·  History-branch-2')
+
+
 def stability(server, cycles):
     # Keep the first document and its original process alive across cycles.
     initial = processes()
@@ -1651,6 +1683,8 @@ def stability(server, cycles):
     for cycle in range(1, cycles+1):
         fill_tabs(application)
         peak = memory(f'four-{cycle}')
+        if os.environ['MMB_UI_SUITE'] == 'frameheap':
+            compare_heap()
         if os.environ['MMB_UI_SUITE'] == 'memory':
             current = processes()
             sizes = [packed_image(current[f'page{n}']) for n in range(3)]
@@ -1723,8 +1757,10 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
-    if os.getenv('MMB_UI_SUITE') in ('frames', 'memory'):
+    if os.getenv('MMB_UI_SUITE') in ('frames', 'memory', 'frameheap'):
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
+    if os.getenv('MMB_UI_SUITE') == 'frameheap':
+        adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
     if os.getenv('MMB_UI_SUITE') == 'recovery':
         # Only this fresh Google APIs AVD needs to stop its own test renderer.
         # Keep the ordinary package unchanged and non-debuggable.
@@ -1751,7 +1787,7 @@ try:
         with TemporaryDirectory() as temp, apache(Path(temp)) as endpoint:
             dav_round_trip(Path(temp), *endpoint)
         sys.exit(0)
-    if os.getenv('MMB_UI_SUITE') in ('startup', 'slowexit', 'transfer'):
+    if os.getenv('MMB_UI_SUITE') in ('startup', 'slowexit', 'transfer', 'frameheap'):
         with TemporaryDirectory() as temp:
             install_test_copy(Path(temp))
     else:
@@ -1860,8 +1896,8 @@ try:
             retained_images(server)
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') in ('memory', 'stability', 'endurance'):
-            stability(server, {'memory': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
+        if os.getenv('MMB_UI_SUITE') in ('memory', 'stability', 'endurance', 'frameheap'):
+            stability(server, {'memory': 1, 'frameheap': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'ime':

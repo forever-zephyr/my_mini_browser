@@ -138,7 +138,7 @@ def android_evidence(binary):
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
                            "Restarting page slot ", "MiniBrowserFrames",
                            "Test exit ", "Holding retired second page", "Test attachment channel ",
-                           "org/minibrowser/mmb/testime/")
+                           "MMBTestFrame", "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("ascii") in data for text in markers}
             print("APK member", member, parts[member], flush=True)
     return parts

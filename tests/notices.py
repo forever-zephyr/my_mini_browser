@@ -27,7 +27,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
-            "org/minibrowser/mmb/testime/": False}
+            "MMBTestFrame": False, "org/minibrowser/mmb/testime/": False}
     if target != "windows":
         symbols = package["symbols"]
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]

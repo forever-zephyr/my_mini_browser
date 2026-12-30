@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build a disposable test-only APK with a loopback CA or a controlled fault.
+# Build a disposable test-only APK with a loopback CA or a controlled test condition.
 # Do not change system trust, weaken TLS verification or publish it.
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-[[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit || "$MMB_UI_SUITE" == transfer ]]
+[[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit || "$MMB_UI_SUITE" == transfer || "$MMB_UI_SUITE" == frameheap ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
@@ -46,6 +46,18 @@ elif sys.argv[2] == "slowexit":
         '            android.util.Log.i("MiniBrowser","Holding retired second page");\n'
         '            ui.postDelayed(() -> ' + anchor[:-1] + ', 9000);\n'
         '        } else ' + anchor)
+elif sys.argv[2] == "frameheap":
+    # Hold only the delayed compression callback so the runner can sample
+    # the same live processes before and after the ordinary native operation.
+    anchor = "private final Runnable compact=()->{"
+    assert service.count(anchor) == 1
+    service = service.replace(anchor, """private final Runnable compact=this::measure;
+    private void measure() {
+        if (stopping || foreground) return;
+        if (!android.util.Log.isLoggable("MMBTestFrame",android.util.Log.DEBUG)) {
+            ui.postDelayed(compact,250);
+            return;
+        }""")
 elif sys.argv[2] == "transfer":
     # Inspect the actual descriptor received through Binder before forwarding
     # normal transfers to the APK's unmodified JNI implementation.
