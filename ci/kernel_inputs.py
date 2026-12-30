@@ -36,7 +36,7 @@ def read_lock(target):
     if set(actual) != names or len(rows) != len(names):
         raise ValueError(f"Unexpected kernel inventory for {target}")
     for row in rows:
-        for field, pattern in (("run", r"\d+"), ("artifact", r"\d+"), ("workflow", "[a-z-]+"),
+        for field, pattern in (("run", r"\d+"), ("artifact", r"\d+"), ("workflow", "[a-z][a-z0-9-]*"),
                                ("commit", "[0-9a-f]{40}"), ("sha256", "[0-9a-f]{64}")):
             if not re.fullmatch(pattern, row[field]):
                 raise ValueError(f"Invalid {field} for {row['name']}")
