@@ -57,6 +57,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KIT_RUN: ${{ inputs[format('{0}_build', matrix.target)] }}
         run: python3 tests/kernel_store.py "$TARGET"
+      - name: Recover the reviewed fingerprint and baseline from Actions during an OCI outage
+        if: ${{ !inputs.publish && inputs[format('{0}_build', matrix.target)] == 'pinned' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/kernel_fallback.py "$TARGET"
       - name: Keep a candidate receipt for review after the registry checks pass
         if: inputs[format('{0}_build', matrix.target)] != ''
         uses: actions/upload-artifact@v4
