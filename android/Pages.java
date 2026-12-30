@@ -5,6 +5,8 @@ import android.os.*;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.minibrowser.mmb.dev.PageService.*;
 
@@ -29,6 +31,11 @@ final class Pages {
     long pickerOffer;
     int pickerBytes;
     Selection choosing;
+    // One outstanding read in the entire host, including across Activity
+    // restarts. A provider ignoring cancellation cannot build up a queue.
+    private static final Executor reader=Executors.newSingleThreadExecutor();
+    private static boolean readerBusy;
+    private DocumentRead reading;
     private int width,height,zoom=100;
     private boolean dirty,visible;
     Pages(Context app) { context=app; }
@@ -117,6 +124,7 @@ final class Pages {
             failed("页面启动超时",phase+"超时，请重新访问。");
         }
         void release() {
+            if (reading!=null && reading.request.tab==this) reading.stop(false);
             storageTopics.clear();
             ui.removeCallbacks(timeout);
             for (CompletableFuture<Boolean> transfer:writes) transfer.complete(false);
@@ -274,6 +282,7 @@ final class Pages {
             uploadRequest=Integer.parseInt(values[11]);
             uploadOrigin=values[12];
             multiple="1".equals(values[13]);
+            if (reading!=null && reading.request.tab==this && !reading.request.current()) cancelRead();
             if (uploadRequest>0 && answeredUpload!=uploadRequest &&
                     (this!=selected || !visible || uploadOrigin.isEmpty() || !uploadOrigin.equals(origin(url))))
                 new Selection(this).finish(null);
@@ -324,10 +333,12 @@ final class Pages {
     void setVisible(boolean shown) {
         if (visible==shown) return;
         visible=shown;
+        if (!shown) cancelRead();
         if (selected!=null) selected.visibility(shown);
     }
     private void select(Tab next) {
         if (selected==next) return;
+        cancelRead();
         if (selected!=null && selected.ready) {
             selected.send(Message.obtain(null,HIDE));
             selected.visibility(false);
@@ -400,6 +411,7 @@ final class Pages {
             ui.removeCallbacks(tab.timeout);
             tab.url=url;
         }
+        if ((op>=1 && op<=4) || op==10) cancelRead();
         return tab.ready && tab.command(op,x,y,value,text);
     }
     Tab changed() {
@@ -520,6 +532,74 @@ final class Pages {
                 else if (file!=null) android.util.Log.w("MiniBrowser","Page changed while reading documents");
                 tab.send(message);
             } catch (IOException ignored) {}
+        }
+    }
+    private void notice(String text) {
+        android.widget.Toast.makeText(context,text,android.widget.Toast.LENGTH_LONG).show();
+    }
+    boolean showingRead() { return reading!=null && reading.show; }
+    void cancelRead() { if (reading!=null) reading.stop(true); }
+    void readDocuments(Selection request,Intent result) {
+        if (readerBusy) {
+            request.finish(null);
+            notice("上次文件读取尚未结束，请稍后重试");
+            return;
+        }
+        readerBusy=true;
+        reading=new DocumentRead(request);
+        reading.start(result);
+    }
+    // Owned by the retained session, never by the Activity that launched
+    // DocumentsUI. Only the reader touches the packet contents.
+    private final class DocumentRead {
+        final Selection request;
+        final UploadSelection packet=new UploadSelection();
+        boolean show;
+        final Runnable reveal=()->{ show=true; dirty=true; };
+        final Runnable timeout=()->{
+            if (reading==this) {
+                stop(true);
+                android.util.Log.w("MiniBrowser","Document read timed out");
+                notice("读取文件超时，已取消本次选择");
+            }
+        };
+        DocumentRead(Selection selection) { request=selection; }
+        void start(Intent result) {
+            ui.postDelayed(reveal,300);
+            ui.postDelayed(timeout,30000);
+            reader.execute(()->{
+                try {
+                    ParcelFileDescriptor file=packet.read(context.getContentResolver(),result,request.multiple);
+                    ui.post(()->complete(file));
+                } catch (Exception e) {
+                    if (!packet.signal.isCanceled())
+                        android.util.Log.w("MiniBrowser","Upload document read failed: "+e.getClass().getSimpleName());
+                    ui.post(()->complete(null));
+                }
+            });
+        }
+        void detach() {
+            ui.removeCallbacks(reveal);
+            ui.removeCallbacks(timeout);
+            reading=null;
+            dirty=true;
+        }
+        void stop(boolean answer) {
+            detach();
+            packet.signal.cancel();
+            if (answer) request.finish(null);
+        }
+        void complete(ParcelFileDescriptor file) {
+            readerBusy=false;
+            if (SystemClock.elapsedRealtime()>=packet.deadline) timeout.run();
+            if (reading!=this) {
+                if (file!=null) try { file.close(); } catch (IOException ignored) {}
+                return;
+            }
+            detach();
+            if (file==null && request.current())
+                notice("未上传，请检查文件是否可读，最多 16 个文件，合计不超过 16 MiB");
+            request.finish(file);
         }
     }
     void discard(long token) { sendAttachment(token,null,0); }

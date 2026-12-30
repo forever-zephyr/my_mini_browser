@@ -50,7 +50,7 @@ public final class Browser extends Activity {
     private FrameLayout content;
     private LinearLayout failure;
     private ProgressBar progress;
-    private Button back,next,retry,tabButton;
+    private Button back,next,retry,tabButton,cancelRead;
     private long activeTab;
     private int selectedTab;
     private String[] tabTitles={};
@@ -172,6 +172,12 @@ public final class Browser extends Activity {
         retry=action("重新访问","重新访问",this::retryPage);
         retry.setTextSize(16); failure.addView(retry,-1,dp(56));
         failure.setVisibility(View.GONE); content.addView(failure,-1,-1);
+        cancelRead=action("正在读取文件  ·  取消读取","取消读取",pages::cancelRead);
+        cancelRead.setTextSize(15);
+        cancelRead.setBackgroundColor(PAPER);
+        cancelRead.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        cancelRead.setVisibility(View.GONE);
+        content.addView(cancelRead,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));
         LinearLayout bar=row();
         back=action("‹","后退",()->requestNavigation(2,"后退",null));
         next=action("›","前进",()->requestNavigation(3,"前进",null));
@@ -279,6 +285,7 @@ public final class Browser extends Activity {
         }
         heading.setText(brand+"  ·  "+tab.storageWarning()+caption);
         progress.setVisibility(loading?View.VISIBLE:View.INVISIBLE);
+        cancelRead.setVisibility(pages.showingRead()?View.VISIBLE:View.GONE);
         failure.setVisibility(failed?View.VISIBLE:View.GONE);
         if ((failed || loading) && page.hasFocus()) content.requestFocus();
         page.setVisibility(failed || loading?View.INVISIBLE:View.VISIBLE);
@@ -1036,18 +1043,7 @@ public final class Browser extends Activity {
                 selection.finish(null);
                 return;
             }
-            files.execute(()->{
-                try {
-                    ParcelFileDescriptor data=UploadSelection.read(getContentResolver(),intent,selection.multiple);
-                    ui.post(()->selection.finish(data));
-                } catch (Exception e) {
-                    android.util.Log.w("MiniBrowser","Upload document read failed: "+e.getClass().getSimpleName());
-                    ui.post(()->{
-                        selection.finish(null);
-                        if (!isDestroyed()) notice("未上传，请检查文件是否可读，最多 16 个文件，合计不超过 16 MiB");
-                    });
-                }
-            });
+            pages.readDocuments(selection,intent);
             return;
         }
         if (op==DAV_CA) {

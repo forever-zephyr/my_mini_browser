@@ -97,6 +97,17 @@ jobs:
           gh run download "$BUILD" -n android-arm64-development
           sha256sum MiniBrowser-dev.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify MiniBrowser-dev.apk
+          if [[ "$MMB_UI_SUITE" == picker ]]; then
+            # Record the exact installed payload for the independent notices review.
+            python3 - <<'PY'
+          from hashlib import sha256
+          from zipfile import ZipFile
+          with ZipFile('MiniBrowser-dev.apk') as apk:
+              for name in ('AndroidManifest.xml', 'classes.dex', 'lib/arm64-v8a/libmmb.so'):
+                  data = apk.read(name)
+                  print('APK member', name, len(data), sha256(data).hexdigest())
+          PY
+          fi
           if [[ "$MMB_UI_SUITE" == dav && ! -f /usr/lib/apache2/modules/mod_dav_fs.so ]]; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends apache2-bin
