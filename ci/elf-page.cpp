@@ -120,6 +120,32 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
                 mmbPinch(active,240,180,0,false);
             },nullptr,150);
         } else if (phase==4 && !std::strcmp(value,"Pinch-1000-640-480-0-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mbSetZoomFactor(active,1.25f);
+            },nullptr,150);
+        } else if (phase==5 && !std::strcmp(value,"Pinch-1000-512-384-0-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mbResize(active,600,400);
+            },nullptr,150);
+        } else if (phase==6 && !std::strcmp(value,"Pinch-1000-480-320-0-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mmbPinch(active,200,160,131072,true);
+                mmbPinch(active,200,160,0,false);
+            },nullptr,150);
+        } else if (phase==7 && !std::strcmp(value,"Pinch-2000-240-160-80-64")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                // A new document inherits the 125% profile, not the pinch.
+                mbLoadHtmlWithBaseUrl(active,R"HTML(<!doctype html><script>
+                    const v=visualViewport;
+                    v.onscroll=v.onresize=()=>document.title='Next-'+
+                      [v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop].map(Math.round).join('-');
+                    v.onresize();</script>)HTML","https://example.org/next");
+            },nullptr,150);
+        } else if (phase==8 && !std::strcmp(value,"Next-1000-480-320-0-0")) {
             title_ok=true;
             mbExitMessageLoop();
         }

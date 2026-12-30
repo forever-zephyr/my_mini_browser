@@ -86,6 +86,19 @@ def revise(root, target, units, *, android):
     if android:
         import android_teardown
         android_teardown.apply(patch)
+        # The Android view can change size as the address keyboard opens
+        # and closes. Blink updates the device scale from screen info, so
+        # store the profile zoom in the separate browser layout multiplier.
+        # Keep the original device factor at view creation.
+        def layout_zoom(code):
+            start = code.index("void MbWebView::setZoomFactor(float factor)")
+            end = code.index("\n}", code.index("void MbWebView::propagatedZoomFactor()", start))
+            body = code[start:end]
+            device = "webWiew->SetZoomFactorForDeviceScaleFactor("
+            if body.count(device) != 2:
+                raise RuntimeError("Review Android layout zoom and navigation")
+            return code[:start] + body.replace(device, "webWiew->SetZoomFactorOverride(") + code[end:]
+        patch("content/browser/MbWebview.cpp", layout_zoom)
         editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
         # Route touch displacements through the existing per-view UI entry.
         # The high word of the 64-bit argument distinguishes this from a
