@@ -19,14 +19,15 @@ class Form(BaseHTTPRequestHandler):
         order = self.server.order
         route = self.path
         if self.command == 'GET' and route in ('/wait', '/settled'):
-            # Only the document in the renderer can signal that it committed.
             if route == '/wait':
                 self.server.waiting.set()
-                if not self.server.resume.wait(60):
-                    return self.send_error(408)
+                ready = self.server.resume.is_set()
             else:
                 self.server.settled.set()
-            self.send_response(204)
+                ready = True
+            self.send_response(204 if ready else 200)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
         if self.command == 'POST' and route in ('/save', '/cross-save'):
@@ -47,9 +48,20 @@ class Form(BaseHTTPRequestHandler):
         elif route in responses and self.command == 'POST':
             status = responses[route]
         elif route == '/change' and self.command == 'POST':
-            page = """<script>fetch('/wait').then(r => {
-                if (r.ok) location.replace('/changed')
-            })</script>"""
+            # A reload may stop an in-flight fetch. Check again from the
+            # still-visible document instead of keeping a request open.
+            page = """<script>
+              async function check() {
+                try {
+                  const response = await fetch('/wait', {cache:'no-store'});
+                  if (response.status === 204) return location.replace('/changed');
+                } catch (error) {
+                  if (error.name !== 'AbortError' && error.name !== 'TypeError') throw error;
+                }
+                setTimeout(check, 500);
+              }
+              check();
+            </script>"""
         elif route == '/changed' and self.command == 'GET':
             page = """<script>addEventListener('load', () => fetch('/settled'))</script>"""
         elif route == '/receipt' and self.command == 'POST':
@@ -163,7 +175,6 @@ def exercise(visit, action, choose, check, reverse=None):
             reached(('GET', '/changed'))
             print('Stale confirmation ignored after the receipt navigated away', flush=True)
         finally:
-            server.resume.set()
             server.shutdown()
             print('Form history documents', server.order, flush=True)
 
