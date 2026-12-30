@@ -747,13 +747,31 @@ if sys.argv[2:] == ['limits']:
             if stage not in ('blocked', 'idle'):
                 assert storage_limits.warning not in text(main)
 
-        def retry():
+        def retry(available=True):
             keyboard = Keyboard(user, main)
             post(user.GetDlgItem(main, 105), BM_CLICK)
             wait('storage menu', lambda: keyboard.menu_open(main))
-            keyboard.press(keyboard.focus(), 36)  # Home selects the first menu entry.
-            keyboard.press(keyboard.focus(), 13)
+            popup = wait('visible menu', lambda: next(iter(windows(None, '#32768')), None))
+            handle = ct.c_size_t()
+            assert user.SendMessageTimeoutW(popup, 0x01E1, 0, 0, 2, 3000, ct.byref(handle))  # MN_GETHMENU
+            assert handle.value
+            user.GetMenuStringW.argtypes = [wt.HMENU, wt.UINT, wt.LPWSTR, ct.c_int, wt.UINT]
+            user.GetMenuState.argtypes = [wt.HMENU, wt.UINT, wt.UINT]
+            label = ct.create_unicode_buffer(128)
+            assert user.GetMenuStringW(handle.value, 0, label, len(label), 0x400)  # MF_BYPOSITION
+            print('Win32 first menu action', ascii(label.value), flush=True)
+            assert (label.value == '重试保存网站数据') == available
+            if available:
+                keyboard.press(keyboard.focus(), 36)
+                def highlighted():
+                    flags = user.GetMenuState(handle.value, 0, 0x400)
+                    return flags != -1 and flags & 0x80  # MF_HILITE
+                wait('retry highlighted', highlighted)
+                keyboard.press(keyboard.focus(), 13)
+            else:
+                keyboard.press(keyboard.focus(), 27)
             wait('storage menu dismissed', lambda: not keyboard.menu_open(main))
+            print('Win32 storage menu dismissed', ascii(text(main)), flush=True)
 
         for stage in ('fill', 'shrink', 'blocked', 'verified', 'idle-read'):
             with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
@@ -790,13 +808,17 @@ if sys.argv[2:] == ['limits']:
                         show('idle')
                         wait('pending retry', lambda: storage_limits.warning in text(main))
                         retry()
-                        wait('failed retry', lambda: '网站数据未保存，重试失败' in text(main))
+                        try:
+                            wait('failed retry', lambda: '网站数据未保存，重试失败' in text(main))
+                        finally:
+                            print('Win32 retry result', ascii(text(main)), flush=True)
                         assert all(p.read_bytes() == before for p, before in contents.items())
                     retry()
                     wait('manual retry complete', lambda: 'Limit-idle' in text(main) and
                          storage_limits.warning not in text(main))
                     assert visible_page() == original
                     assert all(p.read_bytes() != before for p, before in contents.items())
+                    retry(False)
                     print('Win32 manual retry failed then saved both idle frames without a page edit', flush=True)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
