@@ -19,7 +19,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。跨窗口通知、第三方嵌入和存储空间不足时的行为仍待验证。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用受限令牌和每页独立的单进程作业。Windows 仍可使用普通用户的文件及网络权限，Android 仍共用应用 UID。三端均缺完整沙箱。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
-- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)等待旧进程退出后才可绑定同一页面服务，等待中关闭标签会取消绑定。退出等待与服务连接合计限时 45 秒，内核和首页分别限时 90、30 秒。模拟器已验证延迟退出时重开和取消。第一、第二和第四个页面进程都曾在启动时退出。[首个页面的故障记录](README.md#同一-apk-的其他回归)显示主界面仍能提示重新访问。原因及真机表现仍待核实。
+- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)等待旧进程退出后才可绑定同一页面服务，等待中关闭标签会取消绑定。退出等待与服务连接合计限时 45 秒，内核和首页分别限时 90、30 秒。模拟器已验证延迟退出时重开和取消。第一、第二和第四个页面进程都曾在启动时退出。[模拟器记录](README.md#同一-apk-的其他回归)显示主界面仍能提示重新访问，临时副本已验证从首个页面未就绪时的退出手动恢复。故障原因及真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
 - **网页通信 · implemented**　`tests/realtime.py` 核对中文消息、带偏移的 256 字节二进制消息、逆序回复和正常关闭。Windows 与 Linux 已通过 WS 和 WSS。Android 模拟器的普通包通过 WS，另用 `suite=wss` 的临时证书副本通过 WSS。长时间断线重连、Blob 发送和真机仍待验证。
@@ -65,6 +65,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Android 首个页面在一次冷启动中退出。同一 APK 两次重跑均完成 40 份分段脚本文档。[恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651018394)在临时副本中主动结束首个服务，手动重试后主进程未变，随后两页都能操作。
+- 2026-12-30　[三端复核 52651308025](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651308025)确认 Android `b67566f` 与 Windows、Linux `2b6c6dc` 的包和文件摘要，检查 76 份清单、118 份文本和 41 份首段声明。Android 的滚动、双指和编辑入口各有一个定义，Linux 三项都为零。[当前材料](DEPENDENCIES.md#三端开发构建的复核材料)保留了待查的依赖。
+- 2026-12-30　[旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650641378)在文档头部首次读取到上一页的两倍倍率。[新版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650629491)首次和后续都为一倍。同文档前进、后退均保留了两倍倍率和位置，未重复请求。
 - 2026-12-30　Android [`b67566f`](README.md#android-14-模拟器验证--b67566f) 接入双指缩放，修正平移与缩放的顺序、换页时菜单倍率丢失以及新文档脚本首次读取上一页倍率的问题。两轮模拟器检查覆盖实际画面、点击命中、标签隔离、平移与换页。Windows 和 Linux 继续使用 `2b6c6dc`。
 - 2026-12-30　`2b6c6dc` 的 [Android 模拟器验证](README.md#android-14-模拟器验证--2b6c6dc)覆盖 15 组浏览、存储、网络及多页工作流。追加测试 52641837224 的系统滑动命令未产生足够的惯性。改用相同的触摸事件时间后，三次自然滑动均为 994 像素，点停只移动 292 至 325 像素，下一次点按正常。真机和高负载下的手势仍待测。
 - 2026-12-30　[三端复核 52643118245](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52643118245)核对了 `2b6c6dc` 的三个 ZIP、单文件摘要、76 份编译清单、118 份文本和 41 份首段声明。Android 重编清单包含两个输入适配文件，`mmbScroll` 和 `mmbEdit` 各匹配一个定义，Linux 两项均为零。仍须核查最终分发的依赖和许可。

@@ -397,7 +397,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 焦点修正后，[第一次换页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52647262810)和[第二次换页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52647273829)都丢失了 125% 菜单缩放。可见范围从 471 × 767 回到了默认的 589 × 959。[Android 适配](ci/elf_revision.py)改用 Blink 单独的布局倍率，避免设备显示比例更新覆盖配置。[修正后的首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52648835878)和[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52648848317)均保留了菜单缩放。
 
-[独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52648408642/job/162928371565)还发现新文档的第一段脚本先读到了上一页的两倍倍率，读取宽度触发布局后才变回一倍。[旧包的 HTTP 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649637949)在正文中读取时已经是 1 倍，因此测试把首个读数移到了文档头部。当主视口等待重设倍率时，读取 `visualViewport.scale` 也会更新布局。页面自己的比例约束仍由 Blink 计算。
+[独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52648408642/job/162928371565)还发现新文档的第一段脚本先读到了上一页的两倍倍率，读取宽度触发布局后才变回一倍。[旧包的 HTTP 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649637949)在正文中读取时已经是 1 倍，因此测试把首个读数移到了文档头部。[同一测试下的旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650641378/job/162934819365)首次为 2 倍，随后为 1 倍。[新版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650629491/job/162934778917)两次都是 1 倍。同一文档通过 `pushState` 改变地址，再用工具栏后退和前进，两次都保留了两倍视觉缩放和 (109, 206) 的位置，服务器只收到一次文档请求。当主视口等待重设倍率时，读取 `visualViewport.scale` 也会更新布局。页面自己的比例约束仍由 Blink 计算。
 
 [模拟器测试](tests/android_ui.py)使用[普通开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649589146)和一次性 Android 14 镜像。[第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649901506)、[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649913061)都用[独立输入程序](ci/ime/TestSwipe.java)发送双指事件，核对下列结果。模拟器通过 ARM64 转译运行，不能据此估算真机流畅度或内存。
 
@@ -411,7 +411,11 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 #### 同一 APK 的其他回归
 
-[分段脚本测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650032868/job/162932782793)首次运行时，首个页面服务在内核就绪前收到 `SIGSEGV`，尚未加载测试脚本。主界面显示“页面已退出”和“重新访问”。系统栈包含 `libndk_translation.so` 的 `ndk_translation_HandleNoExec`，与此前第二页启动时的现象相似，原因未定。
+[分段脚本测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52650032868/job/162932782793)首次运行时，首个页面服务在内核就绪前收到 `SIGSEGV`，尚未加载测试脚本。主界面显示“页面已退出”和“重新访问”。系统栈包含 `libndk_translation.so` 的 `ndk_translation_HandleNoExec`，与此前第二页启动时的现象相似，原因未定。用同一 APK 在两个全新模拟器里复测，两次都完成了 40 份分段脚本文档的加载和回执。
+
+[冷启动恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651018394/job/162936056261)只在[临时副本](ci/android-test-copy.sh)中让首个页面服务在内核就绪前退出一次。主进程 3729 等待手动点击“重新访问”，随后用进程 4545 替换 3878，保持一个标签并打开内置首页。第二页延迟启动后用时 65,543 毫秒就绪，两页都能交互。这项测试验证了恢复流程，原生库未改动，启动时偶发退出仍待定位。
+
+[四页休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649972840/job/162932589839)释放三个后台页面后，各进程的常驻 PSS 合计从 543,409 降至 127,707 KiB，换出 PSS 从 419,886 降至 169,624 KiB。两项分开记录，均为这次模拟器采样。
 
 | 环境 | 运行记录 |
 | --- | --- |
