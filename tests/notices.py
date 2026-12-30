@@ -17,6 +17,14 @@ for target, package in evidence["packages"].items():
     assert package["size"] > 0 and package["member"] in row
     file_row = f'| `{package["member"]}` | {package["size"]:,} | `{package["sha256"]}` |'
     assert current.splitlines().count(file_row) == 1, (target, file_row)
+    if target == "android":
+        apk = package["apk"]
+        assert set(apk) == {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}
+        for part in apk.values():
+            assert part["size"] > 0 and len(bytes.fromhex(part["sha256"])) == 32
+        assert apk["classes.dex"]["markers"] == {
+            "Restarting page slot ": True, "Test exit ": False,
+            "Holding retired second page": False, "org/minibrowser/mmb/testime/": False}
     if target != "windows":
         symbols = package["symbols"]
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]

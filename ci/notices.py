@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52640974968, "2b6c6dc52c03d0fb641564898704097bba73e4db", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52640988125, "2b6c6dc52c03d0fb641564898704097bba73e4db", "linux-x64-development", "mmb"),
-    "android": (52649589146, "b67566fd6e341cdce934673622bdcce349a1ece1", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52652541574, "1ef2ec692e788658ee654bfd5cc86c38be29c3b1", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -118,6 +118,26 @@ def symbol_evidence(platform, run):
     return dict(item, member=member, sha256=sha256(listing).hexdigest(), matches=counts)
 
 
+def android_evidence(binary):
+    # The temporary startup/slow-exit APKs share the ordinary native library
+    # but have different Java code. Review the actual shipped DEX separately.
+    parts = {}
+    with ZipFile(BytesIO(binary)) as apk:
+        members = [name for name in apk.namelist()
+                   if name.endswith((".dex", ".so")) or name == "AndroidManifest.xml"]
+        if sorted(members) != ["AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"]:
+            raise ValueError(f"Review Android executable inventory: {members}")
+        for member in members:
+            data = apk.read(member)
+            parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
+            if member == "classes.dex":
+                markers = ("Restarting page slot ", "Test exit ", "Holding retired second page",
+                           "org/minibrowser/mmb/testime/")
+                parts[member]["markers"] = {text: text.encode("ascii") in data for text in markers}
+            print("APK member", member, parts[member], flush=True)
+    return parts
+
+
 def inputs():
     out.mkdir()
     packages = {}
@@ -129,6 +149,8 @@ def inputs():
         binary = read_member(package, member, standalone=True)
         packages[platform] = dict(package, member=member, size=len(binary), sha256=sha256(binary).hexdigest())
         print("Verified package", platform, member, len(binary), packages[platform]["sha256"], flush=True)
+        if platform == "android":
+            packages[platform]["apk"] = android_evidence(binary)
         del binary
         if platform != "windows":
             packages[platform]["symbols"] = symbol_evidence(platform, run)
