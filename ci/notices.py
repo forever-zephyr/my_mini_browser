@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52812786887, "57cf808af59f74496c8fabf8c79f3ef6aa1ae9d3", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52811565340, "d1f02c65141904daf06ffba2595134152b0201d7", "linux-x64-development", "mmb"),
-    "android": (52815020257, "8de688957ad7c7d137243fd5b222754c3e3dbbd0", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52822783069, "e427c864b22962d5a58b966a833647258548ead4", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52822751974, "e427c864b22962d5a58b966a833647258548ead4", "linux-x64-development", "mmb"),
+    "android": (52822767160, "e427c864b22962d5a58b966a833647258548ead4", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.

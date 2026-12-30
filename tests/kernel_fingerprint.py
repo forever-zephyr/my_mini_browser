@@ -17,7 +17,8 @@ def check_inputs(target):
     assert original != fingerprint(target, {"cc": "next"})
     windows = target == "windows"
     cases = {
-        "README.md": False, "features.md": False, "tests/form_history.py": False,
+        "README.md": False, "features.md": False, "tests/form_history.py": False, "tests/uploads.py": False,
+        ".github/workflows/compatibility.yml": False, ".github/workflows/android-ui.yml": False,
         "windows/main.cpp": False, "linux/main.cpp": False, "android/Browser.java": False,
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
         "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
@@ -27,6 +28,7 @@ def check_inputs(target):
         ".github/workflows/snapshot.yml": windows, ".github/workflows/relink.yml": not windows,
         ".github/workflows/ports.yml": not windows, ".github/workflows/elf-v8.yml": not windows,
         "ci/site-data.inc": True, "ci/form_navigation.py": True, "ci/form-navigation.inc": True,
+        "ci/form_upload.py": True, "ci/view_defaults.py": True,
         "ci/elf-network.sh": True, "core/attachment.hpp": True, "core/cookie_store.inc": True,
     }
     pin = f"ci/inputs/link-{target}.json"

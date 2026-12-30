@@ -8,6 +8,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖 File、FormData、多文件控件、307 重定向和刷新。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
+- **系统选择文件上传 · planned**　网页从磁盘或手机选取文件仍待接入。需要验证明确的用户操作、取消、文件内容与文件名、页面切换后失效，以及不向网站暴露本机路径。
+
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。尚未覆盖文件上传、子框架和真实交易流程。
 
 - **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815607826) 和[版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815594106) 覆盖安装版本 3，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
@@ -88,11 +91,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证文件上传、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证系统选择文件上传、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[三端开发包](README.md#010-dev-开发包)更新到 `e427c86`，Android 安装版本升至 4。修复多文件赋值时页面退出和空文件截断表单的问题。[回环 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824089574)校验了本批链接包，[记录](ci/inputs/)已更新，未向 Docker Hub 发布。
 - 2026-12-31　[Android 公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056) 和[临时副本启动恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819775991)通过。模拟器检查现在会[筛选应用的原生崩溃栈](tests/android_crashes.py)，恢复后仍报告捕获到的故障。
 - 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817624441) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)各验证 42 次页面请求。待确认的表单结果自行跳转后，点击旧确认框不会重发原 POST。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817873805) 也覆盖五种重定向后的脚本刷新。Android [四次新建第四页和 ARM64 独立渲染](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818348703)通过。
 - 2026-12-31　[轻量预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818287758)通过三端文件改动、编译器及独立基线检查。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818333046)验证预检匹配的三份链接包和 84 份基线 ZIP，拒绝摘要不符的输入。发布作业已跳过。
