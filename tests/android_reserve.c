@@ -43,14 +43,28 @@ int main(void) {
     if (capacity > 8 * 1024 * mib || start < 128 * mib || start > capacity) return 3;
     signal(SIGALRM, SIG_DFL);
     alarm(75);
-    int error = posix_fallocate(fd, 0, (off_t)(start - 4 * mib));
-    if (error) { fprintf(stderr, "AVD reservation: %s\n", strerror(error)); return 4; }
-    uint64_t remaining = available(fd);
-    printf("remaining %" PRIu64 "\n", remaining);
-    fflush(stdout);
-    if (remaining < mib || remaining >= 6 * mib) return 5;
-    char release;
-    if (read(STDIN_FILENO, &release, 1) != 1 || release != 'r') return 6;
+    // Android may reclaim cached files while the exit dialog is being opened.
+    // Allow one bounded adjustment just before the user retries, under the
+    // same alarm. Never keep allocating in response to background cleanup.
+    uint64_t reserved = 0;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        uint64_t free_bytes = available(fd);
+        if (free_bytes > 4 * mib) {
+            uint64_t extra = free_bytes - 4 * mib;
+            if (extra > capacity - reserved) return 3;
+            int error = posix_fallocate(fd, (off_t)reserved, (off_t)extra);
+            if (error) { fprintf(stderr, "AVD reservation: %s\n", strerror(error)); return 4; }
+            reserved += extra;
+        }
+        uint64_t remaining = available(fd);
+        printf("remaining %" PRIu64 "\n", remaining);
+        fflush(stdout);
+        if (remaining < mib || remaining >= 6 * mib) return 5;
+        char command;
+        if (read(STDIN_FILENO, &command, 1) != 1) return 6;
+        if (command == 'r') break;
+        if (command != 'c' || attempt != 0) return 6;
+    }
     uint64_t before = available(fd);
     if (close(fd) || statvfs(profile, &fs)) return 7;
     uint64_t after = (uint64_t)fs.f_bavail * fs.f_frsize;

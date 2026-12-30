@@ -23,13 +23,21 @@ def reservation(adb):
         adb('shell', 'chmod', '700', remote)
         command = ['adb', '-s', 'emulator-5554', 'shell', '-T', remote]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
-            try:
+            def check_space(stage):
                 assert select.select([proc.stdout], [], [], 30)[0], 'No reservation response'
                 ready = proc.stdout.readline().strip()
-                print('Android disk space before 6 MiB replacement', ready, flush=True)
+                print('Android disk space before', stage, ready, flush=True)
                 assert re.fullmatch(r'remaining \d+', ready) and proc.poll() is None
                 assert 1024**2 <= int(ready.split()[1]) < 6*1024**2
-                yield
+
+            def recheck():
+                proc.stdin.write('c')
+                proc.stdin.flush()
+                check_space('manual retry')
+
+            try:
+                check_space('6 MiB replacement')
+                yield recheck
             finally:
                 # The anonymous file is also released on EOF, exit or alarm.
                 try:
@@ -70,11 +78,14 @@ def exercise(ui):
         assert (size, digest) == expected
         print('Android verified storage bytes', size, digest, flush=True)
 
-    def retry():
+    def retry(before_tap=None):
         tap(find('菜单', 10))
         tap(find('退出浏览器', 10, button=True))
         find('1 个标签页有未保存的网站数据', 10)
-        tap(find('重试保存', 10, button=True))
+        button = find('重试保存', 10, button=True)
+        if before_tap:
+            before_tap()
+        tap(button)
 
     with storage_limits.site() as store:
         adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
@@ -92,11 +103,11 @@ def exercise(ui):
         heading('ready')
         processes = ui.processes()
         assert set(processes) == {'host', 'page0'}
-        with reservation(adb):
+        with reservation(adb) as recheck:
             store.resume.set()
             heading('disk', storage_limits.warning)
             verify(small)
-            retry()
+            retry(recheck)
             heading('disk', storage_limits.warning+'，重试失败')
             verify(small)
         retry()
