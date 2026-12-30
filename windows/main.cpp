@@ -260,7 +260,8 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:
         if (w==1) pollPages();
         if (w==2 && !quitting) {
-            std::fputs("Navigation timeout\n",stderr);
+            std::fprintf(stderr,"Navigation timeout at check %d, startup %ld\n",tabCheck,
+                selected && selected->worker.link ? ipc::read(selected->worker.link->startup) : -1L);
             PostMessageW(window,WM_CLOSE,0,0);
         }
         if (w==3 && !quitting) {

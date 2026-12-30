@@ -120,6 +120,11 @@ link(str(app), "browser.obj", *boundary, "profile.obj", "webdav.obj", "site_file
 verify_imports(app)
 verify_network(app)
 print("Unpacked UI bytes:", app.stat().st_size, flush=True)
-subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
+try:
+    subprocess.run([str(app.resolve()), "--check"], cwd=app.parent, check=True, timeout=90)
+finally:
+    log = app.parent / "gui-check.log"
+    if log.is_file():
+        print(log.read_text(errors="replace")[-2000:], flush=True)
 subprocess.run([sys.executable, "../../tests/navigation.py", app.name], cwd=app.parent, check=True, timeout=135)
 print("Win32 navigation field, title and Blink child window: OK", flush=True)

@@ -49,7 +49,7 @@ struct Queue {
 struct Channel {
     std::uintptr_t container;
     DWORD host;
-    volatile LONG stopping,extent,filePending;
+    volatile LONG stopping,extent,filePending,startup;
     Queue commands,events;
     char attachment[mini::max_attachment_size];
 };

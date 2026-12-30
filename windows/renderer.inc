@@ -81,21 +81,27 @@ int run(std::wstring_view arg) {
     if (!GetWindowThreadProcessId(container,&owner) || owner!=channel->host ||
         owner==GetCurrentProcessId() || !(window=GetParent(container))) return 22;
     if (!checkFlagPages(false,false)) return 11;
+    InterlockedExchange(&channel->startup,1);
     // Website data belongs to this user even when the executable is shared.
     auto folder=mini::fs::path(environment(L"LOCALAPPDATA"));
     if (!folder.is_absolute()) return 25;
     auto storage=folder/L"MyMiniBrowser"/L"LocalStorage";
     mmbCookieProfile(mini::sites::cookieStore(storage));
     mmbWatchStorage(mini::sites::changed);
+    InterlockedExchange(&channel->startup,2);
     mbInit(nullptr);
     if (!checkFlagPages(true,false)) return 12;
+    InterlockedExchange(&channel->startup,3);
     // The first document can report its viewport before a later WM_SIZE
     // reaches Blink. Start at the actual tab size, including on recovery.
     RECT client{};
-    if (!GetClientRect(container,&client)) return 23;
+    if (!GetClientRect(container,&client)) return 26;
     view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,
                            std::max(1L,client.right),std::max(1L,client.bottom));
-    if (!view || !(control=mbGetHostHWND(view)) || !SetWindowSubclass(control,edit,1,0)) return 23;
+    if (!view) return 23;
+    if (!(control=mbGetHostHWND(view))) return 27;
+    if (!SetWindowSubclass(control,edit,1,0)) return 28;
+    InterlockedExchange(&channel->startup,4);
     mbSetLocalStorageFullPath(view,storage.c_str());
     mbOnTitleChanged(view,title,nullptr);
     mbOnURLChanged(view,changed,nullptr);
@@ -104,6 +110,7 @@ int run(std::wstring_view arg) {
     ShowWindow(control,SW_SHOWNOACTIVATE);
     auto timer=SetTimer(nullptr,0,16,pump);
     if (!timer) return 24;
+    InterlockedExchange(&channel->startup,5);
     notify(ipc::Op::ready);
     mbRunMessageLoop();
     KillTimer(nullptr,timer);

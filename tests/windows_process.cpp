@@ -8,6 +8,7 @@
 #include <vector>
 #include "../windows/channel.hpp"
 #include "../windows/page_integrity.hpp"
+#pragma comment(lib,"user32.lib")
 constexpr bool checking=true;
 #include "../windows/process.inc"
 
@@ -82,8 +83,18 @@ int checkPage(const wchar_t* number) {
     CloseHandle(file);
     if (!MoveFileExW(data.c_str(),(data+L".saved").c_str(),MOVEFILE_WRITE_THROUGH) ||
             !DeleteFileW((data+L".saved").c_str())) return 37;
+    auto parent=reinterpret_cast<HWND>(shared->container);
+    auto child=CreateWindowExW(0,L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
+                               0,0,80,60,parent,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!child) return 1000+GetLastError();
+    if (GetParent(child)!=parent) return 41;
     if (!shared->events.push(ipc::Op::ready,{},LONG(denied))) return 17;
-    while (!ipc::read(shared->stopping)) Sleep(10);
+    while (!ipc::read(shared->stopping)) {
+        MSG message{};
+        while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
+        Sleep(10);
+    }
+    DestroyWindow(child);
     UnmapViewOfFile(shared);
     return 0;
 }
@@ -113,8 +124,13 @@ int wmain(int argc,wchar_t** argv) {
     }
     CloseHandle(storage);
     PageProcess first,second;
+    auto host=CreateWindowW(L"STATIC",L"",WS_OVERLAPPEDWINDOW,0,0,400,300,
+                            nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    assert(host);
     for (auto* page:{&first,&second}) {
-        assert(page->start(nullptr));
+        auto container=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN,0,0,200,150,
+                                     host,nullptr,GetModuleHandleW(nullptr),nullptr);
+        assert(container && page->start(container));
         BOOL member=FALSE;
         assert(IsProcessInJob(page->process,page->job.value,&member) && member);
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
@@ -126,6 +142,8 @@ int wmain(int argc,wchar_t** argv) {
         const auto end=GetTickCount64()+15000;
         ipc::Packet result{};
         while (!page->link->events.pop(result)) {
+            MSG message{};
+            while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
             DWORD code=0;
             if (!GetExitCodeProcess(page->process,&code) || code!=STILL_ACTIVE || GetTickCount64()>=end) {
                 if (code==31) return 31;
@@ -135,6 +153,9 @@ int wmain(int argc,wchar_t** argv) {
             Sleep(10);
         }
         assert(result.op==ipc::Op::ready && result.argument);
+        DWORD owner{};
+        assert(GetWindowThreadProcessId(GetWindow(container,GW_CHILD),&owner) &&
+               owner==GetProcessId(page->process));
         std::printf("Restricted page %lu, administrator grant disabled, child creation denied %ld\n",
                     GetProcessId(page->process),result.argument);
     }
@@ -142,10 +163,16 @@ int wmain(int argc,wchar_t** argv) {
     assert(WaitForSingleObject(first.process,5000)==WAIT_OBJECT_0);
     assert(WaitForSingleObject(second.process,0)==WAIT_TIMEOUT);
     second.stop();
+    const auto deadline=GetTickCount64()+5000;
+    while (WaitForSingleObject(second.process,10)==WAIT_TIMEOUT && GetTickCount64()<deadline) {
+        MSG message{};
+        while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
+    }
     DWORD status=1;
     assert(WaitForSingleObject(second.process,5000)==WAIT_OBJECT_0 &&
            GetExitCodeProcess(second.process,&status) && !status);
     assert(startControl()==ERROR_SUCCESS);
+    DestroyWindow(host);
     std::puts("Low integrity verified: page writes confined in fixture, host settings and attachment unchanged");
     std::puts("Host launches retained, two independent single-process jobs and cleanup verified");
 }

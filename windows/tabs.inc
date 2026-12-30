@@ -66,7 +66,8 @@ void closeCurrentTab() {
 void pageExited(DesktopTab* tab) {
     DWORD status=0;
     GetExitCodeProcess(tab->worker.process,&status);
-    if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx\n",GetProcessId(tab->worker.process),status);
+    if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx, startup %ld\n",
+        GetProcessId(tab->worker.process),status,ipc::read(tab->worker.link->startup));
     tab->worker.release();
     auto& nav=tab->nav;
     if (nav.requested.empty()) nav.requested=nav.current;
