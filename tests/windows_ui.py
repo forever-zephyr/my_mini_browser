@@ -767,28 +767,10 @@ if sys.argv[2:] == ['storage']:
         assert kept.visits == ['write', 'read']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
 
-    # Keep each host's startup log separate even though the profile is shared.
-    # This also exercises a second start when the two lock files already exist.
+    from windows_startup import check_startup, running
+    executable = Path(sys.argv[1]).resolve()
     with page_directory() as temp:
-        paths = [Path(temp)/name for name in ('first', 'second')]
-        for path in paths:
-            path.mkdir()
-        for attempt in range(2):
-            with ExitStack() as checks:
-                probes = []
-                for path in paths:
-                    probe = subprocess.Popen([str(Path(sys.argv[1]).resolve()), '--check'],
-                                             cwd=path, env=dict(os.environ, LOCALAPPDATA=temp))
-                    checks.callback(probe.wait, timeout=10)
-                    checks.callback(probe.kill)
-                    probes.append(probe)
-                codes = [probe.wait(timeout=40) for probe in probes]
-                print('Win32 parallel startup', attempt, codes, flush=True)
-                for path, code in zip(paths, codes):
-                    if code:
-                        log = (path/'gui-check.log').read_text(errors='replace')
-                        print('Win32 parallel startup log', ascii(log[-900:]), flush=True)
-                assert codes == [0, 0]
+        check_startup(executable, temp)
 
     # Two distinct host processes share one profile. Dispatch both navigations
     # before waiting for either title: /left and /right deliberately rendezvous
@@ -796,19 +778,9 @@ if sys.argv[2:] == ['storage']:
     with page_directory() as temp, site_data.site() as store:
         root = Path(temp)/'MyMiniBrowser'/'LocalStorage'
 
-        def close_host(process):
-            if process.poll() is None:
-                process.kill()
-                process.wait(timeout=10)
-
         for stages in (('empty', 'empty'), ('seed',), ('left', 'right'), ('both',), ('special',)):
             with ExitStack() as handles:
-                hosts = []
-                for stage in stages:
-                    process = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
-                                               env=dict(os.environ, LOCALAPPDATA=temp))
-                    handles.callback(close_host, process)
-                    hosts.append((process, stage))
+                hosts = [(handles.enter_context(running(executable, temp, temp)), stage) for stage in stages]
                 pending = []
                 for app, stage in hosts:
                     try:
