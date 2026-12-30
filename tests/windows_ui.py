@@ -734,7 +734,7 @@ if sys.argv[2:] == ['contention']:
 if sys.argv[2:] == ['limits']:
     import msvcrt
     import storage_limits
-    from windows_keyboard import Keyboard
+    from windows_keyboard import Input, Keyboard, Mouse, Payload
     from windows_startup import running
     with page_directory() as temp, storage_limits.paired() as (store, frame):
         def show(stage):
@@ -756,18 +756,21 @@ if sys.argv[2:] == ['limits']:
             assert user.SendMessageTimeoutW(popup, 0x01E1, 0, 0, 2, 3000, ct.byref(handle))  # MN_GETHMENU
             assert handle.value
             user.GetMenuStringW.argtypes = [wt.HMENU, wt.UINT, wt.LPWSTR, ct.c_int, wt.UINT]
-            user.GetMenuState.argtypes = [wt.HMENU, wt.UINT, wt.UINT]
             label = ct.create_unicode_buffer(128)
             assert user.GetMenuStringW(handle.value, 0, label, len(label), 0x400)  # MF_BYPOSITION
             print('Win32 first menu action', ascii(label.value), flush=True)
             assert (label.value == '重试保存网站数据') == available
             if available:
-                keyboard.press(keyboard.focus(), 36)
-                def highlighted():
-                    flags = user.GetMenuState(handle.value, 0, 0x400)
-                    return flags != -1 and flags & 0x80  # MF_HILITE
-                wait('retry highlighted', highlighted)
-                keyboard.press(keyboard.focus(), 13)
+                user.GetMenuItemRect.argtypes = [wt.HWND, wt.HMENU, wt.UINT, ct.POINTER(wt.RECT)]
+                user.WindowFromPoint.argtypes = [wt.POINT]
+                user.WindowFromPoint.restype = wt.HWND
+                bounds = wt.RECT()
+                assert user.GetMenuItemRect(None, handle.value, 0, ct.byref(bounds))
+                x, y = (bounds.left+bounds.right)//2, (bounds.top+bounds.bottom)//2
+                assert user.SetCursorPos(x, y)
+                wait('cursor over the popup', lambda: user.WindowFromPoint(wt.POINT(x, y)) == popup)
+                keyboard.send(keyboard.focus(), [Input(0, Payload(mouse=Mouse(flags=flag)))
+                                                  for flag in (2, 4)])  # Left button down, up.
             else:
                 keyboard.press(keyboard.focus(), 27)
             wait('storage menu dismissed', lambda: not keyboard.menu_open(main))
