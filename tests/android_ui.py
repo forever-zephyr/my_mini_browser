@@ -1098,6 +1098,26 @@ def new_tab():
     return now
 
 
+def form_history_check():
+    from form_history import exercise
+    first = processes()
+
+    def action(name):
+        tap(find({'back': '后退', 'forward': '前进', 'refresh': '刷新'}[name], button=True))
+
+    def choose(accept):
+        find('重新提交表单', 18)
+        tap(find('重新提交' if accept else '取消', button=True))
+
+    def check(title, url):
+        find('·  '+title, 35, stop='Order-error')
+        assert find('android.widget.EditText').get('text') == url
+        assert processes() == first
+        print('Android form', title, url, flush=True)
+
+    exercise(visit, action, choose, check, reverse=adb)
+
+
 def reader_history():
     from cookie_history import scenario
     with scenario(reverse=adb) as (steps, seen):
@@ -2383,6 +2403,10 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
             visibility_check()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'formhistory':
+            form_history_check()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'cookiehistory':

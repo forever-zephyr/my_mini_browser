@@ -529,6 +529,42 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['formhistory']:
+    from form_history import exercise
+    from windows_startup import running
+    with page_directory() as temp, running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+        main = find(None, 'MiniBrowserHost', '新标签页')
+        field = find(main, 'Edit', '')
+        first = wait('first renderer', visible_page)
+
+        def visit_form(url):
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+
+        def action(name):
+            button = user.GetDlgItem(main, {'back': 100, 'forward': 101, 'refresh': 102}[name])
+            wait(name, lambda: user.IsWindowEnabled(button))
+            post(button, BM_CLICK)
+
+        def choose(accept):
+            dialog = find(None, '#32770', '重新提交表单')
+            buttons = {text(h): h for h in windows(dialog, 'Button')}
+            assert {'取消', '重新提交'} <= buttons.keys(), ascii(buttons)
+            post(buttons['重新提交' if accept else '取消'], BM_CLICK)
+            wait('form dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
+
+        def check_form(title, url):
+            try:
+                wait(title, lambda: title in text(main) and text(field) == url and visible_page() == first)
+            finally:
+                print('Windows form', ascii(text(main)), text(field), flush=True)
+
+        exercise(visit_form, action, choose, check_form)
+        post(main, WM_CLOSE)
+        assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['cookiehistory']:
     from cookie_history import scenario
     from windows_startup import running
