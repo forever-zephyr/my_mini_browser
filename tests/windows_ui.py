@@ -29,6 +29,7 @@ user.EnumWindows.argtypes = [enum_proc, wt.LPARAM]
 user.EnumChildWindows.argtypes = [wt.HWND, enum_proc, wt.LPARAM]
 user.GetWindowThreadProcessId.argtypes = [wt.HWND, ct.POINTER(wt.DWORD)]
 user.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ct.c_int]
+user.GetClientRect.argtypes = [wt.HWND, ct.POINTER(wt.RECT)]
 user.GetDlgItem.argtypes = [wt.HWND, ct.c_int]
 user.GetDlgItem.restype = wt.HWND
 user.GetDlgCtrlID.argtypes = [wt.HWND]
@@ -478,6 +479,12 @@ with page_directory() as temp, viewport.site() as url:
         try:
             main = find(None, 'MiniBrowserHost', 'Viewport-')
             size = viewport.dimensions(text(main))
+            container, = windows(main, 'Static')
+            client = wt.RECT()
+            assert user.GetClientRect(container, ct.byref(client))
+            # Check the first reported dimensions against the native page,
+            # even if every zoom level were to use the same stale baseline.
+            viewport.check_zoom((client.right, client.bottom), size, percent)
             if original is None:
                 original = size
             viewport.check_zoom(original, size, percent)

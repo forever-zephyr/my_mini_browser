@@ -24,8 +24,11 @@ void selectTab(int index) {
 bool createTab() {
     if (tabs.size()>=8) return false;
     auto tab=std::make_unique<DesktopTab>();
+    RECT client{};
+    if (!GetClientRect(window,&client)) return false;
     tab->child=CreateWindowW(L"STATIC",L"",WS_CHILD|WS_CLIPCHILDREN|WS_CLIPSIBLINGS,
-        0,px(90),900,650,window,nullptr,GetModuleHandleW(nullptr),nullptr);
+        0,px(90),std::max(1L,client.right),std::max(1L,client.bottom-px(90)),
+        window,nullptr,GetModuleHandleW(nullptr),nullptr);
     if (!tab->child) return false;
     int index=int(tabs.size());
     TCITEMW item{};

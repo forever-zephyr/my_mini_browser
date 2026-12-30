@@ -89,7 +89,12 @@ int run(std::wstring_view arg) {
     mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!checkFlagPages(true,false)) return 12;
-    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,900,650);
+    // The first document can report its viewport before a later WM_SIZE
+    // reaches Blink. Start at the actual tab size, including on recovery.
+    RECT client{};
+    if (!GetClientRect(container,&client)) return 23;
+    view=mbCreateWebWindow(MB_WINDOW_TYPE_CONTROL,container,0,0,
+                           std::max(1L,client.right),std::max(1L,client.bottom));
     if (!view || !(control=mbGetHostHWND(view)) || !SetWindowSubclass(control,edit,1,0)) return 23;
     mbSetLocalStorageFullPath(view,storage.c_str());
     mbOnTitleChanged(view,title,nullptr);
