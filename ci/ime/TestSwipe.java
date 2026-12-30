@@ -20,15 +20,54 @@ public final class TestSwipe extends Instrumentation {
     private void send(UiAutomation ui,long down,int ms,int action,int x,int y) {
         MotionEvent e=MotionEvent.obtain(down,down+ms,action,x,y,0);
         e.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        inject(ui,e);
+    }
+    private void inject(UiAutomation ui,MotionEvent e) {
         try {
             if (!ui.injectInputEvent(e,false)) throw new IllegalStateException("Input rejected");
         } finally { e.recycle(); }
+    }
+    private void pinch(UiAutomation ui,int x,int y,int from,int to,int dx,int dy) {
+        MotionEvent.PointerProperties[] ids=new MotionEvent.PointerProperties[2];
+        MotionEvent.PointerCoords[] points=new MotionEvent.PointerCoords[2];
+        for (int i=0;i<2;i++) {
+            ids[i]=new MotionEvent.PointerProperties();
+            ids[i].id=i;
+            ids[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+            points[i]=new MotionEvent.PointerCoords();
+            points[i].pressure=1;
+            points[i].size=1;
+        }
+        long down=SystemClock.uptimeMillis()-180;
+        int second=1<<MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+        for (int i=0;i<=12;i++) {
+            int action=MotionEvent.ACTION_MOVE;
+            if (i==0) action=MotionEvent.ACTION_DOWN;
+            if (i==1) action=MotionEvent.ACTION_POINTER_DOWN|second;
+            if (i==11) action=MotionEvent.ACTION_POINTER_UP|second;
+            if (i==12) action=MotionEvent.ACTION_UP;
+            float progress=Math.min(1,Math.max(0,(i-1)/10f));
+            float radius=from+(to-from)*progress;
+            for (int j=0;j<2;j++) {
+                points[j].x=x+dx*progress+(j==0?-radius:radius);
+                points[j].y=y+dy*progress;
+            }
+            int count=i==0 || i==12 ? 1 : 2;
+            inject(ui,MotionEvent.obtain(down,down+15*i,action,count,ids,points,0,0,
+                1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0));
+        }
     }
     @Override public void onStart() {
         int x=Integer.parseInt(args.getString("x"));
         int from=Integer.parseInt(args.getString("from"));
         int to=Integer.parseInt(args.getString("to"));
         String mode=args.getString("mode");
+        if ("pinch".equals(mode)) {
+            pinch(getUiAutomation(),x,Integer.parseInt(args.getString("y")),from,to,
+                Integer.parseInt(args.getString("dx")),Integer.parseInt(args.getString("dy")));
+            finish(Activity.RESULT_OK,new Bundle());
+            return;
+        }
         boolean stop="stop".equals(mode);
         if (!stop && !"coast".equals(mode) && !"sparse".equals(mode))
             throw new IllegalArgumentException("Unsupported test gesture");

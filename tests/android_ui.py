@@ -141,6 +141,27 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/moved':
             self.server.moved.set()
             body = b'ok'
+        elif self.path == '/pinch':
+            self.server.pinch_visits += 1
+            body = b'''<!doctype html><meta charset=utf-8>
+              <style>body{margin:0;background:#008877}
+                #hit{position:absolute;left:47vw;top:50vh;width:5vw;height:6vh;background:#df4422}
+              </style><div id="hit"></div>
+              <script>
+                const v=window.visualViewport;
+                let taps=0,hits=0,timer;
+                function report(){
+                  document.title='Lens-'+[v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop,taps,hits]
+                    .map(Math.round).join('-');
+                }
+                function moved(){
+                  document.title='Changing';
+                  clearTimeout(timer);timer=setTimeout(report,250);
+                }
+                v.onresize=v.onscroll=window.onresize=window.onscroll=moved;
+                document.onclick=e=>{++taps;if(e.target.id==='hit')++hits;report()};
+                report();
+              </script>'''
         elif self.path == '/scroll':
             self.server.scroll_visits += 1
             body = b'''<!doctype html><meta charset=utf-8>
@@ -288,7 +309,7 @@ def profile_round_trip():
     print('Imported profile survived restart and reopened the restored bookmark', flush=True)
 
 
-def screen(landscape, *, painted=True):
+def screen(landscape, *, painted=True, sample=None):
     # Only this ephemeral Actions AVD is captured. Retain no image. Check the
     # actual composited pixel independently of the browser's title callback.
     end = monotonic() + 24
@@ -298,7 +319,7 @@ def screen(landscape, *, painted=True):
         width, height, fmt = struct.unpack_from('<III', data)
         header = len(data) - width*height*4
         assert fmt in (1, 2) and header in (12, 16), (width, height, fmt, header)
-        x, y = width//2, height//2
+        x, y = sample or (width//2, height//2)
         rgb = struct.unpack_from('3B', data, header+4*(y*width+x))
         if (width > height) == landscape and (not painted or
                 all(abs(a-b) <= 3 for a,b in zip(rgb, (223, 68, 34)))):
@@ -362,6 +383,74 @@ def memory(label):
         print('AVD proportional swap unavailable', label, flush=True)
     print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
     return sum(samples.values())
+
+
+def pinch_page(server):
+    assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
+    server.pinch_visits = 0
+    url = 'http://127.0.0.1:8765/pinch'
+    visit(url)
+
+    def read(label):
+        title = find('·  Lens-', 35).get('text')
+        state = tuple(map(int, title.split('Lens-', 1)[1].split('-')))
+        print(label, 'scale/1000, width, height, left, top, taps, hits:', state, flush=True)
+        return state
+
+    initial = read('Original')
+    scale, w, h, left, top, taps, hits = initial
+    assert scale == 1000 and left == top == taps == hits == 0, initial
+    # The 48 dp visit button is centered inside a 56 dp toolbar. The
+    # navigation buttons fill the lower toolbar down to the bottom inset.
+    _, a, _, b = map(int, re.findall(r'\d+', find('访问').get('bounds')))
+    start = b+round((b-a)/12)
+    bottom = int(re.findall(r'\d+', find('后退').get('bounds'))[1])
+    width = 2*int(screen(False, painted=False)[0])
+    height = bottom-start
+    assert abs(width/height-w/h) < .01, (width, height, initial)
+    x, y = round(width*.37), start+round(height*.43)
+    radius = width//9
+
+    def pinch(before, after, dx=0, dy=0):
+        result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', 'pinch',
+                     '-e', 'x', str(x), '-e', 'y', str(y), '-e', 'dx', str(dx), '-e', 'dy', str(dy),
+                     '-e', 'from', str(before), '-e', 'to', str(after), keyboard+'/.TestSwipe')
+        assert 'INSTRUMENTATION_CODE: -1' in result, result
+
+    pinch(radius, 2*radius)
+    enlarged = read('Spread')
+    assert abs(enlarged[0]-2000) < 30 and enlarged[5:] == (0, 0), enlarged
+    viewport.check_zoom((w, h), enlarged[1:3], 200)
+    assert abs(enlarged[3]-w*.37/2) <= 3 and abs(enlarged[4]-h*.43/2) <= 3, enlarged
+    # This document target is away from the focal point. Verify the actual
+    # compositor output and the coordinate mapping of a subsequent click.
+    point = round(width*.62), start+round(height*.63)
+    screen(False, sample=point)
+    adb('shell', 'input', 'tap', *map(str, point))
+    clicked = read('Tapped zoomed target')
+    assert clicked[:5] == enlarged[:5] and clicked[5:] == (1, 1), clicked
+    tap(find('菜单'))
+    find('缩放 · 100%')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    find('·  Mini Browser')
+    visit(url)
+    assert read('Unscaled second tab') == initial
+    tap(find('标签页'))
+    tap(find('1  ·  Lens-'))
+    assert read('Restored first tab') == clicked
+    distance = height//6
+    adb('shell', 'input', 'swipe', str(x), str(y+distance), str(x), str(y), '1100')
+    panned = read('One finger pan')
+    assert panned[:4] == clicked[:4] and panned[5:] == clicked[5:]
+    assert .8*h/12 <= panned[4]-clicked[4] <= 1.25*h/12, panned
+    pinch(2*radius, radius)
+    restored = read('Pinch closed')
+    assert abs(restored[0]-1000) <= 5 and max(restored[3:5]) <= 2, restored
+    viewport.check_zoom((w, h), restored[1:3], 100)
+    assert restored[5:] == (1, 1) and server.pinch_visits == 2
+    print('Pinch focus, rendered target, hit test, tab isolation, panning and reset verified', flush=True)
 
 
 def scroll_page(server):
@@ -1237,6 +1326,10 @@ try:
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'pinch':
+            pinch_page(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'scroll':
             scroll_page(server)
             server.shutdown()
