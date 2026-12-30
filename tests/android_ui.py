@@ -1134,6 +1134,55 @@ def reader_profile():
                     assert find('android.widget.EditText').get('text') == url
 
 
+def storage_contention_check():
+    import storage_contention
+    from storage_limits import warning
+    with storage_contention.site() as store:
+        adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+        origin = 'http://127.0.0.1:8767/'
+
+        def heading(label):
+            title = find(label, 45, stop='Race-error-').get('text')
+            print('Android quota race', title, flush=True)
+            return title
+
+        def switch(index, expected):
+            tap(find('标签页'))
+            item = find(f'{index}  ·  ', 15, stop='Race-error-')
+            assert item.get('text').endswith(expected), item.attrib
+            tap(item)
+            assert heading(expected).endswith('0.1.0-dev  ·  '+expected)
+            assert processes() == current
+
+        visit(origin+'left')
+        heading('Armed-left')
+        pair = new_tab()
+        visit(origin+'right')
+        heading('Claim-right')
+        assert all(event.wait(15) for event in store.claims.values())
+        tap(find('标签页'))
+        tap(find('新建标签页'))
+        find('·  Mini Browser', 100)
+        current = processes()
+        assert current == dict(pair, page2=current['page2'])
+        visit(origin+'inspect')
+        title = heading('Saved-')
+        winner = title.split('Saved-')[-1]
+        assert winner in store.claims and warning not in title
+        for index, side in enumerate(('left', 'right'), 1):
+            prefix = '' if side == winner else warning+'  ·  '
+            switch(index, prefix+'Claim-'+side)
+        print('Android quota race saved', winner, 'only the other tab warned', flush=True)
+        store.winner = winner
+        store.release.set()
+        assert warning not in heading('Merged-right')
+        switch(1, 'Merged-left')
+        reopen()
+        visit(origin+'restart')
+        assert warning not in heading('Verified-restart')
+        print('Android automatic quota retry, storage events and restart verified', flush=True)
+
+
 def storage_limits_check():
     import storage_limits
     with storage_limits.paired((8767, 8766)) as (store, frame):
@@ -2028,6 +2077,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'contention':
+            storage_contention_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'limits':
             storage_limits_check()
             server.shutdown()

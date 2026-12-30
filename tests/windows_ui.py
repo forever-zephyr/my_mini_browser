@@ -667,6 +667,70 @@ if sys.argv[2:] == ['visibility']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['contention']:
+    import storage_contention
+    from storage_limits import warning
+    from windows_startup import running
+    with page_directory() as temp, storage_contention.site() as store:
+        def heading(label):
+            wait(label, lambda: label in text(main) or 'Race-error-' in text(main))
+            caption = text(main)
+            print('Win32 quota race', ascii(caption), flush=True)
+            assert label in caption, ascii(caption)
+            return caption
+
+        def visit_tab(stage, expected):
+            url = f'http://127.0.0.1:{store.server_port}/{stage}'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            caption = heading(expected)
+            assert text(field) == url
+            return caption
+
+        def add_tab():
+            post(user.GetDlgItem(main, 111), BM_CLICK)
+            wait('new tab', lambda: '新标签页' in text(main))
+            return wait('new page process', visible_page)
+
+        def cycle(process, expected, unsaved=False):
+            post(main, 0x111, 113)
+            wait('tab switch', lambda: visible_page() == process)
+            assert (warning in heading(expected)) == unsaved
+
+        for first_visit in (True, False):
+            with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first page process', visible_page)
+                if first_visit:
+                    visit_tab('left', 'Armed-left')
+                    second = add_tab()
+                    visit_tab('right', 'Claim-right')
+                    assert all(event.wait(10) for event in store.claims.values())
+                    third = add_tab()
+                    assert len({first, second, third}) == 3
+                    title = visit_tab('inspect', 'Saved-')
+                    winner = title.split('Saved-')[-1]
+                    assert winner in store.claims and warning not in title
+                    path, = (Path(temp)/'MyMiniBrowser'/'LocalStorage').glob('*.localsto')
+                    assert path.stat().st_size == 10*1024**2+32
+                    cycle(first, 'Claim-left', winner != 'left')
+                    cycle(second, 'Claim-right', winner != 'right')
+                    print('Win32 quota race saved', winner, 'only the other tab warned', flush=True)
+                    store.winner = winner
+                    store.release.set()
+                    wait('merged without warning', lambda: 'Merged-right' in text(main) and warning not in text(main))
+                    cycle(third, 'Saved-'+winner)
+                    cycle(first, 'Merged-left')
+                    assert path.stat().st_size == 10*1024**2+30
+                else:
+                    assert warning not in visit_tab('restart', 'Verified-restart')
+                    print('Win32 automatic quota retry, storage events and restart verified', flush=True)
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['limits']:
     import msvcrt
     import storage_limits

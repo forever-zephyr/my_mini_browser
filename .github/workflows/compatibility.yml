@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Run browsing, WebSocket, storage, storage limits, preferences, visibility or keyboard checks (last two Windows only)
+        description: Browsing, WebSocket, storage, limits or preferences. Contention, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, limits, preferences, visibility, keyboard]
+        options: [standard, websocket, storage, limits, preferences, contention, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard'
+      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention'
         run: |
-          echo 'Select Windows for the visibility and keyboard checks.'
+          echo 'Select Windows for contention, visibility and keyboard checks. Linux quota races run under limits.'
           exit 1
       - uses: actions/checkout@v4
         with:
@@ -138,6 +138,9 @@ jobs:
       - name: Check Web Storage quota, failed commit and recovery
         if: inputs.suite == 'limits'
         run: python tests/windows_ui.py MyMiniBrowser.exe limits
+      - name: Check concurrent tabs at the storage quota and automatic retry
+        if: inputs.suite == 'contention'
+        run: python tests/windows_ui.py MyMiniBrowser.exe contention
       - name: Verify first-party preferences in the Windows browser
         if: inputs.suite == 'preferences'
         run: python tests/windows_ui.py MyMiniBrowser.exe preferences
