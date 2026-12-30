@@ -601,20 +601,48 @@ def scroll_page(server):
 
 
 def retry_cold_start():
-    # Test-only PageService exits after binding, before the engine is ready.
-    # The host must wait for the user, then reopen the built-in home page.
-    find('页面已退出', 65)
-    assert find('android.widget.EditText').get('text') in ('', '输入网址')
-    host = processes()['host']
+    # The first service exits before receiving any navigation. No tap or
+    # process restart from the test is allowed to recover the start page.
+    host = adb('shell', 'pidof', package)
+    find('0.1.0-dev  ·  Mini Browser', 120, stop='页面已退出')
     log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
-    victim, = re.findall(r'Test exit before ready pid (\d+)', log)
-    assert 'Engine ready in slot 0' not in log and log.count('Binding page slot 0') == 1
-    tap(find('重新访问', button=True))
-    find('0.1.0-dev  ·  Mini Browser', 100)
+    victim, = re.findall(r'Test exit PageService before ready pid (\d+)', log)
+    assert log.count('Restarting page slot 0 before ready') == 1
+    assert log.count('Engine ready in slot 0') == 1 and log.count('Binding page slot 0') == 2
     current = processes()
     assert set(current) == {'host', 'page0'} and current['host'] == host and current['page0'] != victim
     assert find('标签页').get('text') == '1'
     print('Cold start retry kept host', host, 'and replaced first page', victim, current['page0'], flush=True)
+
+
+def repeated_start_failure(server, initial):
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    find('连续两次启动失败', 90)
+    find('重新访问', button=True)
+    assert processes() == initial and server.recoveries == 1
+    log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
+    assert log.count('Test exit Third before ready pid') == 2
+    assert log.count('Binding page slot 2') == 2 and log.count('Restarting page slot 2 before ready') == 1
+    assert 'Engine ready in slot 2' not in log
+    # A user navigation starts a fresh attempt. Lose that process as well,
+    # then verify that only its replacement receives the pending URL.
+    visit('http://127.0.0.1:8765/recover')
+    find('·  Visit-2', 120, stop='连续两次启动失败')
+    log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
+    victims = re.findall(r'Test exit Third before ready pid (\d+)', log)
+    assert len(set(victims)) == 3 and log.count('Restarting page slot 2 before ready') == 2
+    assert log.count('Binding page slot 2') == 4 and log.count('Engine ready in slot 2') == 1
+    current = processes()
+    assert current == dict(initial, page2=current['page2']) and current['page2'] not in victims
+    tap(find('标签页'))
+    tap(find('1  ·  Session-1'))
+    find('·  Session-1')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Session-2')
+    assert server.rotations == 1 and server.recoveries == 2 and processes() == current
+    print('Two startup exits stopped at the retry limit. New target requested once, existing tabs retained',
+          victims, current, flush=True)
 
 
 def slow_start(server):
@@ -656,6 +684,7 @@ def slow_start(server):
     find('·  Session-1')
     assert processes() == current and server.recoveries == server.rotations == 1
     print('Slow engine startup verified in', elapsed[0], 'ms, both tabs active', current, flush=True)
+    repeated_start_failure(server, current)
 
 
 def recovery(server):
@@ -679,6 +708,8 @@ def recovery(server):
     assert adb('shell', 'pidof', package+':page1') == victim
     adb('shell', 'kill', '-9', victim)
     find('页面已退出', 25)
+    log = adb('logcat', '-d', '--pid', initial['host'], 'MiniBrowser:I', '*:S')
+    assert 'Restarting page slot 1 before ready' not in log.split('Engine ready in slot 1')[-1]
     assert find('android.widget.EditText').get('text') == url
     tap(find('标签页'))
     tap(find('1  ·  Session-1'))

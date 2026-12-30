@@ -21,12 +21,15 @@ service = Path("android/PageService.java").read_text()
 if sys.argv[2] == "startup":
     anchor = "                    Browser.start("
     assert service.count(anchor) == 1
-    # The first engine thread returns through the service's normal finally
-    # block. The marker survives process death so manual retry can succeed.
-    service = service.replace(anchor, """                    if (getClass()==PageService.class) {
+    # Return through the service's normal finally block. Only the disposable
+    # copy uses files to count attempts across process deaths. The third tab
+    # fails twice, then fails once more after a new user navigation.
+    service = service.replace(anchor, """                    int exits=getClass()==PageService.class?1:this instanceof Third?3:0;
+                    for (int i=0;i<exits;i++) {
+                        String marker="test-start-"+getClass().getName()+"-"+i;
                         try {
-                            if (new java.io.File(getFilesDir(),"test-first-start").createNewFile()) {
-                                android.util.Log.i("MiniBrowser","Test exit before ready pid "+android.os.Process.myPid());
+                            if (new java.io.File(getFilesDir(),marker).createNewFile()) {
+                                android.util.Log.i("MiniBrowser","Test exit "+getClass().getSimpleName()+" before ready pid "+android.os.Process.myPid());
                                 return;
                             }
                         } catch (IOException error) { throw new IllegalStateException(error); }

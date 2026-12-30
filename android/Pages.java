@@ -36,7 +36,8 @@ final class Pages {
 
     final class Tab implements ServiceConnection, IBinder.DeathRecipient {
         final int slot;
-        final long id=++generation;
+        final long id;
+        final boolean secondAttempt;
         final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
         final Runnable timeout=this::expired;
         final long created=SystemClock.elapsedRealtime();
@@ -51,7 +52,18 @@ final class Pages {
 
         Tab(int index,String target) {
             slot=index;
+            id=++generation;
+            secondAttempt=false;
             pending=url=target;
+        }
+        // No navigation, input or attachment has reached the first engine.
+        // Keep the UI identity and latest target, but use a new connection,
+        // inbox and timeout so late callbacks cannot complete this attempt.
+        private Tab(Tab first) {
+            slot=first.slot;
+            id=first.id;
+            secondAttempt=true;
+            pending=url=first.pending;
         }
         void bind() {
             ui.postDelayed(timeout,45000);
@@ -80,7 +92,8 @@ final class Pages {
         }
         String startupPhase() {
             if (previous!=null) return "等待上一页退出";
-            return service==null?"连接页面服务":ready?"加载内置首页":"启动浏览内核";
+            if (ready) return "加载内置首页";
+            return (secondAttempt?"重新":"")+(service==null?"连接页面服务":"启动浏览内核");
         }
         void expired() {
             String phase=startupPhase();
@@ -104,6 +117,25 @@ final class Pages {
             ready=false;
         }
         void lost() {
+            int index=tabs.indexOf(this);
+            if (dead || index<0) return;
+            // The first STATE enables navigation. Never replay a request
+            // after that point, even if the reply to a send was lost.
+            if (!ready && bound && service!=null && !secondAttempt) {
+                android.util.Log.w("MiniBrowser","Restarting page slot "+slot+" before ready after "+
+                    (SystemClock.elapsedRealtime()-created)+" ms");
+                release();
+                Tab next=new Tab(this);
+                tabs.set(index,next);
+                if (selected==this) selected=next;
+                dirty=true;
+                next.bind();
+                return;
+            }
+            if (!ready && secondAttempt) {
+                failed("页面已退出","浏览内核连续两次启动失败，请重新访问。");
+                return;
+            }
             failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
         }
         boolean canSleep() {
