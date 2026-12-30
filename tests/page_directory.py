@@ -19,7 +19,10 @@ def page_directory(parent=None):
             # access to this new directory before creating its test files.
             identity = subprocess.check_output(["whoami", "/user", "/fo", "csv", "/nh"])
             sid, = re.findall(rb"S-1-[0-9-]+", identity)
-            subprocess.run(["icacls", root, "/grant", "*"+sid.decode("ascii")+":(OI)(CI)M"],
+            # On a fresh NTFS volume the root's default ACL differs from a
+            # private user profile. Do not inherit any shared volume grants.
+            acl = ["/inheritance:r"] if parent is not None else []
+            subprocess.run(["icacls", root, *acl, "/grant", "*"+sid.decode("ascii")+":(OI)(CI)M"],
                            check=True, stdout=subprocess.DEVNULL)
         yield root
 
