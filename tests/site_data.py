@@ -104,6 +104,7 @@ try {
 live_document = r'''<!doctype html><meta charset=utf-8><script>
 const stage = "STAGE";
 const key = "当前页码";
+const turns = TURNS;
 try {
   const local = window.localStorage, session = window.sessionStorage;
   const value = () => local.getItem(key);
@@ -113,28 +114,34 @@ try {
     if (local.length !== (first ? 0 : 1) || value() !== (first ? null : "0"))
       throw new Error("seed");
     session.setItem("owner", stage);
-    let next = first ? 1 : 2;
+    let next = first ? 1 : 2, failed = false;
     addEventListener("storage", e => {
+      if (failed) return;
       if (e.url !== location.origin+"/"+peer || e.storageArea !== local || e.key !== key ||
           e.oldValue !== String(next-1) || e.newValue !== String(next) || value() !== e.newValue ||
-          session.getItem("owner") !== stage || next > 40) {
+          session.getItem("owner") !== stage || next > turns) {
+        failed = true;
         document.title = "Storage-error-turn-"+next;
         return;
       }
-      if (next < 40) local.setItem(key, String(next+1));
-      if (next >= 39) document.title = "Storage-"+stage+"-done";
+      if (next < turns) local.setItem(key, String(next+1));
+      if (next >= turns-1) document.title = "Storage-"+stage+"-done";
+      else if ((next + Number(first)) % 128 === 0) document.title = "Storage-"+stage+"-at-"+next;
       next += 2;
     });
     local.setItem(key, first ? "0" : "1");
     document.title = "Storage-"+stage;
+  } else if (stage === "checkpoint") {
+    if (value() !== String(turns) || local.length !== 1 || session.length !== 0) throw new Error("checkpoint");
+    document.title = "Storage-checkpoint-"+turns;
   } else if (stage === "winner") {
     if (!["a","b"].includes(value()) || session.getItem("owner") !== null) throw new Error("restart");
     document.title = "Storage-winner-"+value();
   } else {
     const writer = stage.slice(-1);
     const peer = writer === "a" ? "b" : "a";
-    if (value() !== "40" || session.getItem("owner") !== "turn-"+writer) throw new Error("old");
-    // Both independent pages have read 40 before either can replace it.
+    if (value() !== String(turns) || session.getItem("owner") !== "turn-"+writer) throw new Error("old");
+    // Both independent pages have read the final value before either can replace it.
     const ready = new XMLHttpRequest();
     ready.open("GET", "/ready", false);
     ready.send();
@@ -158,7 +165,7 @@ class Site(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        live = self.path in ('/turn-a', '/turn-b', '/race-a', '/race-b', '/winner')
+        live = self.path in ('/turn-a', '/turn-b', '/checkpoint', '/race-a', '/race-b', '/winner')
         if not live and self.path not in ('/write', '/seed', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
                              '/left', '/right', '/both', '/special', '/remove', '/manage', '/observe'):
             return self.send_error(404)
@@ -168,7 +175,8 @@ class Site(BaseHTTPRequestHandler):
         elif stage == 'write' and self.server.visits:
             stage = 'reload'
         self.server.visits.append(stage)
-        body = (live_document if live else document).replace('STAGE', stage).encode()
+        page = live_document.replace('TURNS', str(self.server.turns)) if live else document
+        body = page.replace('STAGE', stage).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -178,8 +186,10 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def site(host='127.0.0.1'):
+def site(host='127.0.0.1', *, turns=40):
+    assert isinstance(turns, int) and turns >= 2 and turns % 2 == 0
     with ThreadingHTTPServer((host, 0), Site) as server:
+        server.turns = turns
         server.visits = []
         server.barrier = Barrier(2)
         Thread(target=server.serve_forever, daemon=True).start()

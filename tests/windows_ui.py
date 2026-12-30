@@ -1406,7 +1406,9 @@ if sys.argv[2:] == ['limits']:
     sys.exit(0)
 
 
-if sys.argv[2:] == ['storage']:
+if sys.argv[2:] in (['storage'], ['storage-long']):
+    endurance = sys.argv[2] == 'storage-long'
+    turns = 4096 if endurance else 40
     reject_invalid_lock('.mmb-cookies.lock', linked=False)
     reject_invalid_lock('.mmb-data.lock', linked=True)
     import site_data
@@ -1537,7 +1539,7 @@ if sys.argv[2:] == ['storage']:
 
     # Keep both documents open. A read after a process restart alone cannot
     # show whether a cached StorageArea received the other window's event.
-    with page_directory() as temp, site_data.site() as store, ExitStack() as hosts:
+    with page_directory() as temp, site_data.site(turns=turns) as store, ExitStack() as hosts:
         def open_host():
             global app, main, field
             app = hosts.enter_context(running(executable, temp, temp))
@@ -1601,10 +1603,24 @@ if sys.argv[2:] == ['storage']:
         # Retire the clear-only observer before the other host starts writing.
         use_host(c, 'empty')
         use_host(b, 'turn-a')
+        if endurance:
+            from windows_storage import observe
+            pages = []
+            for host in (b, c):
+                use_host(host)
+                pages.append(page_handle(hosts, host[3]))
         use_host(c, 'turn-b')
+        if endurance:
+            observe((b, c), turns, text, use_host)
+            assert all(kernel.WaitForSingleObject(handle, 0) == 258 for handle in pages)  # WAIT_TIMEOUT
         use_host(b, event='turn-a-done')
         use_host(c, event='turn-b-done')
-        print('Win32 forty alternating events verified with exact old and new values', flush=True)
+        print('Win32', turns, 'alternating events verified with exact old and new values', flush=True)
+        reader = open_host()
+        use_host(reader, 'checkpoint', event='checkpoint-'+str(turns))
+        post(reader[1], WM_CLOSE)
+        assert reader[0].wait(timeout=15) == 0
+        print('A fresh browser read the committed value', turns, 'with empty session storage', flush=True)
         for host, writer in ((b, 'a'), (c, 'b')):
             use_host(host)
             url = f'http://127.0.0.1:{store.server_port}/race-{writer}'
@@ -1630,7 +1646,8 @@ if sys.argv[2:] == ['storage']:
         assert app.wait(timeout=15) == 0
         assert store.visits[:12] == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear',
                                     'manage', 'observe', 'empty', 'turn-a', 'turn-b']
-        assert sorted(store.visits[12:14]) == ['race-a', 'race-b'] and store.visits[14:] == ['winner']
+        assert store.visits[12] == 'checkpoint'
+        assert sorted(store.visits[13:15]) == ['race-a', 'race-b'] and store.visits[15:] == ['winner']
         print('Win32 independent same-key edits converged and survived restart', flush=True)
         print('Win32 cross-window write, update, delete, clear and replacement host verified without reload', flush=True)
 

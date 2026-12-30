@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, forms, storage or preferences. Accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, forms, storage or preferences. Storage-long, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
+        options: [standard, websocket, storage, storage-long, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["accounts","visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
+      - if: contains(fromJSON('["storage-long","accounts","visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -134,7 +134,7 @@ jobs:
   desktop:
     if: inputs.platform == 'windows'
     runs-on: windows-2022
-    timeout-minutes: 10
+    timeout-minutes: ${{ inputs.suite == 'storage-long' && 20 || 10 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -162,6 +162,9 @@ jobs:
       - name: Verify Web Storage after a reload, second tab and restart
         if: inputs.suite == 'storage'
         run: python tests/windows_ui.py MyMiniBrowser.exe storage
+      - name: Verify 4096 alternating edits in two live browser windows
+        if: inputs.suite == 'storage-long'
+        run: python tests/windows_ui.py MyMiniBrowser.exe storage-long
       - name: Build the account and storage notification checks
         if: inputs.suite == 'accounts' && github.ref == 'refs/heads/main'
         shell: cmd
