@@ -9,8 +9,8 @@ import sys
 
 
 @contextmanager
-def page_directory():
-    with TemporaryDirectory() as root:
+def page_directory(parent=None):
+    with TemporaryDirectory(dir=parent) as root:
         if sys.platform == "win32":
             if os.environ.get("GITHUB_ACTIONS") != "true":
                 raise RuntimeError("Use a disposable Windows Actions runner")

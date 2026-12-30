@@ -891,11 +891,16 @@ if sys.argv[2:] == ['contention']:
     sys.exit(0)
 
 
-if sys.argv[2:] == ['closeguard']:
+if sys.argv[2:] in (['closeguard'], ['diskfull']):
     import msvcrt
     import storage_limits
     from windows_startup import running
-    with page_directory() as temp, storage_limits.site() as store:
+    volume = None
+    if sys.argv[2] == 'diskfull':
+        volume = Path(os.environ['MMB_TEST_VOLUME'])
+        assert os.path.ismount(volume) and volume == Path(volume.anchor)
+        assert 64*1024**2 < shutil.disk_usage(volume).total <= 128*1024**2
+    with page_directory(volume) as temp, storage_limits.site() as store:
         folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
 
         def heading(stage, warning=''):
@@ -933,6 +938,45 @@ if sys.argv[2:] == ['closeguard']:
             wait('dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
         pending = storage_limits.warning
+        if volume:
+            for stage in ('seed', 'large', 'read-large'):
+                with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                    main = find(None, 'MiniBrowserHost', '新标签页')
+                    field = find(main, 'Edit', '')
+                    first = wait('first renderer', visible_page)
+                    if stage == 'large':
+                        path, = folder.glob('*.localsto')
+                        before, files = path.read_bytes(), set(folder.iterdir())
+                        assert 0 < len(before) < 1024
+                        reserve = Path(temp)/'reserved'
+                        block = os.urandom(1024**2)
+                        with reserve.open('xb') as stream:
+                            amount = shutil.disk_usage(temp).free//len(block) - 3
+                            assert 8 < amount < 128
+                            for _ in range(amount):
+                                stream.write(block)
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                        free = shutil.disk_usage(temp).free
+                        print('Win32 NTFS free bytes before 6 MiB replacement', free, flush=True)
+                        assert 0 < free < 4*1024**2
+                        visit_guard(stage, pending)
+                        assert path.read_bytes() == before and set(folder.iterdir()) == files
+                        choose(close_prompt(True), '重试保存')
+                        heading(stage, pending+'，重试失败')
+                        assert path.read_bytes() == before and set(folder.iterdir()) == files
+                        reserve.unlink()
+                        choose(close_prompt(True), '重试保存')
+                        heading(stage)
+                        assert visible_page() == first and set(folder.iterdir()) == files
+                        assert path.stat().st_size == 6*1024**2+20
+                    else:
+                        visit_guard(stage)
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=15) == 0
+            assert store.visits == ['seed', 'large', 'read-large']
+            print('Win32 NTFS old file, temporary cleanup, same-page retry and restart verified', flush=True)
+            sys.exit(0)
         for trial in range(3):
             with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
                 main = find(None, 'MiniBrowserHost', '新标签页')

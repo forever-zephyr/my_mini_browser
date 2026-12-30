@@ -72,7 +72,10 @@ async function exercise() {
   const key = "草稿", mark = "📒";
   const size = 5 * 1024 * 1024 - key.length - mark.length - "pad".length;
   // Keys and values count UTF-16 code units, even for Latin-1 strings.
-  if (stage === "guard") {
+  if (stage === "seed") {
+    check(local.length === 0, "fresh");
+    local.setItem(key, "saved");
+  } else if (stage === "guard") {
     check(local.length === 0, "fresh");
     local.setItem("marker", "original");
     document.title = "Limit-guard";
@@ -212,7 +215,7 @@ class Limits(BaseHTTPRequestHandler):
                              '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
                              '/winner-left', '/winner-right', '/both', '/idle', '/idle-read',
                              '/frame-idle', '/frame-idle-read', '/guard', '/draft', '/guard-read',
-                             '/discard', '/quit'):
+                             '/discard', '/quit', '/seed'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)

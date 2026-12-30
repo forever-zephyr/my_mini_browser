@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, closeguard, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, closeguard, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention' || matrix.suite == 'embeds' || matrix.suite == 'closeguard'
+      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","diskfull"]'), matrix.suite)
         run: |
-          echo 'Select Windows for embeds, contention, closeguard, visibility and keyboard checks. Linux quota races run under limits.'
+          echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
       - uses: actions/checkout@v4
         with:
@@ -168,6 +168,9 @@ jobs:
       - name: Exercise tab close and exit while website data cannot be saved
         if: inputs.suite == 'closeguard'
         run: python tests/windows_ui.py MyMiniBrowser.exe closeguard
+      - name: Verify partial storage writes and retry on a disposable NTFS volume
+        if: inputs.suite == 'diskfull'
+        run: ./tests/windows_diskfull.ps1
       - name: Check cookie access across frame trees, credential modes and redirects
         if: inputs.suite == 'cookiecontext'
         run: python tests/windows_ui.py MyMiniBrowser.exe cookiecontext
