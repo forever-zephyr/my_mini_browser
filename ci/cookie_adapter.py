@@ -13,7 +13,8 @@ def prepare(root):
             raise ValueError(f"Review the cookie adapter at {old[:60]}")
         source = source.replace(old, new)
 
-    replace("namespace mbnet {", """#include "net/cookies/canonical_cookie.h"
+    replace("namespace mbnet {", """#include <map>
+#include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_util.h"
 #include "net/cookies/parsed_cookie.h"
 #include "services/network/public/cpp/resource_request.h"
@@ -44,9 +45,8 @@ namespace mbnet {""")
     if (curl_easy_setopt(handle, CURLOPT_SHARE, m_curlShareHandle) == CURLE_OK) {
         WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
         syncProfile(handle);
-        if (mayUpdateCookie(handle, *entry, url.ProtocolIs("https"), false) &&
-            curl_easy_setopt(handle, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK)
-            syncProfile(handle);
+        if (mayUpdateCookie(handle, *entry, url.ProtocolIs("https"), false))
+            storeCookie(handle, line, *entry);
     }
     curl_easy_cleanup(handle);""")
     replace("if (domainMatch(domain, info->url.Host().Utf8()))",
@@ -123,12 +123,45 @@ static std::string getDefaultCookiesFullpath()
     # subresource conversion. The parent document supplies the ancestor chain.
     path = root / "content/renderer/WebLocalFrameClientImpl.cpp"
     source = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+    replace('#include "content/renderer/WebLocalFrameClientImpl.h"',
+            '#include "content/renderer/WebLocalFrameClientImpl.h"\n'
+            '#include "third_party/blink/public/platform/web_security_origin.h"')
+    # A native address entry otherwise inherits the old document's origin
+    # from WebLocalFrameImpl::Load. Keep the marker out of the HTTP headers.
+    replace("void setRequestHead(blink::WebLocalFrame* webFrame, blink::WebURLRequest& request)",
+            """void markHostNavigation(blink::WebURLRequest& request)
+{
+    auto data = base::MakeRefCounted<mbnet::WebURLRequestExtraDataWrap>();
+    data->set_transition_type(ui::PAGE_TRANSITION_TYPED);
+    request.SetURLRequestExtraData(data);
+}
+
+void setRequestHead(blink::WebLocalFrame* webFrame, blink::WebURLRequest& request)""")
+    replace("    req.SetURLRequestExtraData(extraData);", """    const auto& oldData = req.GetURLRequestExtraData();
+    if (oldData) extraData->set_transition_type(oldData->transition_type());
+    req.SetURLRequestExtraData(extraData);""")
     replace("    request->method = info->url_request.HttpMethod().Utf8();", """    request->method = info->url_request.HttpMethod().Utf8();
     request->is_outermost_main_frame = frame->IsOutermostMainFrame();
-    if (auto* parent = frame->Parent(); parent && parent->IsWebLocalFrame()) {
+    if (request->is_outermost_main_frame) {
+        const auto& data = info->url_request.GetURLRequestExtraData();
+        const auto origin = info->url_request.RequestorOrigin();
+        // Only the exact, unqualified native marker is a direct entry.
+        if ((data && static_cast<int>(data->transition_type()) == static_cast<int>(ui::PAGE_TRANSITION_TYPED)) ||
+            (origin.IsNull() && info->frame_load_type == blink::WebFrameLoadType::kBackForward))
+            request->site_for_cookies = ::net::SiteForCookies::FromUrl(request->url);
+        else if (!origin.IsNull())
+            request->site_for_cookies = ::net::SiteForCookies::FromOrigin(static_cast<::url::Origin>(origin));
+    } else if (auto* parent = frame->Parent(); parent && parent->IsWebLocalFrame()) {
         const auto document = parent->ToWebLocalFrame()->GetDocument();
         if (!document.IsNull()) request->site_for_cookies = document.SiteForCookies();
     }""")
+    path.write_bytes(source.encode("latin1"))
+    path = root / "content/browser/MbWebview.cpp"
+    source = path.read_bytes().decode("latin1")
+    replace("    setRequestHead((blink::WebLocalFrame*)navigationControl, urlRequest);",
+            """    setRequestHead((blink::WebLocalFrame*)navigationControl, urlRequest);
+    extern void markHostNavigation(blink::WebURLRequest&);
+    markHostNavigation(urlRequest);""")
     path.write_bytes(source.encode("latin1"))
     return name
 

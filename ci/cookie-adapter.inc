@@ -1,13 +1,59 @@
 // This fragment is inserted inside namespace mbnet. Both document.cookie and
 // HTTP must use the same host-only flag, path and expiry in curl's shared jar.
-static void (*profileSync)(void*) = nullptr;
-extern "C" void mmbCookieProfile(void (*sync)(void*)) { profileSync = sync; }
+// The profile jar never sends requests itself. curl has no SameSite column,
+// so keep the policy alongside each complete serialized row, under the same
+// recursive cookie lock. Unknown or legacy records are same-site only.
+using CookiePolicy = char (*)(const char*, char);
+using CookieSync = void (*)(void*, CookiePolicy);
+static CookieSync profileSync = nullptr;
+extern "C" void mmbCookieProfile(CookieSync sync) { profileSync = sync; }
+
+static auto& cookiePolicies()
+{
+    static auto* records = new std::map<std::string, char>;
+    return *records;
+}
+
+static char cookiePolicy(const char* line, char mode)
+{
+    auto& records = cookiePolicies();
+    if (mode) {
+        records[line] = mode;
+        return mode;
+    }
+    auto found = records.find(line);
+    return found == records.end() ? 'S' : found->second;
+}
 
 static void syncProfile(CURL* handle)
 {
-    if (!profileSync) return;
     WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
-    profileSync(handle);
+    if (profileSync) profileSync(handle, cookiePolicy);
+    // Retire replaced values and expired session records even for a transient
+    // jar. Amortize the extra enumeration over a batch of new records.
+    static size_t nextSweep = 64;
+    auto& records = cookiePolicies();
+    if (records.size() < nextSweep) return;
+    curl_slist* list = nullptr;
+    if (curl_easy_getinfo(handle, CURLINFO_COOKIELIST, &list) != CURLE_OK) return;
+    std::map<std::string, char> live;
+    for (auto* item = list; item; item = item->next)
+        live.emplace(item->data, cookiePolicy(item->data, 0));
+    curl_slist_free_all(list);
+    records.swap(live);
+    nextSweep = records.size() + 64;
+}
+
+static void storeCookie(CURL* handle, const std::string& line, const ::net::CanonicalCookie& entry)
+{
+    using Mode = ::net::CookieSameSite;
+    const char mode = entry.SameSite() == Mode::STRICT_MODE ? 'S' :
+                      entry.SameSite() == Mode::NO_RESTRICTION ? 'N' : 'L';
+    if (mode == 'N' && !entry.SecureAttribute()) return;
+    if (curl_easy_setopt(handle, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK) {
+        cookiePolicy(line.c_str(), mode);
+        syncProfile(handle);
+    }
 }
 
 static std::string formatForCurl(const ::net::CanonicalCookie& entry, base::Time now)

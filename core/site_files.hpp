@@ -5,7 +5,10 @@
 
 // Register the profile callback before mbInit. The standalone engine checks
 // have no browser profile and leave the default in-memory jar untouched.
-extern "C" void mmbCookieProfile(void (*sync)(void*));
+// The policy callback reads with mode zero or remembers S, L or N for a
+// serialized curl record. No C++ container crosses the engine boundary.
+using MmbCookiePolicy = char (*)(const char*, char);
+extern "C" void mmbCookieProfile(void (*sync)(void*, MmbCookiePolicy));
 // Per page process: 0 clean, 1 failed edits still pending, 2 a storage
 // area was destroyed with unsaved edits, 3 still pending after manual retry.
 // No origin or data crosses the API.
@@ -18,7 +21,7 @@ namespace mini::sites {
 using Usage = std::map<std::string, std::uint64_t>;
 Usage list(const fs::path& directory);
 void erase(const fs::path& directory, const std::string& origin);
-using CookieSync = void (*)(void*);
+using CookieSync = void (*)(void*, MmbCookiePolicy);
 CookieSync cookieStore(const fs::path& directory);
 // Keys are the exact cookie scopes. A leading dot includes subdomains.
 // The UI gets active record counts, never names, paths or values.

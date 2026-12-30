@@ -11,6 +11,7 @@ struct CookieTransfer {
     std::optional<::url::Origin> initiator;
     ::network::mojom::CredentialsMode credentials;
     bool mainFrame;
+    bool crossedSite = false;
     bool blocked = false;
     bool ready = false;
     GURL current;
@@ -53,6 +54,17 @@ struct CookieTransfer {
         // A cross-site redirect cannot restore credentials by bouncing back.
         blocked = blocked || !allowed();
         if (blocked) return true;
+        // A redirect through an unrelated site remains cross-site when it
+        // comes back. A 303 can change POST to GET, so ask curl on every hop.
+        crossedSite = crossedSite || !site.IsFirstPartyWithSchemefulMode(current, true);
+        bool safe = false;
+        if (crossedSite) {
+            char* method = nullptr;
+            if (curl_easy_getinfo(active, CURLINFO_EFFECTIVE_METHOD, &method) != CURLE_OK || !method)
+                return false;
+            const std::string verb(method);
+            safe = verb == "GET" || verb == "HEAD" || verb == "OPTIONS" || verb == "TRACE";
+        }
         WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
         syncProfile(profile);
         curl_slist* list = nullptr;
@@ -64,6 +76,10 @@ struct CookieTransfer {
             if (!row.read(line) || !::net::cookie_util::IsDomainMatch(row.domain, current.host()) ||
                 !::net::cookie_util::IsOnPath(row.path, current.path()) ||
                 (row.secure && !current.SchemeIs("https"))) continue;
+            if (crossedSite) {
+                const char mode = cookiePolicy(item->data, 0);
+                if (!(mode == 'N' && row.secure) && !(mode == 'L' && mainFrame && safe)) continue;
+            }
             if (curl_easy_setopt(editor, CURLOPT_COOKIELIST, item->data) != CURLE_OK) return false;
         }
         return true;
@@ -86,8 +102,7 @@ struct CookieTransfer {
         WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
         syncProfile(profile);
         if (!current.SchemeIs("https") && !mayUpdateCookie(profile, *entry, false, true)) return;
-        if (curl_easy_setopt(profile, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK)
-            syncProfile(profile);
+        storeCookie(profile, line, *entry);
     }
 };
 

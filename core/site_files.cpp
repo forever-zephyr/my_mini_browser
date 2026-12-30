@@ -58,7 +58,11 @@ std::string file_origin(std::string_view name) {
 
 constexpr std::string_view magic="\xffMMBLS1\n";
 constexpr std::string_view legacy="--mb-sep--\n";
-constexpr std::string_view cookieMagic="MMBC1\n";
+constexpr std::string_view cookieMagic="MMBC2\n";
+constexpr std::string_view oldCookieMagic="MMBC1\n";
+bool recognizedCookies(std::string_view bytes) {
+    return bytes.starts_with(cookieMagic) || bytes.starts_with(oldCookieMagic);
+}
 constexpr auto cookieName="persistent.cookies";
 constexpr auto cookieLock=".mmb-cookies.lock";
 constexpr auto busy="Website data is busy or inaccessible. Try again";
@@ -147,13 +151,13 @@ struct Directory {
         };
         auto size=info.nFileSizeLow;
         if (prepare && name==cookieName) {
-            if (!match(0,cookieMagic)) return 0;
+            if (!match(0,cookieMagic) && !match(0,oldCookieMagic)) return 0;
         } else if (cookies) {
             DWORD got=0;
             if (size>max_profile_size) throw std::runtime_error(busy);
             cookies->resize(size);
             if (!ReadFile(file.value,cookies->data(),size,&got,nullptr) || got!=size ||
-                    !cookies->starts_with(cookieMagic)) throw std::runtime_error(busy);
+                    !recognizedCookies(*cookies)) throw std::runtime_error(busy);
         } else if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
         if (prepare && !page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
         if (remove) {
@@ -238,7 +242,7 @@ struct Directory {
         if (cookies) {
             if (size<0 || size>off_t(max_profile_size)) throw std::runtime_error(busy);
             cookies->resize(size);
-            if (pread(file.fd,cookies->data(),size,0)!=size || !cookies->starts_with(cookieMagic))
+            if (pread(file.fd,cookies->data(),size,0)!=size || !recognizedCookies(*cookies))
                 throw std::runtime_error(busy);
         } else if (!match(0,magic) && (size<off_t(legacy.size()*2) || !match(size-legacy.size(),legacy))) return 0;
         if (remove) {

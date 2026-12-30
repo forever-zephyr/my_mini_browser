@@ -5,6 +5,12 @@ struct CookieRow {
     std::string line;
     std::int64_t expires{};
     std::size_t expiryOffset{};
+    char mode{};
+    bool same(const CookieRow& other) const { return mode==other.mode && line==other.line; }
+    void append(std::string& output,bool legacy=false) const {
+        if (!legacy) output.append(1,mode).append("\t");
+        output.append(line).append("\n");
+    }
     std::string expired() const {
         return line.substr(0,expiryOffset)+"1"+line.substr(line.find('\t',expiryOffset));
     }
@@ -13,7 +19,7 @@ using CookieRows=std::map<std::string,CookieRow>;
 
 // curl's seven fields include both the host-only flag and the exact path.
 // HttpOnly and Secure are properties of a record, not part of its identity.
-bool parseRow(std::string_view line,CookieRows& rows,std::int64_t now,bool disk) {
+bool parseRow(std::string_view line,CookieRows& rows,std::int64_t now,bool disk,char mode) {
     if (line.empty() || line.size()>16384 || line.find_first_of("\r\n\0",0,3)!=line.npos) return false;
     std::string_view fields[7],rest=line;
     for (int i=0;i<6;++i) {
@@ -23,6 +29,7 @@ bool parseRow(std::string_view line,CookieRows& rows,std::int64_t now,bool disk)
         rest.remove_prefix(end+1);
     }
     fields[6]=rest;
+    if (mode!='S' && mode!='L' && !(mode=='N' && fields[3]=="TRUE")) return false;
     auto host=fields[0];
     if (host.starts_with("#HttpOnly_")) host.remove_prefix(10);
     auto flag=[](auto s){return s=="TRUE" || s=="FALSE";};
@@ -37,25 +44,34 @@ bool parseRow(std::string_view line,CookieRows& rows,std::int64_t now,bool disk)
     std::string key(host);
     for (auto i:{1,2,5}) key.append("\t").append(fields[i]);
     return rows.emplace(std::move(key),CookieRow{std::string(line),expiry,
-                        std::size_t(fields[4].data()-line.data())}).second;
+                        std::size_t(fields[4].data()-line.data()),mode}).second;
 }
 
-bool snapshot(CURL* handle,CookieRows& rows,std::int64_t now) {
+bool snapshot(CURL* handle,CookieRows& rows,std::int64_t now,MmbCookiePolicy policy) {
     curl_slist* list=nullptr;
     if (curl_easy_getinfo(handle,CURLINFO_COOKIELIST,&list)!=CURLE_OK) return false;
     std::unique_ptr<curl_slist,decltype(&curl_slist_free_all)> owned(list,curl_slist_free_all);
     for (auto* item=list;item;item=item->next)
-        if (!parseRow(item->data,rows,now,false)) return false;
+        if (!parseRow(item->data,rows,now,false,policy(item->data,0))) return false;
     return true;
 }
 
 bool readCookieRows(Directory& dir,std::string& bytes,CookieRows& disk,std::int64_t now) {
     if (!dir.inspect(cookieName,false,&bytes)) return true;
     std::string_view input(bytes);
-    input.remove_prefix(cookieMagic.size());
+    const bool legacy=input.starts_with(oldCookieMagic);
+    input.remove_prefix(legacy?oldCookieMagic.size():cookieMagic.size());
     while (!input.empty()) {
+        // Old records lost the SameSite attribute. Never infer permission
+        // to send them on a cross-site navigation during migration.
+        char mode='S';
+        if (!legacy) {
+            if (input.size()<2 || input[1]!='\t') return false;
+            mode=input.front();
+            input.remove_prefix(2);
+        }
         auto end=input.find('\n');
-        if (end==input.npos || !parseRow(input.substr(0,end),disk,now,true)) return false;
+        if (end==input.npos || !parseRow(input.substr(0,end),disk,now,true,mode)) return false;
         input.remove_prefix(end+1);
     }
     return true;
@@ -83,16 +99,17 @@ Usage manageCookieScopes(const fs::path& directory,const std::string* remove) {
     if (dir.open(directory,true,true) && !readCookieRows(dir,bytes,disk,std::time(nullptr)))
         throw std::runtime_error(busy);
     Usage counts;
-    std::string remaining(cookieMagic);
+    const bool legacy=bytes.starts_with(oldCookieMagic);
+    std::string remaining(legacy?oldCookieMagic:cookieMagic);
     for (const auto& [key,row]:disk) {
         auto scope=cookieScope(key);
         ++counts[scope];
-        if (remove && *remove!=scope) remaining.append(row.line).append("\n");
+        if (remove && *remove!=scope) row.append(remaining,legacy);
     }
     if (!remove) return counts;
     if (!counts.contains(*remove))
         throw std::runtime_error("No matching persistent cookies. Choose a scope from the cookie list");
-    if (remaining.size()==cookieMagic.size()) {
+    if (counts.size()==1) {
         if (!dir.inspect(cookieName,true,&bytes)) throw std::runtime_error(failed);
     } else {
 #ifdef _WIN32
@@ -105,11 +122,11 @@ Usage manageCookieScopes(const fs::path& directory,const std::string* remove) {
     return counts;
 }
 
-void syncCookies(void* handle) noexcept try {
+void syncCookies(void* handle,MmbCookiePolicy policy) noexcept try {
     static CookieRows previous;
     const auto now=std::time(nullptr);
     CookieRows live,disk;
-    if (!snapshot(handle,live,now)) return;
+    if (!snapshot(handle,live,now,policy)) return;
     Directory dir;
     if (!dir.open(cookieDirectory,true,true)) return;
     std::string bytes;
@@ -119,20 +136,20 @@ void syncCookies(void* handle) noexcept try {
     for (const auto& [key,old]:previous) {
         if (old.expires && !live.contains(key)) {
             auto current=disk.find(key);
-            if (current!=disk.end() && (old.expires>now || old.line==current->second.line))
+            if (current!=disk.end() && (old.expires>now || old.same(current->second)))
                 disk.erase(current);
         }
     }
     for (const auto& [key,row]:live) {
         auto old=previous.find(key);
-        if (old!=previous.end() && old->second.line==row.line) continue;
+        if (old!=previous.end() && old->second.same(row)) continue;
         if (row.expires) disk[key]=row;
         else if (old!=previous.end() && old->second.expires) disk.erase(key);
     }
     std::string data(cookieMagic);
     for (const auto& [key,row]:disk) {
-        if (data.size()+row.line.size()+1>max_profile_size) return;
-        data.append(row.line).append("\n");
+        if (data.size()+row.line.size()+3>max_profile_size) return;
+        row.append(data);
     }
     if (disk.empty()) {
         if (!bytes.empty()) dir.inspect(cookieName,true,&bytes);
@@ -145,11 +162,13 @@ void syncCookies(void* handle) noexcept try {
             curl_easy_setopt(handle,CURLOPT_COOKIELIST,row.expired().c_str());
     for (const auto& [key,row]:disk) {
         auto current=live.find(key);
-        if (current==live.end() || (current->second.expires && current->second.line!=row.line))
-            curl_easy_setopt(handle,CURLOPT_COOKIELIST,row.line.c_str());
+        if (current==live.end() || (current->second.expires && !current->second.same(row))) {
+            if (curl_easy_setopt(handle,CURLOPT_COOKIELIST,row.line.c_str())==CURLE_OK)
+                policy(row.line.c_str(),row.mode);
+        }
     }
     CookieRows applied;
-    if (snapshot(handle,applied,now)) previous.swap(applied);
+    if (snapshot(handle,applied,now,policy)) previous.swap(applied);
 } catch (const std::exception&) {
     // A busy, inaccessible or unrecognized store leaves the in-memory jar
     // usable. No exception or cookie value may cross the engine boundary.

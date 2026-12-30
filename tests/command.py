@@ -172,6 +172,18 @@ with tempfile.TemporaryDirectory() as folder:
     assert jar.read_bytes() == marker + child
     sites(one, 'news.example.org')
     assert not jar.exists() and not sites(scopes).stdout and alternate.read_bytes() == backup.read_bytes()
+    current = b'MMBC2\n'
+    for bad in [b'X\t'+exact, b'N\t'+exact, exact, b'S', b'L\t'+exact+b'S\t'+exact]:
+        jar.write_bytes(current+bad)
+        sites(scopes, ok=False)
+        sites(one, 'example.org', ok=False)
+        assert jar.read_bytes() == current+bad
+    jar.write_bytes(current+b'S\t'+exact+b'N\t'+domain+b'L\t'+child)
+    assert sites(scopes).stdout == usage.stdout
+    sites(one, 'news.example.org')
+    assert jar.read_bytes() == current+b'N\t'+domain+b'S\t'+exact
+    sites(clear_cookies)
+    assert not jar.exists()
     print('Exact cookie scopes preserve host/domain distinctions, neighboring scopes and profile data')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
                  ["--allow-ip"], ["--allow-ip", "127.0.0.1", "--list"], ["--site-data", "--allow-ip", "::1"],

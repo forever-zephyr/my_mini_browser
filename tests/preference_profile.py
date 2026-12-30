@@ -133,7 +133,8 @@ def cli(binary):
         visit('save')
         synthetic = Path(root, 'first', 'LocalStorage', 'persistent.cookies')
         content = synthetic.read_bytes()
-        assert content.startswith(b'MMBC1\n') and content.count(b'\n') == 3
+        assert content.startswith(b'MMBC2\n') and content.count(b'\n') == 3
+        assert all(row.startswith(b'L\t') for row in content.splitlines()[1:])
         assert b'reader_preview' not in content and b'reader_hint' not in content
         assert (synthetic.stat().st_mode & 0o077) == 0
         visit('empty', 'separate')
