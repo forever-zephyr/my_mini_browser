@@ -1,15 +1,12 @@
-"""Hold a real NTFS byte range while the packaged browser reads a selected file."""
+"""Read a full-size selection across a Windows file lock or Android rotation."""
 from contextlib import contextmanager
-import ctypes as ct
-from ctypes import wintypes as wt
 from http.server import ThreadingHTTPServer
-import msvcrt
 from threading import Thread
 from uploads import Receiver, payload
 
 
 page = b"""<!doctype html><title>Read-loading</title>
-<style>input{position:fixed;inset:0;width:100%;height:100%;opacity:0}</style>
+<style>html{background:#df4422}input{position:fixed;inset:0;width:100%;height:100%;opacity:0}</style>
 <input type=file><script>
 const field = document.querySelector('input');
 let keep, clicked=0, cancelled=0, events='', failed=false;
@@ -50,12 +47,12 @@ class SlowFiles(Receiver):
         valid = (expected is not None and length == len(expected)
                  and self.rfile.read(length) == expected)
         self.server.seen.append(self.path if valid else 'mismatch')
-        print('Win32 selected file', self.path, length, 'matches', valid, flush=True)
+        print('Selected file', self.path, length, 'matches', valid, flush=True)
         self.reply(b'ok' if valid else b'bad body', 200 if valid else 400)
 
 
 @contextmanager
-def scenario(folder):
+def scenario(folder, reverse=None):
     # Distinct data across the 256 KiB chunk boundaries detects an incorrect
     # file pointer after a retry. Use the exact permitted aggregate size.
     block = bytes(range(251))
@@ -65,16 +62,24 @@ def scenario(folder):
         server.seen = []
         for name, data in server.files.items():
             (folder/name).write_bytes(data)
-        (folder/'blocked.bin').write_bytes(large[:1024*1024]+b'other')
+        port = server.server_port
+        if reverse:
+            reverse('reverse', 'tcp:8769', f'tcp:{port}')
+            port = 8769
+        else:
+            (folder/'blocked.bin').write_bytes(large[:1024*1024]+b'other')
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            yield f'http://127.0.0.1:{server.server_port}', server.seen
+            yield f'http://127.0.0.1:{port}', server.seen
         finally:
             server.shutdown()
 
 
 @contextmanager
 def locked(path):
+    import ctypes as ct
+    from ctypes import wintypes as wt
+    import msvcrt
     kernel = ct.WinDLL('kernel32', use_last_error=True)
     for method in (kernel.LockFile, kernel.UnlockFile):
         method.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD]

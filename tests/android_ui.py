@@ -1105,23 +1105,28 @@ def new_tab():
 
 def file_picker_check():
     from file_picker import binary, exercise, fixtures
+    from upload_reads import scenario
     first = processes()
+
+    def publish_fixture(local):
+        target = '/sdcard/Download/'+local.name
+        adb('push', str(local), target)
+        adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+            '-d', 'file://'+target)
+
     with TemporaryDirectory() as temp:
         for name, data in fixtures.items():
             local = Path(temp)/name
             local.write_bytes(data)
-            target = '/sdcard/Download/'+name
-            adb('push', str(local), target)
-            adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
-                '-d', 'file://'+target)
+            publish_fixture(local)
 
     def check(title, url):
-        find('·  '+title, 35, stop='Pick-error')
+        find('·  '+title, 45, stop='Read-error' if title.startswith('Read-') else 'Pick-error')
         assert find('android.widget.EditText').get('text') == url
         assert processes() == first
         print('Android picker', title, flush=True)
 
-    def select(site, names, detached, navigate=None):
+    def select(site, names, detached, navigate=None, *, rotate=False):
         adb('shell', 'input', 'tap', *screen(False))
         find('选择文件上传', 18)
         message = find(site, 8).get('text')
@@ -1138,6 +1143,11 @@ def file_picker_check():
             document = find(label, 20, picker=True)
         if navigate:
             navigate()
+        if rotate:
+            adb('shell', 'wm', 'user-rotation', 'lock', '1')
+            screen(True, painted=False)
+            document = find(label, 25, picker=True)
+            assert processes() == first
         if not names:
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         elif len(names) == 1:
@@ -1149,6 +1159,23 @@ def file_picker_check():
             tap(find('Open', 12, picker=True))
 
     exercise(visit, select, check, reverse=adb)
+    with TemporaryDirectory() as temp, scenario(Path(temp), reverse=adb) as (site, seen):
+        for name in ('slow.bin', 'retry.bin'):
+            publish_fixture(Path(temp)/name)
+        visit(site+'/start')
+        check('Read-ready', site+'/start')
+        select(site, ['slow.bin'], None, rotate=True)
+        check('Read-sent-slow.bin', site+'/start')
+        assert seen == ['/slow.bin'], seen
+        screen(True)
+        adb('shell', 'wm', 'user-rotation', 'lock', '0')
+        screen(False)
+        visit(site+'/fresh')
+        check('Read-ready', site+'/fresh')
+        select(site, ['retry.bin'], None)
+        check('Read-sent-retry.bin', site+'/fresh')
+        assert seen == ['/slow.bin', '/retry.bin'], seen
+        print('Android selected 16 MiB across picker rotation and uploaded again in portrait', flush=True)
 
 
 def form_history_check():

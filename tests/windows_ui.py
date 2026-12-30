@@ -627,8 +627,8 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 wait('file dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
             exercise(visit_form, select, check_form)
-            import windows_upload
-            with windows_upload.scenario(Path(temp)) as (site, received):
+            import upload_reads
+            with upload_reads.scenario(Path(temp)) as (site, received):
                 def blocked_read(name='blocked.bin'):
                     select(site, [name], None)
                     cancel = find(main, 'Button', '取消读取')
@@ -640,13 +640,13 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 start = site+'/start'
                 visit_form(start)
                 check_form('Read-ready', start)
-                with windows_upload.locked(Path(temp)/'slow.bin'):
+                with upload_reads.locked(Path(temp)/'slow.bin'):
                     cancel = blocked_read('slow.bin')
                     assert received == []
                 check_form('Read-sent-slow.bin', start)
                 assert not user.IsWindowVisible(cancel) and received == ['/slow.bin']
 
-                with windows_upload.locked(Path(temp)/'blocked.bin'):
+                with upload_reads.locked(Path(temp)/'blocked.bin'):
                     post(blocked_read(), BM_CLICK)
                     check_form('Read-cancel-1', start)
                     assert not user.IsWindowVisible(cancel)
@@ -677,7 +677,7 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 select(site, ['retry.bin'], None)
                 check_form('Read-sent-retry.bin', site+'/fresh')
                 assert received == ['/slow.bin', '/retry.bin'], received
-                with windows_upload.locked(Path(temp)/'blocked.bin'):
+                with upload_reads.locked(Path(temp)/'blocked.bin'):
                     blocked_read()
                     post(main, WM_CLOSE)
                     assert app.wait(timeout=10) == 0
