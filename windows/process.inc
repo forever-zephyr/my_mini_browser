@@ -18,10 +18,14 @@ bool pageToken(PageHandle& token) {
     // CreateRestrictedToken preserves the handle access mask. The host must
     // be able to assign the copy as the primary token in CreateProcessAsUserW.
     constexpr DWORD access=TOKEN_DUPLICATE|TOKEN_QUERY|TOKEN_ASSIGN_PRIMARY|TOKEN_ADJUST_DEFAULT;
-    return OpenProcessToken(GetCurrentProcess(),access,&current.value)
-        && CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)
-        && page_access::restrictToken(current.value,disabled,&token.value)
-        && page_integrity::lower(token.value);
+    if (!OpenProcessToken(GetCurrentProcess(),access,&current.value) ||
+        !CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)) return false;
+    const char* stage{};
+    if (!page_access::restrictToken(current.value,disabled,&token.value,stage)) {
+        if (checking) std::fprintf(stderr,"Page token failed at %s: %lu\n",stage,GetLastError());
+        return false;
+    }
+    return page_integrity::lower(token.value);
 }
 
 bool prepareTrust(ipc::Channel& link) {

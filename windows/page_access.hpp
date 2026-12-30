@@ -4,6 +4,7 @@
 #include <sddl.h>
 #include <userenv.h>
 #include <string>
+#include <vector>
 #pragma comment(lib,"userenv.lib")
 
 namespace page_access {
@@ -34,25 +35,39 @@ inline PSID storageSid() {
 
 // The second access check must never be satisfied by the user's SID.
 // Keep shared system resources and the logon session's desktop accessible.
-inline bool restrictToken(HANDLE source,SID_AND_ATTRIBUTES& disabled,HANDLE* result) {
+inline bool restrictToken(HANDLE source,SID_AND_ATTRIBUTES& disabled,HANDLE* result,const char*& stage) {
     constexpr WELL_KNOWN_SID_TYPE shared[]={WinWorldSid,WinBuiltinUsersSid,WinRestrictedCodeSid};
     constexpr DWORD count=sizeof(shared)/sizeof(shared[0]);
     alignas(DWORD) BYTE buffers[count][SECURITY_MAX_SID_SIZE];
     SID_AND_ATTRIBUTES allow[count+2]{};
+    stage="shared groups";
     for (DWORD i=0;i<count;++i) {
         DWORD bytes=sizeof(buffers[i]);
         if (!CreateWellKnownSid(shared[i],nullptr,buffers[i],&bytes)) return false;
         allow[i].Sid=buffers[i];
     }
-    alignas(TOKEN_GROUPS) BYTE logon[sizeof(TOKEN_GROUPS)+SECURITY_MAX_SID_SIZE];
+    stage="logon group";
     DWORD bytes{};
-    auto* groups=reinterpret_cast<TOKEN_GROUPS*>(logon);
-    if (!GetTokenInformation(source,TokenLogonSid,logon,sizeof(logon),&bytes) ||
-            groups->GroupCount!=1 || !storageSid()) return false;
-    allow[count].Sid=groups->Groups[0].Sid;
+    GetTokenInformation(source,TokenGroups,nullptr,0,&bytes);
+    if (!bytes) return false;
+    std::vector<BYTE> buffer(bytes);
+    if (!GetTokenInformation(source,TokenGroups,buffer.data(),bytes,&bytes)) return false;
+    auto* groups=reinterpret_cast<TOKEN_GROUPS*>(buffer.data());
+    for (DWORD i=0;i<groups->GroupCount;++i) {
+        auto& group=groups->Groups[i];
+        if ((group.Attributes&SE_GROUP_LOGON_ID)==SE_GROUP_LOGON_ID)
+            allow[count].Sid=group.Sid;
+    }
+    if (!allow[count].Sid) { SetLastError(ERROR_NO_SUCH_LOGON_SESSION); return false; }
+    stage="website storage SID";
     allow[count+1].Sid=storageSid();
-    return CreateRestrictedToken(source,DISABLE_MAX_PRIVILEGE,1,&disabled,
-                                 0,nullptr,count+2,allow,result) && IsTokenRestricted(*result);
+    if (!allow[count+1].Sid) return false;
+    stage="CreateRestrictedToken";
+    if (!CreateRestrictedToken(source,DISABLE_MAX_PRIVILEGE,1,&disabled,
+                               0,nullptr,count+2,allow,result)) return false;
+    stage="IsTokenRestricted";
+    if (!IsTokenRestricted(*result)) { SetLastError(ERROR_ACCESS_DENIED); return false; }
+    return true;
 }
 
 struct Local {
