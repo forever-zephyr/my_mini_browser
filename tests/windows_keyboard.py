@@ -7,9 +7,13 @@ import os
 
 class Editor(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path not in ('/one', '/two'):
+        if self.path not in ('/one', '/two', '/slow'):
             return self.send_error(404)
         self.server.visits.append(self.path)
+        if self.path == '/slow':
+            self.server.started.set()
+            if not self.server.resume.wait(20):
+                return self.send_error(504)
         body = f'''<!doctype html><input id="draft" autofocus><script>
           const field = document.getElementById('draft');
           function report() {{ document.title = 'Editor-{self.path[1:]}-[' + field.value + ']'; }}
@@ -67,13 +71,24 @@ class Keyboard:
             return info.focus
         return None
 
-    def press(self, target, key, ctrl=False):
+    def send(self, target, sequence):
         if not target or self.focus() != target:
             raise RuntimeError('Browser control lost focus before input')
-        keys = ([17] if ctrl else []) + [ord(key) if isinstance(key, str) else key]
-        sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
-                    for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
         events = (Input * len(sequence))(*sequence)
         if self.user.SendInput(len(events), events, ct.sizeof(Input)) != len(events):
             raise ct.WinError(ct.get_last_error())
-        print('Win32 input', 'Ctrl+' if ctrl else '', key, flush=True)
+
+    def press(self, target, key, ctrl=False):
+        keys = ([17] if ctrl else []) + [ord(key) if isinstance(key, str) else key]
+        sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
+                    for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
+        self.send(target, sequence)
+        print('Win32 input', ('Ctrl+' if ctrl else '') + str(key), flush=True)
+
+    def type_text(self, target, text):
+        # KEYEVENTF_UNICODE passes UTF-16 code units independently of layout.
+        raw = text.encode('utf-16-le')
+        units = (wt.WORD * (len(raw)//2)).from_buffer_copy(raw)
+        self.send(target, [Input(1, Payload(key=Key(0, unit, flags)))
+                           for unit in units for flags in (4, 6)])
+        print('Win32 input Unicode units', len(units), flush=True)

@@ -325,9 +325,11 @@ class Page(BaseHTTPRequestHandler):
 
 
 if sys.argv[2:] == ['keyboard']:
+    from threading import Event
     from windows_keyboard import Editor, Keyboard
     with page_directory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Editor) as server, ExitStack() as handles:
         server.visits = []
+        server.started, server.resume = Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
         app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                env=dict(os.environ, LOCALAPPDATA=temp))
@@ -356,10 +358,15 @@ if sys.argv[2:] == ['keyboard']:
                           'title', ascii(text(main)), flush=True)
                     raise
 
-            def navigate(control, name):
+            def enter_address(name):
                 url = f'http://127.0.0.1:{server.server_port}/{name}'
-                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                keyboard.type_text(field, url)
+                wait('typed address '+name, lambda: text(field) == url)
                 keyboard.press(field, 13)
+                return url
+
+            def navigate(control, name):
+                url = enter_address(name)
                 wait('load '+name, lambda: 'Editor-'+name+'-[]' in text(main) and text(field) == url)
                 focused(control, 'web editor '+name)
 
@@ -368,34 +375,52 @@ if sys.argv[2:] == ['keyboard']:
                 wait('page input '+expected, lambda: f'Editor-{name}-[{expected}]' in text(main))
 
             first = wait('first page', current)
-            page_handle(handles, visible_page())
+            first_process = page_handle(handles, visible_page())
             focused(first, 'initial web page')
             keyboard.press(first, 'L', ctrl=True)
             focused(field, 'address after Ctrl+L')
             navigate(first, 'one')
             type_in(first, 'one', 'A', 'a')
+            keyboard.type_text(first, '中文')
+            wait('Unicode page input', lambda: 'Editor-one-[a中文]' in text(main))
+            type_in(first, 'one', 8, 'a中')
             keyboard.press(first, 'T', ctrl=True)
-            second = wait('second page', lambda: current() if current() != first and '新标签页' in text(main) else None)
+            second = wait('second page', lambda: current() if '新标签页' in text(main) else None)
+            assert second != first
             second_process = page_handle(handles, visible_page())
             focused(field, 'address on new tab')
             navigate(second, 'two')
             type_in(second, 'two', 'B', 'b')
             keyboard.press(second, 9, ctrl=True)
-            wait('first draft', lambda: current() == first and 'Editor-one-[a]' in text(main))
+            wait('first draft', lambda: current() == first and 'Editor-one-[a中]' in text(main))
             focused(first, 'first editor after Ctrl+Tab')
-            type_in(first, 'one', 'C', 'ac')
+            type_in(first, 'one', 'C', 'a中c')
             keyboard.press(first, 'W', ctrl=True)
             wait('second draft', lambda: current() == second and 'Editor-two-[b]' in text(main))
             focused(second, 'second editor after Ctrl+W')
+            assert kernel.WaitForSingleObject(first_process, 5000) == 0
             type_in(second, 'two', 'D', 'bd')
             keyboard.press(second, 'L', ctrl=True)
             focused(field, 'selected URL')
             assert send(field, 0xB0, 0, wt.DWORD()) == len(text(field)) << 16  # EM_GETSEL
-            assert server.visits == ['/one', '/two']
+            enter_address('slow')
+            assert server.started.wait(8)
+            focused(main, 'host while loading')
+            keyboard.press(main, 'L', ctrl=True)
+            focused(field, 'address while loading')
+            keyboard.press(field, 'Q')
+            wait('address draft', lambda: text(field) == 'q')
+            server.resume.set()
+            wait('delayed editor', lambda: 'Editor-slow-[]' in text(main) and current() == second)
+            keyboard.press(field, 'R')
+            wait('draft after commit', lambda: text(field) == 'qr')
+            assert server.visits == ['/one', '/two', '/slow']
+            print('Win32 delayed navigation retained address focus and draft', flush=True)
             post(main, WM_CLOSE)
             assert app.wait(timeout=15) == 0 and kernel.WaitForSingleObject(second_process, 5000) == 0
             print('Win32 foreground keyboard, four shortcuts and two retained editors verified', flush=True)
         finally:
+            server.resume.set()
             if app.poll() is None:
                 app.kill()
                 app.wait(timeout=10)
