@@ -1134,6 +1134,32 @@ def reader_profile():
                     assert find('android.widget.EditText').get('text') == url
 
 
+def storage_partitions_check():
+    from storage_partitions import scenario
+    with scenario(reverse=adb) as (target, kept, rounds):
+        for index, steps in enumerate(rounds):
+            if index:
+                reopen()
+            current = processes()
+            for url, expected in steps:
+                visit(url)
+                find('·  '+expected, 35, stop='Part-error-')
+                assert find('android.widget.EditText').get('text') == url
+                assert processes() == current
+                print('Android partition', url, expected, flush=True)
+            if index == 1:
+                tap(find('菜单'))
+                tap(find('网站数据', button=True))
+                find('网站数据 · 本机存储')
+                find(kept+'  ·  ')
+                tap(find(target+'  ·  '))
+                find('清除此网站的本地存储')
+                find(target)
+                tap(find('清除数据', button=True))
+                find(kept+'  ·  ')
+                tap(find('关闭', button=True))
+
+
 def storage_contention_check():
     import storage_contention
     from storage_limits import warning
@@ -2105,6 +2131,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'partitions':
+            storage_partitions_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'contention':
             storage_contention_check()
             server.shutdown()

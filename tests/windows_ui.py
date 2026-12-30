@@ -667,6 +667,47 @@ if sys.argv[2:] == ['visibility']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['partitions']:
+    from storage_partitions import scenario
+    from windows_startup import running
+    with page_directory() as temp, scenario() as (target, kept, rounds):
+        folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
+        for index, steps in enumerate(rounds):
+            with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first renderer', visible_page)
+                if index == 2:
+                    records = list(folder.glob('*.localsto'))
+                    assert len(records) == 5 and all(website_grants(path) == 1 for path in records)
+                    post(main, 0x111, 250)
+                    dialog = find(None, '#32770', '网站数据 · 本机存储')
+                    box = find(dialog, 'ListBox', '')
+                    buf = ct.create_unicode_buffer(1024)
+                    assert send(box, 0x18B, 0, buf) == 2
+                    for i, value in enumerate(sorted([target, kept])):
+                        assert 0 < send(box, 0x189, i, buf) < len(buf)
+                        assert buf.value.startswith(value+'  ·  ')
+                        if value == target:
+                            post(box, 0x186, i)
+                    post(find(dialog, 'Button', '清除所选'), BM_CLICK)
+                    prompt = find(None, '#32770', '清除此网站的本地存储')
+                    find(prompt, 'Static', target)
+                    post(user.GetDlgItem(prompt, IDYES), BM_CLICK)
+                    wait('partitions removed', lambda: len(list(folder.glob('*.localsto'))) == 1)
+                    post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
+                    wait('manager closed', lambda: user.IsWindowEnabled(main))
+                for url, expected in steps:
+                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                    post(field, WM_KEYDOWN, 13)
+                    wait(expected, lambda: expected in text(main) or 'Part-error-' in text(main))
+                    print('Windows partition', url, ascii(text(main)), flush=True)
+                    assert expected in text(main) and text(field) == url and visible_page() == first
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['contention']:
     import storage_contention
     from storage_limits import warning
