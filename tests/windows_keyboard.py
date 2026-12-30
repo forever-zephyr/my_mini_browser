@@ -28,8 +28,11 @@ class Editor(BaseHTTPRequestHandler):
             events.forEach((name, i) => document.addEventListener(name, () => {{
               counts[i]++; report();
             }}));
-            window.onfocus = window.onblur = report;
-            report();
+            // Confirm the editor has had a frame to paint before interacting.
+            requestAnimationFrame(() => requestAnimationFrame(() => {{
+              window.onfocus = window.onblur = report;
+              report();
+            }}));
           }};
         </script>'''.encode()
         self.send_response(200)
