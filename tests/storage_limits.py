@@ -1,4 +1,5 @@
 """Exercise Blink's synchronous quota separately from the later disk commit."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -6,7 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from threading import Event, Thread
+from threading import Barrier, Event, Thread
 
 warning = '网站数据未保存'
 embedded = r'''<!doctype html><meta charset=utf-8><script>
@@ -87,6 +88,33 @@ async function exercise() {
     local.setItem(key, "saved");
   } else if (stage === "read-large") {
     check(local.length === 1 && local.getItem(key) === "a".repeat(3 * 1024 * 1024), "large-restart");
+  } else if (stage.startsWith("claim-") || stage.startsWith("winner-") || stage === "both") {
+    const writer = stage.slice(stage.indexOf("-")+1);
+    const other = writer === "left" ? "right" : "left";
+    const claim = name => name[0].repeat(2 * 1024 * 1024 - key.length - name.length);
+    if (stage === "both") {
+      check(local.length === 3 && local.getItem(key) === "saved" &&
+            local.getItem("left") === claim("left") &&
+            local.getItem("right") === claim("right"), "recovery");
+    } else {
+      check(local.getItem(key) === "a".repeat(3 * 1024 * 1024), "base");
+      if (stage.startsWith("claim-")) {
+        // Each renderer sees the same free space before either starts writing.
+        check(local.length === 1, "stale-start");
+        const ready = new XMLHttpRequest();
+        ready.open("GET", "/ready", false);
+        ready.send();
+        check(ready.status === 204, "barrier");
+        local.setItem(writer, claim(writer));
+        check(local.getItem(writer) === claim(writer), "local-claim");
+      } else {
+        check(local.length === 2 && local.getItem(writer) === claim(writer) &&
+              local.getItem(other) === null, "wrong-winner");
+        quota(() => local.setItem("x", ""));
+        local.setItem(key, "saved");
+        local.setItem(other, claim(other));
+      }
+    }
   } else if (stage === "verified") {
     check(local.length === 2 && local.getItem(key) === "pending" &&
           local.getItem("after") === "retry", "retry-restart");
@@ -126,6 +154,11 @@ exercise().then(result => document.title = "Limit-"+result,
 
 class Limits(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/ready':
+            self.server.barrier.wait(timeout=15)
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path in ('/continue', '/continue-frame'):
             gate = self.server.resume if self.path == '/continue' else self.server.finish
             self.server.waiting.set()
@@ -133,7 +166,8 @@ class Limits(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large',
-                             '/read-large', '/frame-edit', '/frame-read'):
+                             '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
+                             '/winner-left', '/winner-right', '/both'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
@@ -151,6 +185,7 @@ class Limits(BaseHTTPRequestHandler):
 def site():
     with ThreadingHTTPServer(('127.0.0.1', 0), Limits) as server:
         server.visits = []
+        server.barrier = Barrier(2)
         server.peer_port = server.server_port
         server.waiting, server.resume, server.finish = Event(), Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
@@ -187,7 +222,9 @@ def linux(exe, root):
             lines = result.stderr.splitlines()
             assert all(re.match(r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[(mmb|debug)\] ', line) for line in lines), lines
             assert '\x1b' not in result.stderr
-            assert sum(line.endswith('[mmb] Warning: website data not saved') for line in lines) == int(failed), lines
+            count = sum(line.endswith('[mmb] Warning: website data not saved') for line in lines)
+            assert count <= 1 and (failed is None or count == int(failed)), lines
+            return count
 
         load('fill')
         path, = directory.glob('*.localsto')
@@ -216,6 +253,19 @@ def linux(exe, root):
         load('read-large')
         assert server.visits == ['fill', 'shrink', 'saved', 'large', 'large', 'saved', 'large', 'read-large']
         print('Quota enforcement, previous file, temporary cleanup and recovery verified', flush=True)
+
+        # The filesystem has ample space again. Only the per-origin quota
+        # prevents both independent edits from reaching the same file.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            writers = {key: pool.submit(load, 'claim-'+key, failed=None) for key in ('left', 'right')}
+            warnings = {key: task.result() for key, task in writers.items()}
+        assert sorted(warnings.values()) == [0, 1], warnings
+        assert path.stat().st_size == 10*1024**2+24 and set(directory.iterdir()) == names
+        winner, = (key for key, count in warnings.items() if not count)
+        load('winner-'+winner)
+        load('both')
+        assert set(directory.iterdir()) == names
+        print('Concurrent quota warnings', warnings, 'winner, original data and resubmission verified', flush=True)
 
 
 if __name__ == '__main__':
