@@ -25,7 +25,7 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
-            "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True,
+            "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
             "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
             "MMBTestFrame": False, "org/minibrowser/mmb/testime/": False}
@@ -43,6 +43,7 @@ for target, package in evidence["packages"].items():
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["mmbStorageStatus"] == 1
+        assert symbols["matches"]["mmbRetryStorage"] == int(target == "android")
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
             assert symbols["matches"][function] == int(target == "linux"), symbols

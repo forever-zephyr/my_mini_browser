@@ -16,27 +16,27 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三个开发包均来自 `92f3541`，支持[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
+三个开发包均来自 `55548b6`，支持[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 18:30 至 18:34 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 19:02 至 19:05 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 92f3541](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730961820) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730961820/artifacts/18232469621)，运行 `MyMiniBrowser.exe` | `46463ae5e958f6d0c267d23a4fddca477cb4b84af2c38261839f9ade02305cf7` |
-| [Linux x64 · 92f3541](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730931216) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730931216/artifacts/18231719299)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `90ff51c8e84c032ba13f2b120c0d8976837a2016d5768c6219f62e38adcf2b3e` |
-| [Android arm64 · 92f3541](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730948328) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730948328/artifacts/18232916358)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `a2764349d187d533a57e6891e89c5b928ae4993261935a3c9b4455b5b1db078a` |
+| [Windows x64 · 55548b6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736018293) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736018293/artifacts/18235715925)，运行 `MyMiniBrowser.exe` | `b2bc3bd70f1a9ffff66915fcd11d178f4b9e0e5f3ebfed66ea786d1a6ba50ede` |
+| [Linux x64 · 55548b6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736052605) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736052605/artifacts/18234794219)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `cc09b7f4182573e4a273d88e0ac89d9d85ea1a1d93df6faa247bf7f5eee6c887` |
+| [Android arm64 · 55548b6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736036106) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736036106/artifacts/18234578360)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `e39cad68f7c117eae73b60bbd6c24b69072003a494be57880a9db706f7a63de3` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,569,088 | `561e3a0c203502406ae42a285fda8cdd125fb5bd9858fb67b9d657d1f250b95f` |
-| `mmb` | 34,059,980 | `b7b5e0a321619bc0b63f90f077afe7cae7578bc62ad5d43482d1d6cba0ec4251` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `1b2533ca50dbdeac72f568034452950a418b49418b4e73bbc70a8cd3b6bcd4b8` |
+| `MyMiniBrowser.exe` | 28,570,112 | `9a5f75ae03dc971c58abfdef089f3c27ca39e14eff35949157f8cce3572745ec` |
+| `mmb` | 34,061,492 | `14df6f449e1aaba6a01e9159eb6a1f64b4b90fbfe833eb51c2506c2b396b4c24` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `f1f05bbf6141ca87afc01ec6287b11880890fb34d1bd357570c46764593b4f13` |
 
-- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,859,712 字节压缩至 28,569,088 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732018012)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731981461)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732005099)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732033587)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732067871)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732050871)。
-- Linux 基于 `072b619` 重编网页通信、Blob 读取、视图和网站数据等文件。UPX 将静态程序从 90,329,384 字节压缩至 34,059,980 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731851755)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731823377)、[持久 Cookie 和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731835932)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731868978)。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730948328/job/163201011726)检查静态 NDK 程序。Android 14 模拟器通过[存储失败和恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731430168)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731528239)、[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731499626)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731447520)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731468495)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731483554)、[后台脚本回收](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731599157)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731512862)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731554612)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731542811)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731570866)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731587165)。早前版本的[多页内存与恢复](#android-后台脚本内存)和[冷启动记录](#android-冷启动与显示)可供对照。真机稳定性仍待确认。
+- Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,860,736 字节压缩至 28,570,112 字节。已验证[网站数据重试保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738029839)、[同源标签争用配额](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737096234)、[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737142731)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737111034)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737127231)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737195977)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737160582)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737178465)。
+- Linux 基于 `072b619` 重编网页通信、Blob 读取、视图和网站数据等文件。UPX 将静态程序从 90,329,384 字节压缩至 34,061,492 字节。已验证[并发配额和空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737003476)、[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737042001)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737022178)、[持久 Cookie 和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737057513)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737077827)。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736036106/job/163218096067)检查静态 NDK 程序。Android 14 模拟器通过[网站数据重试保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736583434)、[同源标签争用配额](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736561750)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736697994)、[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736613453)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736596583)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736635359)、[后台脚本回收](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736778394)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736685700)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736730523)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736790268)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736745894)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736761620)。早前版本的[多页内存与恢复](#android-后台脚本内存)和[冷启动记录](#android-冷启动与显示)可供对照。真机稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -255,7 +255,9 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 ### 网站数据未保存
 
-**看到“网站数据未保存”时，请先保留页面，复制重要内容。** 检查设备剩余空间和目录权限，关闭可能占用网站数据文件的其他程序。恢复写入条件后，在同一页面继续编辑，让网站再次写入本地存储。仅等待、刷新或重新打开页面都无法保证保存成功。
+**看到“网站数据未保存”时，请保留当前标签，先复制重要内容。** 检查设备剩余空间和目录权限，关闭可能占用网站数据文件的其他程序。恢复写入条件后，Windows 打开“书签与设置”并选择“重试保存网站数据”，Android 打开“菜单”并点“重试保存”。无需刷新或再次编辑网页。
+
+重试只处理当前标签进程里仍待写入的 `localStorage` 修改，包括嵌入页面的修改。重试后仍有数据未写入时，标题会显示“网站数据未保存，重试失败”，仍有效的存储区会保留待写内容，供再次尝试。全部补写完成后，未保存提示和重试入口消失。重试无法恢复已经关闭的页面，也不能补回脚本因超出配额而未能写入的内容。
 
 - Windows 在窗口和标签标题中显示提示。Android 在页面标题和标签列表中显示，并将有待保存数据的页面排除在“释放内存”之外。每个页面进程分别统计失败的存储区，所有待写入更改都提交成功后，当前未保存提示才会消失。
 - [存储区](ci/site-data.inc)在销毁时会再尝试提交。若仍失败，数据可能丢失，仍在运行的本标签进程会显示“曾有网站数据未保存”。关闭标签、强制退出或系统结束进程后无法依靠该提示恢复内容。
@@ -265,19 +267,23 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在桌面兼容性和 Android 模拟器工作流中选择 `suite=limits`，用[回环网页](tests/storage_limits.py)测试配额边界、重启读回和失败后恢复。[旧 Linux 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730399984)在写满时只输出内核日志，[旧 Windows 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730413963)和[旧 Android 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52730430039)在提交失败期间均没有界面提示。
 
-`92f3541` 的三个开发包都通过了相同的配额测试。填满 10 MiB 后，增加一个 UTF-16 码元的写入被拒绝，等长替换成功。重开页面进程后，脚本逐字核对原值，缩小一项后又能使用释放的空间。
+`55548b6` 的三个开发包都通过了相同的配额测试。填满 10 MiB 后，增加一个 UTF-16 码元的写入被拒绝，等长替换成功。重开页面进程后，脚本逐字核对原值，缩小一项后又能使用释放的空间。
 
 | 平台 | 如何使文件提交失败 | 实测结果 |
 | --- | --- | --- |
-| [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731809170) | 在隔离的 64 MiB 临时文件系统内只留 3 MiB，写入超过 6 MiB 的文件 | 普通模式和重定向的 `-d -color` 各报告一次纯文本警告。旧文件逐字节不变，没有残留临时文件。释放空间后重新写入，新进程读回完整内容 |
-| [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731966176) | 测试进程持有文件锁，直到浏览器放弃本次提交 | 窗口提示未保存，旧文件保留。释放锁后在原页写入另一项，提示消失。重启后读到两次修改 |
-| [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52731430168) | 在一次性模拟器上暂时取消测试应用锁文件的写权限，再恢复原权限 | 普通 APK 的标题和标签列表均有提示。此时唯一的后台页无法休眠，重试成功后恢复“释放内存”选项。退出重开后读到两次修改 |
+| [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737003476) | 在隔离的 64 MiB 临时文件系统内只留 3 MiB，写入超过 6 MiB 的文件 | 普通模式和重定向的 `-d -color` 各报告一次纯文本警告。旧文件逐字节不变，没有残留临时文件。释放空间后重新写入，新进程读回完整内容 |
+| [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738029839) | 测试进程持有文件锁，直到浏览器放弃本次提交 | 窗口提示未保存，旧文件保留。释放锁后在原页写入另一项，提示消失。重启后读到两次修改 |
+| [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736583434) | 在一次性模拟器上暂时取消测试应用锁文件的写权限，再恢复原权限 | 普通 APK 的标题和标签列表均有提示。此时唯一的后台页无法休眠，重试成功后恢复“释放内存”选项。退出重开后读到两次修改 |
 
-[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733279753) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733294161)还验证了同一标签内两个存储区同时写入失败的情况。主页面和嵌入页使用同一回环地址的不同端口，各自向同名键写入不同值。主页面先补写成功时，提示仍在。嵌入页也补写成功后，提示消失。重启后两边都读到了各自的两次修改。这个场景只涉及同站的两个来源，跨站分区仍待验证。
+[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738029839) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736583434)还验证了同一标签内两个存储区同时写入失败的情况。主页面和嵌入页使用同一回环地址的不同端口，各自向同名键写入不同值。主页面先补写成功时，提示仍在。嵌入页也补写成功后，提示消失。重启后两边都读到了各自的两次修改。这个场景只涉及同站的两个来源，跨站分区仍待验证。
 
-[Linux 并发测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52734276770)让两个 CLI 进程读到相同的旧值，再各用不同的键占满剩余配额。两边脚本都能立即读到自己的新值。只有一个进程成功保存，另一个报告一次警告。新进程读回原值和成功保存的键，确认总量恰好达到配额。缩小原值并重新写入另一项后，再次启动能读到两项修改。
+[Linux 并发测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737003476)让两个 CLI 进程读到相同的旧值，再各用不同的键占满剩余配额。两边脚本都能立即读到自己的新值。只有一个进程成功保存，另一个报告一次警告。新进程读回原值和成功保存的键，确认总量恰好达到配额。缩小原值并重新写入另一项后，再次启动能读到两项修改。
 
-只有 Linux 测试实际用尽了临时文件系统的可写空间。Windows 和 Android 的整盘写满、同源多页争用剩余配额以及各平台突然断电时的行为仍待验证。
+[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52738029839) 和 [Android 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736583434)还在主页面和嵌入页停止编辑后测试了菜单重试。在文件仍不可写时重试，界面提示失败。恢复写入条件后，再次操作同一个菜单，提示消失，页面进程保持不变。重启后两页各自读回了新旧内容。
+
+在 Windows 桌面兼容性和 Android 模拟器工作流中选择 `suite=contention`，用[三个同源标签](tests/storage_contention.py)验证并发写入。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737096234) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736561750)都通过了测试。两个标签同时写入不同键，各自尝试用完最后六个 UTF-16 码元。第三个标签读到其中一项，只有未能保存的标签显示警告。已保存的标签释放空间后，另一标签收到更新并自动补写，无需再次编辑。两页收到对方的存储事件，重启后两项修改均可读回。
+
+只有 Linux 测试实际用尽了临时文件系统的可写空间。Windows 和 Android 的整盘写满、跨站分区、断电和长时间并发编辑仍待验证。
 
 ### 网站阅读偏好
 
@@ -365,7 +371,7 @@ Linux 先用第一条命令查看列表。每行是来源、制表符和字节�
 
 [ci/site_data.py](ci/site_data.py) 在运行器的固定 MiniBlink 源码中接入 [ci/site-data.inc](ci/site-data.inc)。Blink 在脚本的微任务检查点提交一批更改，不再依赖原来的 1.5 秒计时器。每次提交在文件锁内重新读取网站数据，只合并实际改动的键，用同目录临时文件替换原文件。清空且无后续写入时删除数据文件。仍沿用内核的 10 MiB 单存储区限额。可读旧格式时，第一次成功写入才转换为带长度的 UTF-16 格式。旧版程序无法读取新格式。
 
-Windows 和 Android 的同源标签通过 [core/site_updates.hpp](core/site_updates.hpp) 传递来源网址与清空标志。接收页在 Blink 线程核对来源、重读对应文件并按差异分发 [`storage` 事件](https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface)。短时间内连续修改可能合并，无法保证收到每个中间值。[配额及写入失败](#网站数据未保存)另有专项验证。跨站嵌入页面和这两端同源多页同时逼近配额时的行为仍待验证。
+Windows 和 Android 的同源标签通过 [core/site_updates.hpp](core/site_updates.hpp) 传递来源网址与清空标志。接收页在 Blink 线程核对来源、重读对应文件并按差异分发 [`storage` 事件](https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface)。短时间内连续修改可能合并，无法保证收到每个中间值。[配额及写入失败](#网站数据未保存)另有专项验证。跨站嵌入页面和多页长时间并发编辑仍待验证。
 
 ### Windows 跨窗口更新
 

@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52730961820, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52730931216, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "linux-x64-development", "mmb"),
-    "android": (52730948328, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52736018293, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52736052605, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "linux-x64-development", "mmb"),
+    "android": (52736036106, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,7 +105,7 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
-    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus",
+    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
                    "mmbPageSocketPolicy", "mmbConfigurePageSocket", "mmb_net_compress2", "mmb_net_uncompress"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
@@ -139,10 +139,10 @@ def android_evidence(binary):
             parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
-                           "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap",
+                           "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
                            "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
-                parts[member]["markers"] = {text: text.encode("ascii") in data for text in markers}
+                parts[member]["markers"] = {text: text.encode("utf-8") in data for text in markers}
             print("APK member", member, parts[member], flush=True)
     return parts
 
