@@ -20,7 +20,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52651308025](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651308025)复核了 `2b6c6dc` 的 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640974968) 和 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640988125) 开发包，以及 `b67566f` 的 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52649589146) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651308025/artifacts/18198979360)，SHA-256 为 `805583b45cbfd4b131c994b221b39640147038804b46af235fd2a11eba6c102d`，预计北京时间 2027-01-29 09:05 到期。
+[运行 52654738351](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654738351)复核了 `2b6c6dc` 的 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640974968) 和 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640988125) 开发包，以及 `1ef2ec6` 的 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652541574) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654738351/artifacts/18200801743)，SHA-256 为 `5e5f46c9bfd0298e38b14caea29941dcd63ad6950a3321dbbf0b3aedde8832fe`，预计北京时间 2027-01-29 09:29 到期。
+
+Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+
+| APK 内文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `AndroidManifest.xml` | 3,076 | `a15b3ae93795ded69a1997960f7249204b325f36e3e0d95a5868b8806c801af5` |
+| `classes.dex` | 77,616 | `3eeed847b57141e45f40e238a449a4d44dadd5946dc120f55c0c775bbf932e90` |
+| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `f37b973681bbb3fde0c5c8a0937b5aed678e7c1265e81bffb9a3fde34c9612ab` |
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。

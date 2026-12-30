@@ -12,7 +12,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴位移，补齐单指抬起时尚未报告的移动，点按停止惯性。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证嵌套区域、反向拖动、菜单缩放、缺少移动事件和切换标签。真机流畅度和拖放待测。
 - **Android 双指缩放 · implemented**　[双指手势](README.md#双指缩放与平移)只放大当前页的可见区域。张开双指时可同时移动焦点，等距拖动可平移，合拢可缩回。菜单倍率决定布局，新文档不继承上一页的临时放大。ARM64 独立程序和 Android 14 模拟器已验证，真机手感和不同设备上的表现待测。
 - **逐站管理本地存储 · implemented**　[共享文件管理](core/site_files.cpp)按协议、主机和端口汇总本机 `localStorage` 文件。Windows 和 Android 通过“网站数据”确认清理，Linux 提供 `--site-data` 和 `--clear-site-data`。同一来源的各分区一并删除，保留其他来源、标签会话和书签。仅核对文件名和格式标记，多文件清理可能部分失败。[操作说明](README.md#查看或清除一个网站的本地存储)
-- **开发包复核 · implemented**　当前三端版本、体积和下载地址见 [README 开发包表](README.md#010-dev-开发包)。[复核材料](DEPENDENCIES.md)记录对应提交、源码清单和文件摘要。下方各模块的历史构建体积仅用于追溯。签名、稳定分发和许可工作仍在进行。
+- **开发包复核 · implemented**　[开发包表](README.md#010-dev-开发包)列出当前版本、体积和下载地址。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含对应提交、源码清单、包及文件摘要，另核对 APK 的清单、DEX、原生库和已知测试标记。下方历史构建体积只用于追溯。签名、稳定分发和许可工作仍在进行。
 - **Android 手动休眠 · implemented**　[标签管理](android/Pages.java)和[原生界面](android/Browser.java)允许用户确认释放后台网页的进程。保留标签、标题和地址，未保存的表单、脚本状态和页内历史会丢失。确认时跳过已换地址、加载中或有附件待处理的标签。选回后需要手动重新访问。模拟器已验证，真机内存和恢复耗时待测。
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
 - **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
@@ -65,6 +65,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[Android 四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652974651)开关 12 个动态标签后原页仍可操作。两次旧滚动测试记录位移 994 个 CSS 像素、末段时长为零。按手势边界计时后，[两轮复测](README.md#android-14-模拟器验证--1ef2ec6)分别测得 886 和 1,233 毫秒，保留原位移和时长下限。
+- 2026-12-30　[三端复核 52654738351](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654738351)核对 Android `1ef2ec6` 与 Windows、Linux `2b6c6dc`，检查 76 份清单、118 份文本及 41 份去重的首段声明。普通 APK 的 DEX 包含自动重试日志，未检出指定的三处测试标记。
 - 2026-12-30　Android `1ef2ec6` 在发送导航前最多自动重建一次页面服务。[普通包连续冷启动 8 次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653047512)均只请求一次主页，两轮临时副本测试确认连续失败后停止，用户再次访问时前两页仍可用。
 - 2026-12-30　Android 首个页面在一次冷启动中退出。同一 APK 两次重跑均完成 40 份分段脚本文档。[恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651018394)在临时副本中主动结束首个服务，手动重试后主进程未变，随后两页都能操作。
 - 2026-12-30　[三端复核 52651308025](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52651308025)确认 Android `b67566f` 与 Windows、Linux `2b6c6dc` 的包和文件摘要，检查 76 份清单、118 份文本和 41 份首段声明。Android 的滚动、双指和编辑入口各有一个定义，Linux 三项都为零。[当前材料](DEPENDENCIES.md#三端开发构建的复核材料)保留了待查的依赖。

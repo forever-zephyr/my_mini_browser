@@ -397,6 +397,10 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 | 普通开发包 | [双指缩放与平移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653153095)、[网站数据](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652955867)、[40 份分段脚本文档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653129316)、[两个公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653184257)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653206416) |
 | 临时测试副本 | [延迟退出和取消等待](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652930733)，使用临时回环证书的 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653217251) 和 [Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653228453) |
 
+[四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652974651)累计打开并关闭 12 个动态标签，初始页面只请求一次，每轮都能继续点击。模拟器内应用常驻和换出 PSS 合计从单页 273,709 KiB 增至四页峰值 1,102,511 KiB，四轮关闭后分别为 288,557、288,971、287,673 和 290,566 KiB。
+
+[原滚动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653164751)和[同包复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654105557)中，快速滑动都移动了 994 个 CSS 像素，末段计时却为零。旧测试在 300 毫秒没有新事件后重新计时。[新测试](tests/android_ui.py)按手势前后的事件数取首末时间戳，仍要求超过 200 毫秒且位移超过拖动距离的 1.35 倍。[第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654483441)和[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654494858)都移动了 994 个 CSS 像素，耗时分别为 886 和 1,233 毫秒。第二轮相邻事件最长间隔 504 毫秒，超过旧计时窗口。点按停止、嵌套滚动、切页、反向及缩放后滑动均通过。两次旧记录没有逐个事件的时间戳，无法还原当时的完整时序。
+
 模拟器通过 x86_64 系统镜像转译 ARM64 指令。独立的 ARM64 运行器还做了[页面检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652541574/job/162941705592)，使用静态 NDK 程序。两者都无法代替手机上的安装和长期运行测试。
 
 ### Android 14 模拟器验证 · b67566f
