@@ -1744,6 +1744,42 @@ with page_directory() as temp:
             app.wait(timeout=5)
     print('Win32 missing, empty, oversized and malformed CA bundles rejected before launch', flush=True)
 
+with page_directory() as temp:
+    # A grant may initially affect only new files. Show the ordinary user
+    # the affected location before even creating a website subdirectory.
+    program = Path(sys.argv[1]).resolve()
+    profile = Path(temp)/'MyMiniBrowser'
+    profile.mkdir()
+    env = dict(os.environ, LOCALAPPDATA=temp)
+    env.pop('MMB_CA_FILE', None)
+    subprocess.run(['icacls', profile, '/grant', '*S-1-1-0:(OI)(IO)R'], check=True,
+                   stdout=subprocess.DEVNULL)
+    assert any(ace[0] == 0 and ace[1] & 9 == 9 for ace in security_entries(profile))
+    old = file_dacl(profile)
+    app = subprocess.Popen([program], cwd=temp, env=env)
+    try:
+        dialog = find(None, '#32770', 'My Mini Browser')
+        message = text(find(dialog, 'Static', 'MyMiniBrowser 配置目录'))
+        assert '备份' in message and '所有者' in message and '安全' in message
+        assert not windows(None, 'MiniBrowserHost')
+        button, = wait('private profile error button', lambda: windows(dialog, 'Button'))
+        post(button, BM_CLICK)
+        assert app.wait(timeout=10) == 16
+        assert file_dacl(profile) == old and not list(profile.iterdir())
+        print('Win32 showed the affected location and retained the inherit-only grant unchanged', flush=True)
+    finally:
+        if app.poll() is None:
+            app.kill()
+            app.wait(timeout=10)
+    # Grant only attribute inspection. Do not require a specific ACL layout
+    # when unrelated principals have no data or mutation rights.
+    subprocess.run(['icacls', profile, '/remove:g', '*S-1-1-0'], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(['icacls', profile, '/grant', '*S-1-1-0:(RA)'], check=True, stdout=subprocess.DEVNULL)
+    old = file_dacl(profile)
+    subprocess.run([program, '--check'], env=env, cwd=temp, timeout=60, check=True)
+    assert file_dacl(profile) == old and (profile/'LocalStorage').is_dir()
+    print('Win32 resumed after correction and kept the attributes-only grant', flush=True)
+
 with page_directory() as temp, viewport.site() as url:
     profile = Path(temp)/'MyMiniBrowser'/'settings.mmb'
     profile.parent.mkdir()
