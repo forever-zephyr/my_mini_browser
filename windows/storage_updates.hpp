@@ -124,9 +124,14 @@ public:
     void publish(const std::string& signal) {
         if (journal && mini::sites::valid(signal)) merge(pending,signal);
     }
+    // A user deletion spans partitions. Keep it separate from a script's
+    // clear() so that the latter retains its source URL and partition.
+    void removed() {
+        if (journal) merge(pending,"!");
+    }
     struct Batch {
         std::vector<std::string> changes;
-        bool missed=false;
+        bool missed=false, removed=false;
     };
     Batch poll() {
         Batch result;
@@ -151,7 +156,8 @@ public:
             if (record.sequence!=seen || size>sizeof(record.data)) { result.missed=true; continue; }
             if (record.sender==self) continue;
             std::string signal(record.data,size);
-            if (mini::sites::valid(signal)) merge(result.changes,std::move(signal));
+            if (signal=="!") result.removed=true;
+            else if (mini::sites::valid(signal)) merge(result.changes,std::move(signal));
         }
         for (const auto& signal:pending) {
             auto& record=journal->slots[last%capacity];
