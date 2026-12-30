@@ -16,23 +16,23 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-Windows 和 Linux 来自 `c980909`。Android `7533281` 复用同一批内核，安装版本号 `versionCode` 提升到 2。Windows 和 Android 已修复从其他网站进入页面后点击刷新时多发 Strict Cookie 的问题。三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
+Windows 和 Android 来自 `341cbe6`，在关闭标签和退出时会提醒用户处理[未保存的网站数据](#网站数据未保存)。Android 安装版本号 `versionCode` 为 2。Linux 仍使用 `c980909`。三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 23:26 至 23:54 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 23:27 至 2027-01-07 00:23 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · c980909](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779595049) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779595049/artifacts/18253148888)，运行 `MyMiniBrowser.exe` | `24d74e1d9fb399992a785e26eb575701424bf2c879ff62167d99b78b06d657d6` |
+| [Windows x64 · 341cbe6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790494298) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790494298/artifacts/18258605120)，运行 `MyMiniBrowser.exe` | `6793ca53e3087e6404490aa3fd8c4f9baa1ba40d8ad887dbb4cb6e58a63c2e28` |
 | [Linux x64 · c980909](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779547955) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779547955/artifacts/18254170269)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `f12fc6a26a1c57aaac7f07c3e1f396ad8faa1ab0af1ed98c76777cf35a0e1ce1` |
-| [Android arm64 · 7533281](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785276148) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785276148/artifacts/18255736167)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `eb15c7b0661fb6b443574ebd3b00599798247eb83bf0b2934c73543b92725f65` |
+| [Android arm64 · 341cbe6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844/artifacts/18257548196)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `9cb47d878cf7c236e63bd318379f8d8a2cfffcfccea77f700d0e47821aa14865` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,579,840 | `8aa7df92bff49f8b9054cc7725779a0f365ed36c9c63c6eefd17d5402b880c84` |
+| `MyMiniBrowser.exe` | 28,582,400 | `260c3528869d13dee3fbaebb153d3b6b3fa45017591a345c9b1404f85424f14d` |
 | `mmb` | 34,068,600 | `34fde191b4df7fa434192f652101b934bda07e95305707404ae0a4d82ecc8c4b` |
-| `MiniBrowser-dev.apk` | 95,875,592 | `8e041c0c8e6aebafe4c47bca038389bc30122e68657231175a0f1318034d9b40` |
+| `MiniBrowser-dev.apk` | 95,875,592 | `cf7804710c7b43eb2b33e08e1f5b5bf2777a75475b17064e44d9b535b24ddb04` |
 
 #### Android 开发包 `7533281` 的验证记录
 
@@ -358,7 +358,11 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 **看到“网站数据未保存”时，请保留当前标签，先复制重要内容。** 检查设备剩余空间和目录权限，关闭可能占用网站数据文件的其他程序。恢复写入条件后，Windows 打开“书签与设置”并选择“重试保存网站数据”，Android 打开“菜单”并点“重试保存”。无需刷新或再次编辑网页。
 
-重试只处理当前标签进程里仍待写入的 `localStorage` 修改，包括嵌入页面的修改。重试后仍有数据未写入时，标题会显示“网站数据未保存，重试失败”，仍有效的存储区会保留待写内容，供再次尝试。全部补写完成后，未保存提示和重试入口消失。重试无法恢复已经关闭的页面，也不能补回脚本因超出配额而未能写入的内容。
+从菜单重试时只处理当前标签进程里仍待写入的 `localStorage` 修改，包括嵌入页面的修改。重试后仍有数据未写入时，标题会显示“网站数据未保存，重试失败”，仍有效的存储区会保留待写内容，供再次尝试。全部补写完成后，未保存提示和重试入口消失。重试无法恢复已经关闭的页面，也不能补回脚本因超出配额而未能写入的内容。
+
+关闭当前标签时，Windows 和 Android 会检查该页有没有未写入的修改。退出浏览器时还会检查后台标签，并显示受影响的标签数。点“取消”可继续编辑，点“重试保存”会保留页面，向受影响的标签分别发出保存请求。待各页提示消失后再关闭。选择“仍然关闭”或“仍然退出”可能丢失修改。如果确认期间另一个标签也出现写入失败，浏览器会保留页面，请重新确认。
+
+这项保护只覆盖页面进程已报告且还能重试的修改。“曾有网站数据未保存”是历史提示，不会阻止关闭。刷新、跳转到其他网页、操作系统回收进程或断电仍有可能丢失内容。
 
 - Windows 在窗口和标签标题中显示提示。Android 在页面标题和标签列表中显示，并将有待保存数据的页面排除在“释放内存”之外。每个页面进程分别统计失败的存储区，所有待写入更改都提交成功后，当前未保存提示才会消失。
 - [存储区](ci/site-data.inc)在销毁时会再尝试提交。若仍失败，数据可能丢失，仍在运行的本标签进程会显示“曾有网站数据未保存”。关闭标签、强制退出或系统结束进程后无法依靠该提示恢复内容。
@@ -748,7 +752,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 本项目的开发包名为 `org.minibrowser.mmb.dev`。要保留应用数据，前后两个版本应使用[同一把签名密钥](https://developer.android.com/studio/publish/app-signing)并提高 `versionCode`。下载表中的 `MiniBrowser-dev.apk` 使用构建时临时生成的证书。即使两个版本都显示 `0.1.0-dev`，签名也可能不同。遇到签名冲突时请保留旧安装，先导出配置，并在各网站单独保存重要草稿。配置导出不包含网站数据。
 
-[Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52785276148`，关闭 `public_sites` 和 `sign_update`。工作流取回 [`240c1e2` 的版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 和 [`7533281` 的版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785276148)，用同一把临时密钥重签测试副本。两个原始 APK 都需要在 Actions 保留期内，较早的一个预计于北京时间 2027-01-06 21:47 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
+[Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52790516844`，关闭 `public_sites` 和 `sign_update`。工作流取回 [`240c1e2` 的版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 和 [`341cbe6` 的版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844)，用同一把临时密钥重签测试副本。两个原始 APK 都需要在 Actions 保留期内，较早的一个预计于北京时间 2027-01-06 21:47 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
 

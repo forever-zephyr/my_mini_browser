@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52779595049, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "windows-x64-development", "MyMiniBrowser.exe"),
+    "windows": (52790494298, "341cbe6750588f8cff1ff38b52e80a043c1cb2ba", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52779547955, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "linux-x64-development", "mmb"),
-    "android": (52785276148, "7533281e1011ff4dce634247dbaa41f6c05bc967", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52790516844, "341cbe6750588f8cff1ff38b52e80a043c1cb2ba", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -161,7 +161,7 @@ def android_evidence(binary):
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
                            "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
-                           "Test exit ", "Holding retired second page", "Test attachment channel ",
+                           "仍然关闭", "仍然退出", "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("utf-8") in data for text in markers}
             print("APK member", member, parts[member], flush=True)

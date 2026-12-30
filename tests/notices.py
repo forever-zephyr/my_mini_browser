@@ -38,7 +38,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
-            "Test exit ": False,
+            "仍然关闭": True, "仍然退出": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
             "MMBTestFrame": False, "org/minibrowser/mmb/testime/": False}
     if target != "windows":
