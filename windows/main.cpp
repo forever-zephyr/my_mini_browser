@@ -156,14 +156,20 @@ bool ensurePage() {
 }
 void visit(std::string url) {
     if (url.empty() || !ensurePage()) return;
+    // Keep focus on the visible host while the loading page is hidden.
+    // Focusing the address field again cancels the pending handoff.
+    if (GetForegroundWindow()==window) SetFocus(window);
     selected->nav.begin(url);
     reflectNavigation();
     selected->worker.send(ipc::Op::load,url);
 }
 void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
+    bool pending=tab->nav.loading;
     tab->nav.commit(url,back,forward);
     labelTab(tab);
-    if (tab==selected) reflectNavigation();
+    if (tab!=selected) return;
+    reflectNavigation();
+    if (pending && !tab->nav.loading && GetFocus()==window) tab->worker.send(ipc::Op::focus);
 }
 void failed(DesktopTab* tab,const char* url,int reason) {
     if (reason==-3) return;
@@ -237,18 +243,26 @@ void layout() {
     MoveWindow(retryButton,(w-px(120))/2,h/2+px(46),px(120),px(36),TRUE);
     InvalidateRect(window, nullptr, TRUE);
 }
-namespace renderer { void shortcut(ipc::Op op); }
-LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fromPage) {
-    if (m == WM_KEYDOWN && w == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
+LRESULT CALLBACK edit(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
+#include "renderer.inc"
+bool shortcut(WPARAM w,bool fromPage) {
+    if (!(GetKeyState(VK_CONTROL)&0x8000)) return false;
+    if (w=='L') {
         if (!fromPage) PostMessageW(window, focusAddress, 0, 0);
-        else renderer::shortcut(ipc::Op::addressKey);
-        return 0;
+        else renderer::notify(ipc::Op::addressKey);
+        return true;
     }
-    if (m==WM_KEYDOWN && (GetKeyState(VK_CONTROL)&0x8000) && (w=='T'||w=='W'||w==VK_TAB)) {
+    if (w=='T'||w=='W'||w==VK_TAB) {
         if (!fromPage) PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
-        else renderer::shortcut(w=='T'?ipc::Op::newTabKey:w=='W'?ipc::Op::closeTabKey:ipc::Op::nextTabKey);
-        return 0;
+        else renderer::notify(w=='T'?ipc::Op::newTabKey:w=='W'?ipc::Op::closeTabKey:ipc::Op::nextTabKey);
+        return true;
     }
+    return false;
+}
+LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fromPage) {
+    if (m==WM_KEYDOWN && shortcut(w,fromPage!=0)) return 0;
+    if (fromPage && m==WM_SETFOCUS) mbSetFocus(renderer::view);
+    if (fromPage && m==WM_KILLFOCUS) mbKillFocus(renderer::view);
     if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {
         PostMessageW(window, navigate, 0, 0);
         return 0;
@@ -256,11 +270,13 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
     if (h == field && m == WM_CHAR && w == VK_RETURN) return 0;
     return DefSubclassProc(h,m,w,l);
 }
-#include "renderer.inc"
 #include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;
     switch (m) {
+    case WM_KEYDOWN:
+        if (shortcut(w,false)) return 0;
+        break;
     case WM_TIMER:
         if (w==1) pollPages();
         if (w==2 && !quitting) {
@@ -379,7 +395,6 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case navigate: {
         auto url=typed();
         if (url.empty()) { MessageBeep(MB_ICONWARNING); SendMessageW(h,focusAddress,0,0); return 0; }
-        SetFocus(page);
         visit(url); return 0;
     }
     case WM_CLOSE:

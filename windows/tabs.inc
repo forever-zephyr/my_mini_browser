@@ -3,8 +3,8 @@
 void selectTab(int index) {
     if (index<0 || size_t(index)>=tabs.size()) return;
     auto* next=tabs[index].get();
+    if (GetForegroundWindow()==window) SetFocus(window);
     if (selected && selected!=next) {
-        selected->worker.send(ipc::Op::blur);
         selected->worker.visible(false);
         ShowWindow(selected->child,SW_HIDE);
     }

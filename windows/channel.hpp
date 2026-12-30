@@ -10,7 +10,7 @@ namespace ipc {
 // Each anonymous mapping belongs to one tab generation. There are no C++
 // pointers in the wire format. Each queue has just one writer and one reader.
 enum class Op : LONG {
-    load, html, back, forward, reload, zoom, focus, blur, click,
+    load, html, back, forward, reload, zoom, focus, click,
     ready, title, address, failure, file, fileError, storage, visibility,
     addressKey, newTabKey, closeTabKey, nextTabKey
 };

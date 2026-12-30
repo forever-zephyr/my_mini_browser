@@ -10,7 +10,6 @@ mini::Attachments downloads;
 void notify(ipc::Op op,std::string_view value={},LONG argument=0) {
     if (!channel->events.push(op,value,argument)) mbExitMessageLoop();
 }
-void shortcut(ipc::Op op) { notify(op); }
 void MB_CALL_TYPE title(mbWebView,void*,const char* value) {
     notify(ipc::Op::title,std::string_view(value ? value : "").substr(0,768));
 }
@@ -67,9 +66,11 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         case ipc::Op::reload: mbReload(view); break;
         case ipc::Op::zoom: mbSetZoomFactor(view,std::clamp<LONG>(p.argument,50,300)/100.f); break;
         case ipc::Op::focus:
-            if (IsWindowVisible(control) && GetForegroundWindow()==window) SetFocus(control);
+            // The host can move on to the address bar while this request
+            // is queued. Never take focus away from a different control.
+            if (IsWindowVisible(control) && GetForegroundWindow()==window && GetFocus()==window)
+                SetFocus(control);
             break;
-        case ipc::Op::blur: mbKillFocus(view); break;
         case ipc::Op::click:
             mbSetFocus(view);
             mbFireMouseEvent(view,MB_MSG_MOUSEMOVE,120,100,0);
