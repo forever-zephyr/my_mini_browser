@@ -677,7 +677,13 @@ if sys.argv[2:] == ['partitions']:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
-                if index == 2:
+                for url, expected in steps:
+                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                    post(field, WM_KEYDOWN, 13)
+                    wait(expected, lambda: expected in text(main) or 'Part-error-' in text(main))
+                    print('Windows partition', url, ascii(text(main)), flush=True)
+                    assert expected in text(main) and text(field) == url and visible_page() == first
+                if index == 1:
                     records = list(folder.glob('*.localsto'))
                     assert len(records) == 5 and all(website_grants(path) == 1 for path in records)
                     post(main, 0x111, 250)
@@ -697,12 +703,9 @@ if sys.argv[2:] == ['partitions']:
                     wait('partitions removed', lambda: len(list(folder.glob('*.localsto'))) == 1)
                     post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
                     wait('manager closed', lambda: user.IsWindowEnabled(main))
-                for url, expected in steps:
-                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
-                    post(field, WM_KEYDOWN, 13)
-                    wait(expected, lambda: expected in text(main) or 'Part-error-' in text(main))
-                    print('Windows partition', url, ascii(text(main)), flush=True)
-                    assert expected in text(main) and text(field) == url and visible_page() == first
+                    wait('embedded clear event', lambda: 'Part-removed' in text(main) or 'Part-error-' in text(main))
+                    assert 'Part-removed' in text(main), ascii(text(main))
+                    print('Windows embedded clear event and retained session verified', flush=True)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
     sys.exit(0)

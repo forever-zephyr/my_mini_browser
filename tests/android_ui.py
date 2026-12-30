@@ -1158,6 +1158,9 @@ def storage_partitions_check():
                 tap(find('清除数据', button=True))
                 find(kept+'  ·  ')
                 tap(find('关闭', button=True))
+                find('·  Part-removed', 30, stop='Part-error-')
+                assert processes() == current
+                print('Android embedded clear event and retained session verified', flush=True)
 
 
 def storage_contention_check():

@@ -21,6 +21,7 @@ function check(store, key, before, write) {
 }
 function report(result) {
   if (test.parent) parent.postMessage(result, test.parent);
+  else if (result === "removed") document.title = "Part-removed";
   else document.title = result === "ok" ? test.title : "Part-error-"+result;
 }
 try {
@@ -37,6 +38,15 @@ try {
   } else {
     check(localStorage, "disk", test.disk, test.write);
     check(sessionStorage, "tab", test.tab, test.write);
+    if (test.watch) {
+      sessionStorage.setItem("tab", "retained");
+      addEventListener("storage", event => {
+        const ok = event.key === null && event.storageArea === localStorage &&
+          event.url === location.origin+"/" && !localStorage.length &&
+          sessionStorage.getItem("tab") === "retained";
+        report(ok ? "removed" : "clear-event");
+      });
+    }
     setTimeout(() => report("ok"), 80);
   }
 } catch (e) { report(e.message); }
@@ -96,8 +106,8 @@ def scenario(*, reverse=None, cli=False):
                     ("embed", [kept, target], "second"),
                     ("other", [other, target], "third"),
                     ("nested", [target, kept, target], "nested"),
-                    ("moved", [moved, target], "second"),
-                    ("return", [target], "first")):
+                    ("return", [target], "first"),
+                    ("moved", [moved, target], "second")):
                 title = f"Part-{phase}-{label}"
                 urls = [f"{origin}/{phase}-{label}-{i}" for i, origin in enumerate(chain)]
                 steps.append((urls[0], title))
@@ -113,7 +123,8 @@ def scenario(*, reverse=None, cli=False):
                         writing = phase == "seed" and key not in seen
                         case.update(disk=None if writing or phase == "clear" else key,
                                     tab=key if phase == "seed" and key in seen and not cli else None,
-                                    write=key if writing else None)
+                                    write=key if writing else None,
+                                    watch=not cli and phase == "restart" and label == "moved")
                         seen.add(key)
         try:
             yield target, kept, rounds
