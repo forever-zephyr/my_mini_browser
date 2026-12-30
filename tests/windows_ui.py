@@ -84,8 +84,8 @@ def windows(parent, kind):
     return found
 
 
-def wait(label, condition):
-    deadline = monotonic() + 25
+def wait(label, condition, timeout=25):
+    deadline = monotonic() + timeout
     while monotonic() < deadline:
         if app.poll() is not None:
             raise RuntimeError((label, 'Browser exited', app.returncode))
@@ -627,10 +627,67 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 wait('file dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
             exercise(visit_form, select, check_form)
+            import windows_upload
+            with windows_upload.scenario(Path(temp)) as (site, received):
+                def blocked_read(name='blocked.bin'):
+                    select(site, [name], None)
+                    cancel = find(main, 'Button', '取消读取')
+                    assert user.IsWindowEnabled(cancel) and '正在读取文件' in text(main)
+                    assert visible_page() == first and text(field).startswith(site+'/')
+                    print('Win32 responsive while file locked', name, received, flush=True)
+                    return cancel
+
+                start = site+'/start'
+                visit_form(start)
+                check_form('Read-ready', start)
+                with windows_upload.locked(Path(temp)/'slow.bin'):
+                    cancel = blocked_read('slow.bin')
+                    assert received == []
+                check_form('Read-sent-slow.bin', start)
+                assert not user.IsWindowVisible(cancel) and received == ['/slow.bin']
+
+                with windows_upload.locked(Path(temp)/'blocked.bin'):
+                    post(blocked_read(), BM_CLICK)
+                    check_form('Read-cancel-1', start)
+                    assert not user.IsWindowVisible(cancel)
+                    blocked_read()
+                    post(user.GetDlgItem(main, 111), BM_CLICK)
+                    wait('second tab while locked', lambda: '新标签页' in text(main)
+                         and visible_page() not in (None, first) and not user.IsWindowVisible(cancel))
+                    post(user.GetDlgItem(main, 112), BM_CLICK)
+                    check_form('Read-cancel-2', start)
+                    print('Explicit cancel and tab switch preserved the previous selection', flush=True)
+
+                    blocked_read()
+                    began = monotonic()
+                    warning = wait('file read timeout', lambda: next((h for h in windows(None, '#32770')
+                                   if text(h) == 'My Mini Browser'), None), timeout=45)
+                    elapsed = monotonic()-began
+                    find(warning, 'Static', '读取文件超时')
+                    assert 27 < elapsed < 43, elapsed
+                    post(warning, WM_CLOSE)
+                    wait('timeout dismissed', lambda: user.IsWindowEnabled(main))
+                    check_form('Read-cancel-3', start)
+                    print('Locked file timed out and retained the old file after', elapsed, flush=True)
+
+                    blocked_read()
+                    visit_form(site+'/fresh')
+                    check_form('Read-ready', site+'/fresh')
+                    assert not user.IsWindowVisible(cancel) and received == ['/slow.bin']
+                select(site, ['retry.bin'], None)
+                check_form('Read-sent-retry.bin', site+'/fresh')
+                assert received == ['/slow.bin', '/retry.bin'], received
+                with windows_upload.locked(Path(temp)/'blocked.bin'):
+                    blocked_read()
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=10) == 0
+                    assert received == ['/slow.bin', '/retry.bin'], received
+                print('Navigation revoked the old read, a fresh selection succeeded and exit released the file',
+                      flush=True)
         else:
             exercise(visit_form, action, choose, check_form)
-        post(main, WM_CLOSE)
-        assert app.wait(timeout=15) == 0
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
     sys.exit(0)
 
 
