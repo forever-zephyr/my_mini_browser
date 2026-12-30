@@ -4,6 +4,10 @@ from hashlib import sha256
 from pathlib import Path
 import csv
 import json
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+from kernel_inputs import key, read_lock
 
 root = Path("review")
 evidence = json.loads((root/"provenance.json").read_text())
@@ -62,6 +66,12 @@ for row in evidence["inventories"]:
     path = root/row["path"]
     assert path.is_file() and path.stat().st_size and sha256(path.read_bytes()).hexdigest() == row["sha256"]
     counts[row["target"], row["group"]] += 1
+    if row["group"] in ("v8", "kernel"):
+        original = read_lock(row["target"])[row["name"]]
+        assert row["baseline"] == key(row["target"])
+        assert row["digest"] == "sha256:" + original["sha256"]
+        assert row["commit"] == original["commit"] and row["run"] == int(original["run"])
+        assert row["artifact"] == int(original["artifact"])
     if path.name == "kernel15.txt":
         assert row["run"] == 52578536184
     if row["group"] == "recompiled":

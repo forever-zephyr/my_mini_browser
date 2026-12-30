@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify provenance and the original ZIP digests
+      - name: Verify provenance and renew original ZIPs from a matching archive or source runs
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: |
-          python3 ci/kernel_inputs.py fetch "$TARGET"
+          python3 ci/kernel_store.py restore "$TARGET"
           echo "key=$(python3 ci/kernel_inputs.py key "$TARGET")" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:

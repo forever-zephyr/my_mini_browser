@@ -9,8 +9,27 @@ import time
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
-from kernel_inputs import CACHE, key, read_lock, verify_all
-from kernel_store import LOCAL, MEDIA, registry, restore_archive
+from engine_cache import fingerprint
+from kernel_inputs import CACHE, digest, key, read_lock, verify_all
+from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
+
+
+def check_inputs(target):
+    compiler = {"cc": "first"}
+    original = fingerprint(target, compiler)
+    assert original != fingerprint(target, {"cc": "next"})
+    host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
+    for name, invalidate in [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
+                             ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]:
+        path = Path(name)
+        saved = path.read_bytes()
+        try:
+            path.write_bytes(saved + b"\n")
+            assert (original != fingerprint(target, compiler)) == invalidate, name
+        finally:
+            path.write_bytes(saved)
+    assert original == fingerprint(target, compiler)
+    print("Verified host, documentation, patch, header, network and toolchain cache decisions", target)
 
 
 def expect_rejection(operation):
@@ -27,6 +46,18 @@ def exercise(target):
     shutil.rmtree(CACHE)
     registry(target, local=True)
     name = next(iter(read_lock(target))) + ".zip"
+    # Exercise the single-layer transfer used for compiled link inputs too.
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "kit"
+        folder.mkdir()
+        shutil.copyfile(CACHE / name, folder / "kernel.zip")
+        expected = {"kernel.zip": "sha256:" + digest(folder / "kernel.zip")}
+        tag = fingerprint(target, {"cc": "test"})
+        transfer(tag, folder, expected, publish=True, local=True)
+        shutil.rmtree(folder)
+        expect_rejection(lambda: transfer(tag, folder, {"kernel.zip": "sha256:" + "f"*64}, local=True))
+        assert not folder.exists()
+        transfer(tag, folder, expected, local=True)
     with (CACHE / name).open("ab") as damaged:
         damaged.write(b"unexpected")
     expect_rejection(lambda: verify_all(target))
@@ -39,6 +70,7 @@ def exercise(target):
 
 
 target = sys.argv[1]
+check_inputs(target)
 restore_archive(target)
 os.environ.pop("GH_TOKEN", None)
 with tempfile.TemporaryDirectory() as tmp:

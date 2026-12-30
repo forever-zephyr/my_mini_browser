@@ -7,6 +7,8 @@ from io import BytesIO
 from pathlib import Path, PurePosixPath
 from subprocess import check_output, SubprocessError
 from zipfile import ZipFile
+from kernel_inputs import CACHE, key, read_lock
+from kernel_store import restore
 import csv
 import json
 import os
@@ -72,10 +74,13 @@ def artifacts(run):
     return result
 
 
-def read_member(item, member, *, standalone=False):
-    if item["expired"]:
+def read_member(item, member, *, standalone=False, retained=None):
+    if retained is not None:
+        data = retained.read_bytes()
+    elif item["expired"]:
         raise ValueError(f"Expired artifact {item}")
-    data = api("actions/artifacts/"+str(item["artifact"])+"/zip")
+    else:
+        data = api("actions/artifacts/"+str(item["artifact"])+"/zip")
     if "sha256:"+sha256(data).hexdigest() != item["digest"]:
         raise ValueError(f"ZIP digest mismatch {item}")
     with ZipFile(BytesIO(data)) as archive:
@@ -87,7 +92,8 @@ def read_member(item, member, *, standalone=False):
 
 def read_inventory(task):
     target, source, item, member = task
-    text = read_member(item, member)
+    retained = Path("retained") / target / (item["name"] + ".zip") if "baseline" in item else None
+    text = read_member(item, member, retained=retained)
     relative = f"inputs/{target}/{source}/{member}"
     dest = out/relative
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -165,17 +171,28 @@ def inputs():
         del binary
         if platform != "windows":
             packages[platform]["symbols"] = symbol_evidence(platform, run)
-    for i in range(20):
-        # Only the replacement shard was used for part 15 in the tested PE.
-        run = 52578536184 if i == 15 else 52573923329
-        tasks.append(("windows", "kernel", artifacts(run)[f"kernel-part-{i}"], f"kernel{i}.txt"))
-    for i in range(12):
-        tasks.append(("windows", "v8", artifacts(52465523458)[f"v8-part-{i}"], f"part{i}.txt"))
-    for target, run, v8 in [("linux", 52573145078, 52489036348), ("android", 52573164485, 52489050919)]:
+    # The original Actions runs may already have expired. The repository lock
+    # still binds each ZIP to the exact inputs used by the three builds.
+    Path("retained").mkdir()
+    for target in builds:
+        restore(target, "auto")
+        CACHE.rename(Path("retained") / target)
+        lock = read_lock(target)
+        def original(name):
+            row = lock[name]
+            return dict(name=name, run=int(row["run"]), commit=row["commit"], artifact=int(row["artifact"]),
+                        workflow=".github/workflows/" + row["workflow"] + ".yml",
+                        baseline=key(target), digest="sha256:" + row["sha256"])
+        if target == "windows":
+            for i in range(20):
+                tasks.append((target, "kernel", original(f"kernel-part-{i}"), f"kernel{i}.txt"))
+            for i in range(12):
+                tasks.append((target, "v8", original(f"v8-part-{i}"), f"part{i}.txt"))
+            continue
         for i in range(20):
-            tasks.append((target, "kernel", artifacts(run)[f"kernel-{target}-{i}"], f"part{i}.txt"))
+            tasks.append((target, "kernel", original(f"kernel-{target}-{i}"), f"part{i}.txt"))
         tasks.append((target, "recompiled", artifacts(builds[target][0])["diagnostics"], "part20.txt"))
-        tasks.append((target, "v8", artifacts(v8)["libminiv8-"+target], "members.tsv"))
+        tasks.append((target, "v8", original("libminiv8-"+target), "members.tsv"))
     with ThreadPoolExecutor(4) as workers:
         rows = list(workers.map(read_inventory, tasks))
     (out/"provenance.json").write_text(json.dumps(dict(packages=packages, inventories=rows), indent=2)+"\n")
