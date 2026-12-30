@@ -21,9 +21,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
 - **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
-- **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，分别列出匹配构建、已复核构建和基线的保留时间。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
+- **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，说明 `auto` 的读取顺序，列出匹配构建、已复核构建和基线的保留时间。缺少令牌却启用了自动发布时给出提示。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。手动导入在选定的成功构建内核对原始记录与链接包，同一指纹后来产生新包也可复核旧包。
-- **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。已在临时 OCI 仓库验证。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
+- **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。[三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836032827)验证了临时 OCI 仓库以及未配置令牌时直接从 Actions 下载。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
 - **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。`MMBC2` 明文保存策略，`MMBC1` 的有效记录按 Strict 迁移。已验证顶层表单重提。分区 Cookie、子框架表单、复杂历史恢复和完整登录流程仍待验证。
@@ -96,6 +96,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836017625)每个平台通过 10 项检查和 40 项文件改动测试。用离线响应验证目标仓库的账号、名称及私有状态。[默认读取和故障回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836032827)使用真实 Actions 归档和临时 OCI 仓库，未连接 Docker Hub。
 - 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834345798)分别完成 8 次系统文件选择和 6 次表单正文校验。选择时更换控件或跳转页面，两端均丢弃旧结果，重新选择后才交给网页。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)通过。Android 14 模拟器从版本 1 和 4 分别[升级到版本 5](README.md#android-覆盖安装与数据保留)。三端[缓存复用](README.md#内核缓存实测)比从固定基线重编分别节省 Windows 3 分 51 秒、Linux 2 分 47 秒和 Android 2 分 35 秒。
 - 2026-12-31　[开发包表](README.md#010-dev-开发包)更新至 Windows 和 Linux `2fb2c0a`、Android `ec80d11`。Android 安装版本升至 5，增加对文件选择器 Java 类、JNI 和 Blink 入口的复核。

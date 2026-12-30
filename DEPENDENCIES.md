@@ -111,7 +111,7 @@ Android 的 [`versionCode`](https://developer.android.com/studio/publish/version
 
 在固定源码中，[electron/nodeblink.cpp](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/electron/nodeblink.cpp#L156) 调用该包装类。Linux CLI 和 Android JNI 在移除符号前的清单都含 `mbCreateWebView`，均未匹配到 `DefaultPlatformWrap` 和 `nodeCreateDefaultPlatform`，两端各匹配到一个 `mini::sites::list` 和一个 `mini::sites::erase` 定义，仅 Android 匹配到 `mmbPageVisible` 和 `Browser.siteData` 的 JNI 入口。按完整 C 符号名检查，Android 的 `mmbScroll`、`mmbPinch` 和 `mmbEdit` 各有一个文本段定义，Linux 三项均为零。复核材料保留这两份符号清单的来源、摘要和名称匹配次数。名称检查不能排除内联或其他改名的代码，也未覆盖 Windows 的完整链接映射。
 
-重跑[许可工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml)前确认原始分片仍可下载。更换开发包或分片时，需要同步更新 [ci/notices.py](ci/notices.py) 的构建号、修订和来源，以及 [tests/notices.py](tests/notices.py) 的对应检查。旧材料仅适用于上述构建。
+重跑[许可工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/notices.yml)前确认基线归档或原始分片、开发包、诊断和符号清单仍可下载。更换开发包或分片时，需要同步更新 [ci/notices.py](ci/notices.py) 的构建号、修订和来源，以及 [tests/notices.py](tests/notices.py) 的对应检查。[运行 52835821477](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52835821477)增加了对本文 APK 成员表的逐行核对。更换 APK 时也需同步更新上表，成员大小及摘要可在工作流日志的 `APK member` 行查看。旧材料仅适用于上述构建。
 
 ## 如何核查
 

@@ -41,7 +41,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 - Windows 从 71,899,136 字节压到 28,603,392 字节。压缩后通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830628167)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830647309)和[窗口、附件与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830664422)。
 - Linux 从 90,353,960 字节压到 34,073,352 字节。压缩后的文件与上一批逐字节相同。通过[网页上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830835262)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830846806)和[公网 HTTPS、附件、模块与 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830861225)。
 - Android 在[原生 ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831526792)验证画面传递和选取文件的数据格式。[开发 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `2fb2c0a` 的内核，修正了打开系统选择器时 Activity 暂停可能误发取消的问题。Android 14 模拟器通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832772959)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832783132)、[42 次表单请求](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832795789)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832811676)、[浏览、配置、生命周期与输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832826010)以及[两条升级路径](#android-覆盖安装与数据保留)。
-- [三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)核对了下载表、76 份编译清单和 118 份文本。APK 内的清单、DEX 和 ARM64 库摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。
+- [三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)核对了下载表、76 份编译清单和 118 份文本。APK 内的清单、DEX 和 ARM64 库摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。[再次复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52835821477)直接从 APK 读取并逐项比对了该表的三个文件名、大小和 SHA-256。
 
 #### 网页上传开发包 `e427c86` 的验证记录
 
@@ -254,6 +254,12 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在 `main` 手动运行[内核指纹与归档检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-readiness.yml)。各平台使用与构建相同的工具链计算指纹。打开运行摘要，可看到只使用 Actions 归档时能否复用链接包、是否需要从基线重编，以及各份文件的到期时间（UTC）。
 
+预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
+
+[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836017625)每个平台均通过 10 项检查和 40 项文件编辑测试。三个指纹都匹配已复核的链接包，运行时没有配置令牌，自动发布关闭。[仓库检查测试](tests/kernel_readiness.py)用离线响应验证公开仓库、错误的账号或仓库名、仓库不存在及可见性不明确时不会调用 ORAS。此项不验证 Docker Hub 的在线权限。
+
+[默认模式与故障回退实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836032827)在三个平台各使用空目录。未配置令牌时，`auto` 直接从 Actions 下载、校验并解包对应的链接包。临时 OCI 仓库正常时，禁用 Actions 归档查询仍可恢复 3 份链接包和 84 份基线 ZIP。模拟仓库拒绝连接时，`auto` 从 Actions 恢复链接包和基线，`hub` 在读取已固定版本失败后停止。日志中的 `connection refused` 来自故意关闭的回环端口。发布作业已跳过。
+
 [预检中的文件变化测试](tests/kernel_fingerprint.py)对运行器上的临时源码副本逐项修改，再用构建时的指纹函数检查结果。修改窗口、应用清单、升级脚本、测试和说明文档都能保留指纹。内核补丁、共享头文件和编译器的变化会使原指纹失效。更换某一平台基线的摘要只影响该平台。预检不会改动 Git 中的校验记录。
 
 系统文件选择器接入后，[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832251917)显示当前工具链、指纹和已复核记录一致。链接包预计在北京时间 2027-01-14 04:07 至 04:09 到期。[按固定记录恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832268771)在禁用 Actions 归档读取时从临时 OCI 仓库还原 3 份链接包和 84 份基线 ZIP。仓库拒绝连接时，`auto` 回退到 Actions，`hub` 停止读取。没有连接 Docker Hub。
@@ -285,7 +291,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 系统文件选择器改动了 Blink 适配和共享头文件。[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829619239)在每个平台核对 40 项文件编辑、一个新增补丁、三份独立基线及编译器变化。提交 `2fb2c0a` 未命中旧指纹，三端从固定基线重编。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)校验了 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679) 的链接包，分别为 277,512,669、168,186,159、185,897,962 字节。Windows 包含 21 个直接链接的适配对象。三份[校验记录](ci/inputs/)对应这批构建。
 
-Android 的宿主和测试变更后，[重新链接](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `52829519679` 的链接包，生成了摘要不同的 APK。随后 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833965380) 和 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833977854) 也复用了各自的链接包。三端都跳过内核编译，按当前提交重新链接应用并运行平台检查。以下每项各计一次，从首个作业开始计至最后一个实际作业结束，未连接 Docker Hub。
+Android 的宿主和测试变更后，[重新链接](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `52829519679` 的链接包，生成了摘要不同的 APK。随后 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833965380) 和 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833977854) 也复用了各自的链接包。这组计时统一使用 `cache_mode=archive`，三端都跳过内核编译，按当前提交重新链接应用并运行平台检查。以下每项各计一次，从首个作业开始计至最后一个实际作业结束，未连接 Docker Hub。
 
 | 平台 | 从固定基线重编 | 命中缓存后重链 | 节省时间 | 重链后的单独回归 |
 | --- | ---: | ---: | ---: | --- |
