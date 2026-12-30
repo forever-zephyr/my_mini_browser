@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "../windows/page_integrity.hpp"
 #else
 #include <fcntl.h>
 #include <unistd.h>
@@ -81,7 +82,8 @@ std::string read_file(const fs::path& path) {
     return bytes;
 }
 
-static void write_file(const fs::path& path, std::string_view data, bool replace) {
+static void write_file(const fs::path& path, std::string_view data, bool replace,
+                       [[maybe_unused]] bool pageFile=false) {
     require(!path.filename().empty(), "Missing file name");
     if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
     static std::atomic_uint serial{};
@@ -93,12 +95,15 @@ static void write_file(const fs::path& path, std::string_view data, bool replace
 #endif
     tmp += ".tmp." + std::to_string(pid) + "." + std::to_string(++serial);
 #ifdef _WIN32
-    HANDLE file = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+    DWORD access = GENERIC_WRITE;
+    if (pageFile) access |= READ_CONTROL | WRITE_DAC | WRITE_OWNER;
+    HANDLE file = CreateFileW(tmp.c_str(), access, 0, nullptr, CREATE_NEW,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     require(file != INVALID_HANDLE_VALUE, "Cannot create temporary file");
     DWORD written = 0;
     bool ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr)
-        && written == data.size() && FlushFileBuffers(file);
+        && written == data.size() && FlushFileBuffers(file)
+        && (!pageFile || page_integrity::allowStorageWrites(file));
     ok = CloseHandle(file) && ok;
     if (ok) ok = MoveFileExW(tmp.c_str(), path.c_str(),
                              MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0));
@@ -133,6 +138,15 @@ void replace_file(const fs::path& path, std::string_view data) {
     require(data.size() <= max_profile_size, "Configuration too large");
     write_file(path,data,true);
 }
+
+#ifdef _WIN32
+// The host writes at medium integrity. Grant the restricted page access to
+// this exact temporary file before publishing it, while the jar is locked.
+void replace_page_file(const fs::path& path, std::string_view data) {
+    require(data.size() <= max_profile_size, "Website data too large");
+    write_file(path,data,true,true);
+}
+#endif
 
 void save_attachment(const fs::path& path, std::string_view data) {
     require(data.size() <= max_attachment_size, "Attachment too large");

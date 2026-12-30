@@ -49,6 +49,62 @@ bool snapshot(CURL* handle,CookieRows& rows,std::int64_t now) {
     return true;
 }
 
+bool readCookieRows(Directory& dir,std::string& bytes,CookieRows& disk,std::int64_t now) {
+    if (!dir.inspect(cookieName,false,&bytes)) return true;
+    std::string_view input(bytes);
+    input.remove_prefix(cookieMagic.size());
+    while (!input.empty()) {
+        auto end=input.find('\n');
+        if (end==input.npos || !parseRow(input.substr(0,end),disk,now,true)) return false;
+        input.remove_prefix(end+1);
+    }
+    return true;
+}
+
+// Never interpret a scope as an origin or a suffix search. Host-only and
+// domain records with the same host must be independently selectable.
+std::string cookieScope(std::string_view key) {
+    auto end=key.find('\t');
+    auto host=key.substr(0,end);
+    bool subdomains=key.substr(end+1).starts_with("TRUE\t");
+    if (subdomains && host.starts_with('.')) host.remove_prefix(1);
+    if (host.empty() || host.starts_with('.') || host.size()>255 ||
+        host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._:[]")!=host.npos)
+        throw std::runtime_error(busy);
+    std::string result=subdomains?".":"";
+    for (char c:host) result+=char(c>='A' && c<='Z'?c+('a'-'A'):c);
+    return result;
+}
+
+Usage manageCookieScopes(const fs::path& directory,const std::string* remove) {
+    Directory dir;
+    std::string bytes;
+    CookieRows disk;
+    if (dir.open(directory,true,true) && !readCookieRows(dir,bytes,disk,std::time(nullptr)))
+        throw std::runtime_error(busy);
+    Usage counts;
+    std::string remaining(cookieMagic);
+    for (const auto& [key,row]:disk) {
+        auto scope=cookieScope(key);
+        ++counts[scope];
+        if (remove && *remove!=scope) remaining.append(row.line).append("\n");
+    }
+    if (!remove) return counts;
+    if (!counts.contains(*remove))
+        throw std::runtime_error("No matching persistent cookies. Choose a scope from the cookie list");
+    if (remaining.size()==cookieMagic.size()) {
+        if (!dir.inspect(cookieName,true,&bytes)) throw std::runtime_error(failed);
+    } else {
+#ifdef _WIN32
+        replace_page_file(directory/cookieName,remaining);
+#else
+        replace_file(directory/cookieName,remaining);
+#endif
+    }
+    counts.erase(*remove);
+    return counts;
+}
+
 void syncCookies(void* handle) noexcept try {
     static CookieRows previous;
     const auto now=std::time(nullptr);
@@ -57,15 +113,7 @@ void syncCookies(void* handle) noexcept try {
     Directory dir;
     if (!dir.open(cookieDirectory,true,true)) return;
     std::string bytes;
-    if (dir.inspect(cookieName,false,&bytes)) {
-        std::string_view input(bytes);
-        input.remove_prefix(cookieMagic.size());
-        while (!input.empty()) {
-            auto end=input.find('\n');
-            if (end==input.npos || !parseRow(input.substr(0,end),disk,now,true)) return;
-            input.remove_prefix(end+1);
-        }
-    }
+    if (!readCookieRows(dir,bytes,disk,now)) return;
     // Only changes since this process last synchronized can affect disk.
     // A stale tab must not recreate a setting cleared in another process.
     for (const auto& [key,old]:previous) {

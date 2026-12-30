@@ -41,7 +41,8 @@ with tempfile.TemporaryDirectory() as folder:
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
     for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
                  "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download",
-                 "--site-data", "--clear-site-data", "--clear-persistent-cookies", "--allow-tcp-port", "--tcp-only", "--allow-ip"]:
+                 "--site-data", "--clear-site-data", "--clear-persistent-cookies", "--cookie-scopes", "--clear-cookie-scope",
+                 "--allow-tcp-port", "--tcp-only", "--allow-ip"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
         assert b"[debug]" in call(flag, "-color", "--list").stderr
@@ -58,6 +59,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert alternate.read_bytes() == backup.read_bytes()
     storage = alternate.parent/'LocalStorage'
     assert call('--site-data', '--config', alternate).stdout == b'' and not storage.exists()
+    assert call('--cookie-scopes', '--config', alternate).stdout == b'' and not storage.exists()
     storage.mkdir()
     origin = 'https://site_a.example'
     legacy = storage/'local_https_site_a.example_443_-42.localsto'
@@ -95,6 +97,11 @@ with tempfile.TemporaryDirectory() as folder:
     assert alternate.read_bytes() == backup.read_bytes()
     print('Per-origin cleanup respects writer lock, formats, unrelated files, directories and links')
     clear_cookies = '--clear-persistent-cookies'
+    scopes, one = '--cookie-scopes', '--clear-cookie-scope'
+    for args in [(one,), (one, ''), (one, 'example.org', '--list'), (scopes, '--site-data'),
+                 (scopes, 'example.org'), (scopes, scopes), (scopes, one, '.example.org'),
+                 (clear_cookies, one, 'example.org'), (one, 'example.org', clear_cookies)]:
+        sites(*args, ok=False)
     for other in ['--site-data', '--list', 'https://example.org', clear_cookies]:
         sites(clear_cookies, other, ok=False)
     jar = storage/'persistent.cookies'
@@ -106,15 +113,21 @@ with tempfile.TemporaryDirectory() as folder:
     jar.rename(unrelated)
     jar.symlink_to(unrelated)
     sites(clear_cookies, ok=False)
+    sites(scopes, ok=False)
+    sites(one, 'example.org', ok=False)
     assert jar.is_symlink() and unrelated.read_bytes() == b'unrelated'
     jar.unlink()
     jar.write_bytes(marker)
     os.link(jar, storage/'extra-link')
     sites(clear_cookies, ok=False)
+    sites(scopes, ok=False)
+    sites(one, 'example.org', ok=False)
     (storage/'extra-link').unlink()
     with (storage/'.mmb-cookies.lock').open('ab') as guard:
         fcntl.lockf(guard, fcntl.LOCK_EX)
         assert b'busy' in sites(clear_cookies, ok=False).stderr
+        assert b'busy' in sites(scopes, ok=False).stderr
+        assert b'busy' in sites(one, 'example.org', ok=False).stderr
     assert jar.read_bytes() == marker
     sites(clear_cookies, path=elsewhere/'profile', ok=False)
     assert jar.is_file()
@@ -123,6 +136,35 @@ with tempfile.TemporaryDirectory() as folder:
     assert not jar.exists() and unrelated.read_bytes() == b'unrelated'
     assert invalid.read_bytes() == b'unrelated' and alternate.read_bytes() == backup.read_bytes()
     print('Persistent cookie cleanup respects profile, writer lock, marker, links and neighboring files')
+    exact = b'example.org\tFALSE\t/\tFALSE\t4102444800\treader_font\tlarge\n'
+    private = b'#HttpOnly_Example.ORG\tFALSE\t/read\tTRUE\t4102444800\treader_theme\tsand\n'
+    domain = b'.example.org\tTRUE\t/\tTRUE\t4102444800\treader_font\tsmall\n'
+    child = b'news.example.org\tFALSE\t/\tFALSE\t4102444800\treader_font\tnormal\n'
+    expired = b'old.example.org\tFALSE\t/\tFALSE\t1\treader_font\ttiny\n'
+    for bad in (exact, b'truncated', exact.replace(b'example.org', b'bad\x1b[0m'),
+                child.replace(b'4102444800', b'0')):
+        before = marker + exact + bad
+        jar.write_bytes(before)
+        assert sites(scopes, ok=False).stdout == b''
+        sites(one, 'example.org', ok=False)
+        assert jar.read_bytes() == before
+    before = marker + private + domain + child + expired + exact
+    jar.write_bytes(before)
+    usage = sites(scopes)
+    assert usage.stdout == b'.example.org\t1\nexample.org\t2\nnews.example.org\t1\n'
+    assert all(token not in usage.stderr for token in [b'reader_', b'/read', b'large', b'sand'])
+    for bad in ('*.example.org', 'org', 'https://example.org', '../settings', 'example.org:443', 'old.example.org'):
+        sites(one, bad, ok=False)
+        assert jar.read_bytes() == before
+    assert sites(one, 'example.org').stdout == b''
+    assert jar.read_bytes() == marker + domain + child and (jar.stat().st_mode & 0o077) == 0
+    sites(one, 'example.org', ok=False)
+    assert sites(scopes).stdout == b'.example.org\t1\nnews.example.org\t1\n'
+    sites(one, '.example.org')
+    assert jar.read_bytes() == marker + child
+    sites(one, 'news.example.org')
+    assert not jar.exists() and not sites(scopes).stdout and alternate.read_bytes() == backup.read_bytes()
+    print('Exact cookie scopes preserve host/domain distinctions, neighboring scopes and profile data')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
                  ["--allow-ip"], ["--allow-ip", "127.0.0.1", "--list"], ["--site-data", "--allow-ip", "::1"],
                  *[["--allow-ip", ip, "example.org"] for ip in (

@@ -289,6 +289,14 @@ CookieSync cookieStore(const fs::path& directory) {
     return syncCookies;
 }
 
+Usage cookieScopes(const fs::path& directory) {
+    return manageCookieScopes(directory,nullptr);
+}
+
+void eraseCookieScope(const fs::path& directory,const std::string& scope) {
+    manageCookieScopes(directory,&scope);
+}
+
 void erasePersistentCookies(const fs::path& directory) {
     Directory dir;
     std::string contents;

@@ -19,6 +19,9 @@ struct Settings {
 
 std::string read_file(const fs::path& path);
 void replace_file(const fs::path& path, std::string_view data);
+#ifdef _WIN32
+void replace_page_file(const fs::path& path, std::string_view data);
+#endif
 void save_attachment(const fs::path& path, std::string_view data);
 Settings load_profile(const fs::path& path);
 void import_profile(const fs::path& path, std::string_view data);
