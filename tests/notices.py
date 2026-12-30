@@ -37,6 +37,8 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
+            "Lorg/minibrowser/mmb/dev/UploadSelection;": True, "Lorg/minibrowser/mmb/dev/Pages$Selection;": True,
+            "makeUpload": True, "receiveUpload": True, "选择文件上传": True,
             "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;": True, "requestNavigation": True, "navigationRevision": True,
             "confirmForm": True, "answerForm": True, "重新提交表单？": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
@@ -67,6 +69,9 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mmbStorageStatus"] == 1
         assert symbols["matches"]["mmbPendingForm"] == 1
         assert symbols["matches"]["mmbAnswerForm"] == int(target == "android")
+        for function in ("mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
+                         "Browser.makeUpload", "Browser.receiveUpload"):
+            assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
@@ -107,6 +112,7 @@ for row in evidence["inventories"]:
             assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
+                    "third_party/blink/renderer/core/html/forms/file_input_type.cc",
                     "content/viz/OffscreenDisplayClient.cpp",
                     "third_party/blink/common/input/web_gesture_event.cc",
                     "third_party/blink/renderer/core/frame/visual_viewport.cc"} <= set(path.read_text().splitlines())

@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52822783069, "e427c864b22962d5a58b966a833647258548ead4", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52822751974, "e427c864b22962d5a58b966a833647258548ead4", "linux-x64-development", "mmb"),
-    "android": (52822767160, "e427c864b22962d5a58b966a833647258548ead4", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52829531789, "2fb2c0a78fae1d8a5b6efa73cf9bec19e2d423f4", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52829545574, "2fb2c0a78fae1d8a5b6efa73cf9bec19e2d423f4", "linux-x64-development", "mmb"),
+    "android": (52831550478, "ec80d11c8f1596c005e6d38449164f3c575bacc8", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -113,7 +113,8 @@ def symbol_evidence(platform, run):
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
     for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
                    "mmbWatchStorage", "mmbRefreshStorage", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
-                   "mmbPendingForm", "mmbAnswerForm", "mmb_net_compress2", "mmb_net_uncompress"):
+                   "mmbPendingForm", "mmbAnswerForm", "mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
+                   "mmb_net_compress2", "mmb_net_uncompress"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
     # Match the start of the defined function name, excluding references in
@@ -133,6 +134,8 @@ def symbol_evidence(platform, run):
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),
                         ("BlobEntry::read", b"_ZN7content9BlobEntry4readE"),
                         ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
+                        ("Browser.makeUpload", b"Java_org_minibrowser_mmb_dev_Browser_makeUpload"),
+                        ("Browser.receiveUpload", b"Java_org_minibrowser_mmb_dev_Browser_receiveUpload"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
     # The return type is std::string. libstdc++ marks this method with
@@ -160,6 +163,8 @@ def android_evidence(binary):
             parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
+                           "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
+                           "makeUpload", "receiveUpload", "选择文件上传",
                            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;", "requestNavigation", "navigationRevision",
                            "confirmForm", "answerForm", "重新提交表单？",
                            "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",

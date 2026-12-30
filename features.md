@@ -9,7 +9,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 最近的兼容性验证
 
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
-- **系统选择文件上传 · in progress**　[内核适配](ci/file_picker.py)把顶层 HTTP(S) 页面的文件选择交给宿主。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 只向原标签传递文件名和数据，每次至多 16 个文件，合计 16 MiB。待验证实际选择、取消、页面变化及异常处理。
+- **系统选择文件上传 · in progress**　[内核适配](ci/file_picker.py)把顶层 HTTP(S) 页面的文件选择交给宿主。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 只向原标签传递文件名和数据，每次至多 16 个文件，合计 16 MiB。[Windows 系统选择器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)已验证单选、取消、超限、多选和控件替换。Android 继续验证系统多选与页面变化。
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
@@ -96,6 +96,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[开发包表](README.md#010-dev-开发包)更新至 Windows 和 Linux `2fb2c0a`、Android `ec80d11`。Android 安装版本升至 5，增加对文件选择器 Java 类、JNI 和 Blink 入口的复核。
 - 2026-12-31　[临时 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)通过后，固定了 `2fb2c0a` 的三份[内核链接包](ci/inputs/)。Windows 新增第 21 个适配对象。Android 修改宿主后[复用同一内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)，重新生成了 APK。
 - 2026-12-31　开始接入[系统文件选择器](README.md#从系统选择文件上传)。Windows 使用只读匿名映射，Android 使用只读共享内存，页面进程不接收本机路径或文档 URI。
 - 2026-12-31　扩展[网页上传测试](README.md#网页文件上传)，在原构建和复用内核后重新链接的程序上均通过。每轮 Windows 和 Android 各核对 11 次请求，Linux 核对 8 次，覆盖空文件、连续跳转及离开回执页后的重提。
