@@ -28,11 +28,14 @@ public final class TestSwipe extends Instrumentation {
         int x=Integer.parseInt(args.getString("x"));
         int from=Integer.parseInt(args.getString("from"));
         int to=Integer.parseInt(args.getString("to"));
-        boolean stop="stop".equals(args.getString("mode"));
+        String mode=args.getString("mode");
+        boolean stop="stop".equals(mode);
+        if (!stop && !"coast".equals(mode) && !"sparse".equals(mode))
+            throw new IllegalArgumentException("Unsupported test gesture");
         UiAutomation ui=getUiAutomation();
         long down=SystemClock.uptimeMillis()-125;
         send(ui,down,0,MotionEvent.ACTION_DOWN,x,from);
-        if (stop) {
+        if (!"sparse".equals(mode)) {
             for (int i=1;i<5;i++)
                 send(ui,down,19*i,MotionEvent.ACTION_MOVE,x,from+(to-from)*i/5);
         }

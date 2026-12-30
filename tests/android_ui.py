@@ -410,9 +410,10 @@ def scroll_page(server):
     assert .78*(x0-x1)*scale <= across[3] <= 1.28*(x0-x1)*scale, across
     assert across[2] == slow[2] and across[4:6] == nested[4:6]
 
-    # Same gesture distance at higher speed must carry on after release.
-    fast = swipe(right, y0, y1, 95)
-    adb('shell', fast)
+    # Same samples and release velocity for both flings. The shell swipe
+    # command uses wall-clock time between synchronous dispatches and can
+    # take longer than requested when the emulator is under load.
+    timed_swipe('coast')
     coast = read('Uninterrupted fling')
     assert coast[2]-slow[2] > 1.35*drag and coast[7] > 200, coast
     assert coast[3:6] == across[3:6]
@@ -431,7 +432,7 @@ def scroll_page(server):
     visit(url)
     assert read('Second tab')[:7] == initial[:7]
     tx, ty = center(tabs)
-    adb('shell', fast+f'; input tap {tx} {ty}')
+    adb('shell', swipe(right, y0, y1, 95)+f'; input tap {tx} {ty}')
     tap(find('1  ·  Still-'))
     assert read('Original tab')[:7] == clicked[:7]
 
