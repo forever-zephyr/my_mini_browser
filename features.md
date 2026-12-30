@@ -91,6 +91,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[内核预检](ci/oci/readiness.py)单独列出当前版本首次导入 Docker Hub 的参数。即使旧包仍能从 Actions 下载，指纹不符时也只建议核对匹配的运行号或重编。缺少基线时优先提示恢复归档。
 - 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认当前工具链和源码仍可使用已复核的三个链接包。[临时 OCI 仓库恢复和故障回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)通过，实际使用的 84 份基线 ZIP 与预检所列归档一致。未向 Docker Hub 上传。
 - 2026-12-31　Windows `5bfd6b9` 与 Android `c9d44c0` 复用已有内核，增加[导航前的草稿保护](README.md#网站数据未保存)。对照旧开发包，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52803160710) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52803162575)在用户取消或选择重试后均未额外加载文档。确认期间即使网页后退再前进，回到同一网址，原来的刷新确认也已失效。[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52802522032)通过，Android 清单和 ARM64 库摘要不变。
 - 2026-12-31　[三端内核恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)在临时 OCI 仓库校验三份链接包和 84 份基线 ZIP。回读期间禁止上传和访问 Actions 归档，另验仓库不可达时的自动回退。Docker Hub 未发布。

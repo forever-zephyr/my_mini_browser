@@ -35,6 +35,19 @@ def decision(pair, archive):
     return "No matching kit or retained baseline. Check the original builds or the private backup."
 
 
+def import_hint(target, tag, reviewed, pair, archive):
+    """Suggest only a retained build for this exact checkout and toolchain."""
+    if not archive:
+        return "Restore the baseline archive before importing any link kit."
+    if all(reviewed) and reviewed[0]["name"] == tag:
+        run = reviewed[0]["workflow_run"]["id"]
+        return f"Use `{target}_build=pinned` (reviewed run `{run}`)."
+    if all(pair) and pair[0]["name"] == tag:
+        run = pair[0]["workflow_run"]["id"]
+        return f"Verify `{target}_build={run}` with publication off and review its receipt."
+    return "Run `cache_mode=rebuild` and verify its new build ID before importing."
+
+
 def describe(item):
     if not item:
         return "Unavailable"
@@ -59,6 +72,8 @@ def report(target):
 **Actions-only build** · {decision(pair, archive)}
 
 The current fingerprint {match} the reviewed record for this baseline.
+
+**First Docker Hub import for this checkout** · {import_hint(target, tag, reviewed, pair, archive)}
 
 | Actions input | Build and expiration (UTC) |
 | --- | --- |

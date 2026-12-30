@@ -231,6 +231,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 在 `main` 手动运行[内核指纹与归档检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-readiness.yml)。各平台使用与构建相同的工具链计算指纹。打开运行摘要，可看到只使用 Actions 归档时能否复用链接包、是否需要从基线重编，以及各份文件的到期时间（UTC）。
 
 - `Current fingerprint` 对应当前代码和工具链可匹配的构建。`Reviewed build` 对应 Git 中选定的构建。同一指纹可能有多次构建，请按运行号区分。
+- 首次导入当前版本时，先看 `First Docker Hub import for this checkout`。指纹匹配且已复核的包和记录都在时，可选 `pinned`。如果只剩其他匹配的构建，摘要会给出可供复核的运行号，请先关闭 `publish` 验证。若没有可导入的包，摘要会提示重编或先恢复基线。
 - `Inputs for first upload with pinned` 显示 `present` 时，Actions 中仍有选定构建的链接包、校验记录和对应基线。若显示 `incomplete`，可按表中缺失的项目决定需要重新生成链接包还是恢复基线。
 - 检查只读取 Actions 元数据和小型校验记录。它显示 Docker Hub 令牌是否已配置和自动发布开关状态，不连接 Docker Hub，也不下载内核。实际构建和上传仍会逐包核对摘要。需要确认远端副本时，请用下文的私有仓库只读检查。
 

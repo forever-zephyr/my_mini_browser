@@ -52,6 +52,7 @@ class Readiness(unittest.TestCase):
         self.assertIn("Current fingerprint · link kit | [42]", report)
         self.assertIn("Reviewed build · link kit | [41]", report)
         self.assertIn("Baseline archive | [43]", report)
+        self.assertIn("Use `linux_build=pinned` (reviewed run `41`)", report)
         with self.assertRaises(ValueError):
             self.report(wrong=True)
 
@@ -60,6 +61,18 @@ class Readiness(unittest.TestCase):
         self.assertIn("Recompile", report)
         self.assertIn("does not match", report)
         self.assertIn("`pinned` · present", report)
+        self.assertIn("Run `cache_mode=rebuild`", report)
+        self.assertNotIn("linux_build=pinned", report)
+
+    def test_import_current_build_instead_of_stale_pin(self):
+        tag = self.tag[:-1] + "f"
+        reviewed = (self.item("41", self.tag), self.item("41", "receipt-" + self.tag))
+        current = (self.item("42", tag), self.item("42", "receipt-" + tag))
+        hint = readiness.import_hint("linux", tag, reviewed, current, self.archive)
+        self.assertIn("linux_build=42", hint)
+        self.assertNotIn("pinned", hint)
+        self.assertIn("cache_mode=rebuild", readiness.import_hint(
+            "linux", tag, reviewed, (current[0], None), self.archive))
 
     def test_expired_kit_and_missing_baseline(self):
         self.expired.add(("42", self.tag))
@@ -68,6 +81,7 @@ class Readiness(unittest.TestCase):
         report = self.report()
         self.assertIn("No matching kit", report)
         self.assertIn("`pinned` · incomplete", report)
+        self.assertIn("Restore the baseline archive", report)
 
     def test_expired_review_receipt_does_not_block_current_build(self):
         self.expired.add(("41", "receipt-" + self.tag))
@@ -75,6 +89,7 @@ class Readiness(unittest.TestCase):
         self.assertIn("Reuse the matching link kit", report)
         self.assertIn("Reviewed build · receipt | Unavailable", report)
         self.assertIn("`pinned` · incomplete", report)
+        self.assertIn("Verify `linux_build=42`", report)
 
     def test_prefer_longest_retained_successful_baseline(self):
         name = "kernel-inputs-" + kernel_store.key("linux")
