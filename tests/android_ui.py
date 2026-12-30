@@ -52,7 +52,8 @@ def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None
                 raise RuntimeError(('Page reported a stalled step', texts))
             for node in nodes:
                 if button:
-                    if (node.get('class') == 'android.widget.Button' and node.get('text') == label
+                    if (node.get('class') == 'android.widget.Button'
+                            and label in (node.get('text'), node.get('content-desc'))
                             and node.get('enabled') == 'true'):
                         return node
                     continue
@@ -96,7 +97,8 @@ def type_address(url):
 
 def visit(url):
     type_address(url)
-    tap(find('访问'))
+    # "访问失败" in the heading is not the go button.
+    tap(find('访问', button=True))
 
 
 class Page(BaseHTTPRequestHandler):
