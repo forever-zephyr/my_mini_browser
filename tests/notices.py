@@ -25,7 +25,8 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Restarting page slot ": True, "Test exit ": False,
-            "Holding retired second page": False, "org/minibrowser/mmb/testime/": False}
+            "Holding retired second page": False, "Test attachment channel ": False,
+            "org/minibrowser/mmb/testime/": False}
     if target != "windows":
         symbols = package["symbols"]
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]

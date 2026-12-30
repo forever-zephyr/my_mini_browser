@@ -41,6 +41,7 @@ public final class Browser extends Activity {
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
     private DavForm dav;
     private long dialogOffer, pickerOffer;
+    private int pickerBytes;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -124,7 +125,10 @@ public final class Browser extends Activity {
         Retained retained=(Retained)getLastNonConfigurationInstance();
         pages=retained==null?new Pages(getApplicationContext()):retained.pages;
         draft=retained==null?null:retained.draft;
-        if (state!=null) pickerOffer=state.getLong("attachmentPicker",0);
+        if (state!=null && retained!=null) {
+            pickerOffer=state.getLong("attachmentPicker",0);
+            pickerBytes=state.getInt("attachmentBytes",-1);
+        }
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(PAPER);
@@ -744,18 +748,29 @@ public final class Browser extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong("attachmentPicker",pickerOffer);
+        out.putInt("attachmentBytes",pickerBytes);
     }
     private void offerDownload(String url,long token,String size) {
         if (pickerOffer!=0 || dialogOffer==token) return;
         dialogOffer=token;
+        int expected;
+        try { expected=Integer.parseInt(size); }
+        catch (NumberFormatException e) { expected=-1; }
+        if (expected<0 || expected>AttachmentTransfer.LIMIT) {
+            pages.discard(token);
+            notice("附件大小异常，无法保存");
+            return;
+        }
+        final int length=expected;
         Uri uri=Uri.parse(url);
         String source=uri.getScheme()+"://"+uri.getEncodedAuthority();
         new AlertDialog.Builder(this).setTitle("保存附件")
             .setMessage(source+"\n"+size+" 字节，保存后不会自动打开。")
-            .setNegativeButton("放弃",(d,i)->pages.save(token,null))
-            .setOnCancelListener(d->pages.save(token,null))
+            .setNegativeButton("放弃",(d,i)->pages.discard(token))
+            .setOnCancelListener(d->pages.discard(token))
             .setPositiveButton("选择保存位置",(d,i)->{
                 pickerOffer=token;
+                pickerBytes=length;
                 document(DOWNLOAD);
             }).show();
     }
@@ -765,7 +780,7 @@ public final class Browser extends Activity {
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
         if (op==DOWNLOAD) intent.putExtra(Intent.EXTRA_TITLE,"download.bin");
         try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) {
-            if (op==DOWNLOAD) { pages.save(pickerOffer,null); pickerOffer=0; }
+            if (op==DOWNLOAD) { pages.discard(pickerOffer); pickerOffer=0; }
             notice("系统没有文件选择器");
         }
     }
@@ -918,20 +933,19 @@ public final class Browser extends Activity {
         }
         if (op==DOWNLOAD) {
             long token=pickerOffer;
+            int expected=pickerBytes;
             pickerOffer=0;
             Uri target=intent==null?null:intent.getData();
             if (result!=RESULT_OK || target==null || !"content".equals(target.getScheme())) {
-                pages.save(token,null); return;
+                pages.discard(token); return;
             }
             files.execute(()->{
                 try {
-                    try (ParcelFileDescriptor file=getContentResolver().openFileDescriptor(target,"wt")) {
-                        if (file==null || !pages.save(token,file).get(45,TimeUnit.SECONDS)) throw new IOException();
-                    }
+                    AttachmentTransfer.save(getApplicationContext(),pages,token,expected,target);
                     ui.post(()->{ if(!isDestroyed()) notice("附件已保存"); });
                 } catch (Exception e) {
-                    pages.save(token,null);
-                    ui.post(()->{ if(!isDestroyed()) notice("附件保存失败，请检查可用空间和文件权限"); });
+                    pages.discard(token);
+                    ui.post(()->{ if(!isDestroyed()) notice("附件保存失败，请检查页面状态、可用空间和文件权限"); });
                 }
             });
             return;

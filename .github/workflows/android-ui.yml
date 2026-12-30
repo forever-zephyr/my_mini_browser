@@ -87,7 +87,7 @@ jobs:
           fi
           if [[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit || "$MMB_UI_SUITE" == transfer ]]; then
             revision=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .head_sha)
-            for file in android/{Browser,DavCertificate,Pages,PageService}.java android/AndroidManifest.xml; do
+            for file in android/{AttachmentTransfer,Browser,DavCertificate,Pages,PageService}.java android/AndroidManifest.xml; do
               gh api "repos/$GITHUB_REPOSITORY/contents/$file?ref=$revision" \
                 -H 'Accept: application/vnd.github.raw+json' | cmp - "$file"
             done

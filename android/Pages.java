@@ -44,7 +44,7 @@ final class Pages {
         private Messenger service;
         private IBinder previous;
         boolean bound,ready,dead;
-        int writes;
+        final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
         String title="",url="",error="",pending;
         int flags=4,keyboard;
         String download="",size="";
@@ -103,6 +103,8 @@ final class Pages {
         }
         void release() {
             ui.removeCallbacks(timeout);
+            for (CompletableFuture<Boolean> transfer:writes) transfer.complete(false);
+            writes.clear();
             if (previous!=null) {
                 previous.unlinkToDeath(this,0);
                 previous=null;
@@ -140,7 +142,7 @@ final class Pages {
         }
         boolean canSleep() {
             return this!=selected && ready && bound && !dead && (flags&4)==0 && error.isEmpty() &&
-                   !origin(url).isEmpty() && download.isEmpty() && writes==0;
+                   !origin(url).isEmpty() && download.isEmpty() && writes.isEmpty();
         }
         void sleepPage() {
             // Keep the tab identity and its committed address. Selecting it
@@ -381,30 +383,33 @@ final class Pages {
         }
         return out;
     }
-    // Only pass the system-selected file descriptor to the originating
-    // generation. Wait for its completion on the file worker, never the UI.
-    CompletableFuture<Boolean> save(long token,ParcelFileDescriptor file) {
+    void discard(long token) { sendAttachment(token,null,0); }
+
+    // The service gets only an anonymous pipe writer. Closing the local
+    // copy on all paths lets the reader observe EOF even on a page exit.
+    CompletableFuture<Boolean> sendAttachment(long token,ParcelFileDescriptor writer,int expected) {
         CompletableFuture<Boolean> result=new CompletableFuture<>();
         ui.post(()->{
-            for (Tab tab:tabs) if (tab.ready && token==tab.offer && !tab.download.isEmpty()) {
-                Message msg=Message.obtain(null,SAVE);
-                msg.getData().putLong("offer",token&0xffffffffL);
-                if (file!=null) {
-                    ++tab.writes;
-                    msg.getData().putParcelable("fd",file);
-                    msg.replyTo=new Messenger(new Handler(Looper.getMainLooper(),reply->{
-                        --tab.writes;
-                        result.complete(reply.what==SAVED && reply.arg1==1);
-                        return true;
-                    }));
+            try (ParcelFileDescriptor output=writer) {
+                for (Tab tab:tabs) if (tab.ready && token==tab.offer && !tab.download.isEmpty()) {
+                    Message msg=Message.obtain(null,SAVE);
+                    msg.getData().putLong("offer",token&0xffffffffL);
+                    if (output!=null) {
+                        if (result.isDone() || !tab.size.equals(Integer.toString(expected))) break;
+                        tab.writes.add(result);
+                        result.whenComplete((ok,error)->ui.post(()->tab.writes.remove(result)));
+                        msg.getData().putParcelable("fd",output);
+                        msg.replyTo=new Messenger(new Handler(Looper.getMainLooper(),reply->{
+                            result.complete(reply.sendingUid==android.os.Process.myUid() &&
+                                            reply.what==SAVED && reply.arg1==1);
+                            return true;
+                        }));
+                    }
+                    if (!tab.send(msg)) result.complete(false);
+                    else if (output==null) result.complete(true);
+                    return;
                 }
-                if (!tab.send(msg)) {
-                    if (file!=null) --tab.writes;
-                    result.complete(false);
-                }
-                else if (file==null) result.complete(true);
-                return;
-            }
+            } catch (IOException e) { /* No valid handoff. */ }
             result.complete(false);
         });
         return result;

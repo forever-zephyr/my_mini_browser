@@ -136,7 +136,7 @@ def android_evidence(binary):
             parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Restarting page slot ",
-                           "Test exit ", "Holding retired second page",
+                           "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("ascii") in data for text in markers}
             print("APK member", member, parts[member], flush=True)

@@ -2,6 +2,7 @@
 #include <android/bitmap.h>
 #include <android/sharedmem.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include "../core/frame.hpp"
 #include "../core/navigation.hpp"
 #include "../core/site_updates.hpp"
@@ -275,8 +276,8 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     visits.clear();
     return out;
 }
-// Java owns the descriptor returned by the system picker and closes it.
-// Move the completed transfer out before writing to a potentially slow provider.
+// Only an anonymous pipe writer reaches this process. The host checks the
+// transfer and owns the document selected by the user. Java closes the pipe.
 API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
     mini::Attachment file;
     {
@@ -286,6 +287,8 @@ API jboolean JNICALL NAME(attachment)(JNIEnv*,jclass,jlong token,jint fd) {
         dirty=true;
     }
     if (fd==-1) return true;
+    struct stat info{};
+    if (fstat(fd,&info) || !S_ISFIFO(info.st_mode)) return false;
     std::string_view rest(file.data);
     while (!rest.empty()) {
         auto n=write(fd,rest.data(),std::min<size_t>(rest.size(),65536));
