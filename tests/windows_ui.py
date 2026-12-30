@@ -891,6 +891,102 @@ if sys.argv[2:] == ['contention']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['closeguard']:
+    import msvcrt
+    import storage_limits
+    from windows_startup import running
+    with page_directory() as temp, storage_limits.site() as store:
+        folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
+
+        def heading(stage, warning=''):
+            def ready():
+                caption = text(main)
+                assert 'Limit-error-' not in caption, ascii(caption)
+                return ('Limit-'+stage in caption and warning in caption
+                        and bool(warning) == (storage_limits.warning in caption))
+            wait(stage, ready)
+            print('Win32 guard', ascii(text(main)), flush=True)
+
+        def visit_guard(stage, warning=''):
+            url = f'http://127.0.0.1:{store.server_port}/{stage}'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+            heading(stage, warning)
+
+        def add_page():
+            post(user.GetDlgItem(main, 111), BM_CLICK)
+            wait('second tab', lambda: '新标签页' in text(main))
+            return wait('new page process', visible_page)
+
+        def close_prompt(exit_all=False, count=1):
+            if exit_all:
+                post(main, WM_CLOSE)
+            else:
+                post(user.GetDlgItem(main, 112), BM_CLICK)
+            dialog = find(None, '#32770', f'{count} 个标签页有未保存的网站数据')
+            buttons = {text(h): h for h in windows(dialog, 'Button')}
+            assert {'取消', '重试保存', '仍然退出' if exit_all else '仍然关闭'} <= buttons.keys(), ascii(buttons)
+            return buttons
+
+        def choose(buttons, label):
+            post(buttons[label], BM_CLICK)
+            wait('dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
+
+        pending = storage_limits.warning
+        for trial in range(3):
+            with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first renderer', visible_page)
+                visit_guard('guard' if trial == 0 else 'guard-read')
+                if trial == 0:
+                    assert store.waiting.wait(10)
+                    second = add_page()
+                    assert second != first
+                    path, = folder.glob('*.localsto')
+                    before = path.read_bytes()
+                    with (folder/'.mmb-data.lock').open('r+b') as lock:
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                        visit_guard('draft', pending)
+                        choose(close_prompt(), '取消')
+                        assert visible_page() == second
+                        choose(close_prompt(), '重试保存')
+                        heading('draft', pending+'，重试失败')
+                        post(main, 0x111, 113)
+                        heading('guard')
+                        assert visible_page() == first
+                        choose(close_prompt(True), '取消')
+                        dialog = close_prompt(True)
+                        store.resume.set()
+                        heading('late', pending)
+                        choose(dialog, '仍然退出')
+                        assert visible_page() == first and path.read_bytes() == before
+                        print('Win32 stale exit ignored after a second tab failed to save', flush=True)
+                    choose(close_prompt(True, 2), '重试保存')
+                    heading('late')
+                    post(main, 0x111, 113)
+                    heading('draft')
+                    assert visible_page() == second and path.read_bytes() != before
+                    post(user.GetDlgItem(main, 112), BM_CLICK)
+                    wait('saved tab closed', lambda: visible_page() == first)
+                elif trial == 1:
+                    add_page()
+                    with (folder/'.mmb-data.lock').open('r+b') as lock:
+                        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                        visit_guard('discard', pending)
+                        choose(close_prompt(), '仍然关闭')
+                        wait('discard tab closed', lambda: visible_page() == first)
+                        visit_guard('quit', pending)
+                        post(close_prompt(True)['仍然退出'], BM_CLICK)
+                        assert app.wait(timeout=15) == 0
+                        continue
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+        assert store.visits == ['guard', 'draft', 'guard-read', 'discard', 'quit', 'guard-read']
+        print('Win32 cancel, retry, merged restart and explicit discard verified', flush=True)
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['limits']:
     import msvcrt
     import storage_limits

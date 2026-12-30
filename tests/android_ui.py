@@ -1073,6 +1073,10 @@ def reopen():
     tap(find('菜单'))
     tap(find('退出浏览器', button=True))
     tap(find('退出', button=True))
+    start_after_exit()
+
+
+def start_after_exit():
     deadline = monotonic()+20
     while any(p.startswith('page') for p in processes()):
         if monotonic() >= deadline:
@@ -1278,6 +1282,94 @@ def storage_contention_check():
         visit(origin+'restart')
         assert warning not in heading('Verified-restart')
         print('Android automatic quota retry, storage events and restart verified', flush=True)
+
+
+def storage_close_check():
+    import storage_limits
+    from contextlib import contextmanager
+
+    @contextmanager
+    def block_writes():
+        lock = '/data/user/0/'+package+'/files/.mmb-data.lock'
+        mode = adb('shell', 'stat', '-c', '%a', lock)
+        assert re.fullmatch('[0-7]{3,4}', mode)
+        try:
+            adb('shell', 'chmod', '400', lock)
+            yield
+        finally:
+            adb('shell', 'chmod', mode, lock)
+
+    def heading(stage, warning=''):
+        label = '0.1.0-dev  ·  '+(warning+'  ·  ' if warning else '')+'Limit-'+stage
+        print('Android guard', find(label, 30, stop='Limit-error-').get('text'), flush=True)
+
+    def load(stage, warning=''):
+        visit('http://127.0.0.1:8767/'+stage)
+        heading(stage, warning)
+
+    def close_prompt(exit_all=False, count=1):
+        tap(find('菜单' if exit_all else '标签页'))
+        tap(find('退出浏览器' if exit_all else '关闭当前页', button=True))
+        find(f'{count} 个标签页有未保存的网站数据', 15)
+
+    def choose(label):
+        tap(find(label, button=True))
+
+    pending = storage_limits.warning
+    with storage_limits.site() as store:
+        adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+        load('guard')
+        assert store.waiting.wait(10)
+        both = new_tab()
+        with block_writes():
+            load('draft', pending)
+            close_prompt()
+            choose('取消')
+            heading('draft', pending)
+            assert processes() == both
+            close_prompt()
+            choose('重试保存')
+            heading('draft', pending+'，重试失败')
+            tap(find('标签页'))
+            tap(find('1  ·  Limit-guard'))
+            heading('guard')
+            close_prompt(True)
+            choose('取消')
+            heading('guard')
+            close_prompt(True)
+            store.resume.set()
+            # Wait for the second failed write to reach the host behind the dialog.
+            sleep(3)
+            choose('仍然退出')
+            heading('late', pending)
+            assert processes() == both
+            print('Android stale exit ignored after a second tab failed to save', flush=True)
+        close_prompt(True, 2)
+        choose('重试保存')
+        heading('late')
+        tap(find('标签页'))
+        tap(find('2  ·  Limit-draft'))
+        heading('draft')
+        assert processes() == both
+        tap(find('标签页'))
+        choose('关闭当前页')
+        heading('late')
+        reopen()
+        load('guard-read')
+        new_tab()
+        with block_writes():
+            load('discard', pending)
+            close_prompt()
+            choose('仍然关闭')
+            heading('guard-read')
+            assert find('标签页').get('text') == '1'
+            load('quit', pending)
+            close_prompt(True)
+            choose('仍然退出')
+            start_after_exit()
+        load('guard-read')
+        assert store.visits == ['guard', 'draft', 'guard-read', 'discard', 'quit', 'guard-read']
+        print('Android cancel, retry, merged restart and explicit discard verified', flush=True)
 
 
 def storage_limits_check():
@@ -2154,7 +2246,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard'):
         # Stop a test renderer or change the test profile's lock mode only here.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2216,6 +2308,10 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'contention':
             storage_contention_check()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'closeguard':
+            storage_close_check()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'limits':

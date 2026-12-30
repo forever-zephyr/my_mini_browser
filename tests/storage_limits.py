@@ -72,7 +72,22 @@ async function exercise() {
   const key = "草稿", mark = "📒";
   const size = 5 * 1024 * 1024 - key.length - mark.length - "pad".length;
   // Keys and values count UTF-16 code units, even for Latin-1 strings.
-  if (stage === "fill") {
+  if (stage === "guard") {
+    check(local.length === 0, "fresh");
+    local.setItem("marker", "original");
+    document.title = "Limit-guard";
+    const response = await fetch("/continue");
+    check(response.status === 204, "guard-gate");
+    local.setItem("late", "during-dialog");
+    return "late";
+  } else if (stage === "draft") {
+    check(local.length === 1 && local.getItem("marker") === "original", "base");
+    local.setItem(key, "retry-me");
+  } else if (["guard-read", "discard", "quit"].includes(stage)) {
+    check(local.length === 3 && local.getItem("marker") === "original" &&
+          local.getItem("late") === "during-dialog" && local.getItem(key) === "retry-me", "draft");
+    if (stage !== "guard-read") local.setItem(key, stage);
+  } else if (stage === "fill") {
     check(local.length === 0 && session.length === 0, "initial");
     local.setItem(key, mark);
     local.setItem("pad", "a".repeat(size));
@@ -174,13 +189,14 @@ class Limits(BaseHTTPRequestHandler):
         if self.path in ('/continue', '/continue-frame'):
             gate = self.server.resume if self.path == '/continue' else self.server.finish
             self.server.waiting.set()
-            self.send_response(204 if gate.wait(150) else 408)
+            self.send_response(204 if gate.wait(300 if 'guard' in self.server.visits else 150) else 408)
             self.end_headers()
             return
         if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large',
                              '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
                              '/winner-left', '/winner-right', '/both', '/idle', '/idle-read',
-                             '/frame-idle', '/frame-idle-read'):
+                             '/frame-idle', '/frame-idle-read', '/guard', '/draft', '/guard-read',
+                             '/discard', '/quit'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
