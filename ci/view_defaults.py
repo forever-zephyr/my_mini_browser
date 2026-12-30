@@ -4,11 +4,13 @@ from pathlib import Path
 
 def prepare_browser_sources(root, *, gui=True):
     from blob_slices import prepare as prepare_blob_slices
+    from form_upload import prepare as prepare_upload
     from websocket_transport import prepare
     from pipe_wait import prepare as prepare_pipe_wait
     from site_data import prepare as prepare_site_data
     from cookie_adapter import prepare as prepare_cookies
     files = remove_debug_bridge(root)
+    prepare_upload(root)
     view = root / "content/browser/MbWebview.cpp"
     # The pinned fork uses the profile factor for both layout and visual
     # magnification. At 125% this displays 156.25%. Only layout zoom is
@@ -142,6 +144,20 @@ def remove_debug_bridge(root):
         elif name == files[2]:
             start = src.index(b"    v8::HandleScope handleScope(worker->GetIsolate());")
             src = src[:start] + b"    blink::Platform::WorkerContextCreated(worker);" + src[src.index(b"\n}", start):]
+            # Blink asks for different messages before and after assigning
+            # FileList. The fork's missing resource branch calls DebugBreak.
+            labels = b"    case IDS_FORM_MULTIPLE_FILES_BUTTON_LABEL:"
+            count = b"    case IDS_AX_MEDIA_CURRENT_TIME_DISPLAY:\n    case IDS_AX_MEDIA_TIME_REMAINING_DISPLAY:\n        return parameter;"
+            if src.count(labels) != 1 or src.count(count) != 1:
+                raise ValueError("Review the file input localization hooks")
+            src = src.replace(labels, b"""    case IDS_FORM_VALIDATION_VALUE_MISSING_FILE:
+        return blink::WebString::FromUTF8("Please choose a file.");
+    case IDS_FORM_VALIDATION_VALUE_MISSING_MULTIPLE_FILE:
+        return blink::WebString::FromUTF8("Please choose one or more files.");
+""" + labels)
+            src = src.replace(count, b"""    case IDS_FORM_FILE_MULTIPLE_UPLOAD:
+        return blink::WebString::FromUTF8(parameter.Utf8() + " files selected");
+""" + count)
         elif name == files[6]:
             # An embedded HTML start page can still be missing its agent
             # cluster when the first navigation initializes the V8 context.

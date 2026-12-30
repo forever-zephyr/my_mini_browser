@@ -34,8 +34,14 @@ async function upload() {
   files.items.add(file);
   files.items.add(empty);
   const form = document.forms[0];
-  form.querySelector('[type=file]').files = files.files;
-  if (form.elements.book.files.length !== 2) throw Error('files');
+  const chooser = form.elements.book;
+  chooser.required = true;
+  for (const multiple of [false, true]) {
+    chooser.multiple = multiple;
+    if (!chooser.validity.valueMissing || !chooser.validationMessage) throw Error('required');
+  }
+  chooser.files = files.files;
+  if (chooser.files.length !== 2 || !chooser.validity.valid || chooser.validationMessage) throw Error('files');
   form.submit();
 }
 upload().catch(e => document.title='Upload-error-'+e.message);
@@ -46,6 +52,7 @@ def parts(content_type, data):
     message = BytesParser(policy=policy.default).parsebytes(
         b'Content-Type: '+content_type.encode('ascii')+b'\r\n\r\n'+data)
     if message.get_content_type() != 'multipart/form-data' or message.defects:
+        print('Multipart errors', message.defects, flush=True)
         return False
     actual = [(part.get_param('name', header='content-disposition'), part.get_filename(),
                part.get_content_type(), part.get_payload(decode=True)) for part in message.iter_parts()]
@@ -77,6 +84,7 @@ class Receiver(BaseHTTPRequestHandler):
         mime = self.headers.get('Content-Type', '')
         print('Upload received', self.path, length, mime, flush=True)
         body = self.rfile.read(length) if 0 <= length <= 100000 else b''
+        print('Upload body bytes', self.path, len(body), flush=True)
         if self.path == '/raw':
             valid = mime == 'application/octet-stream' and body == payload
         else:
