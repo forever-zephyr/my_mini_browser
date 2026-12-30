@@ -43,6 +43,9 @@ for target, package in evidence["packages"].items():
         for function in ("mini::sites::cookieScopes", "mini::sites::eraseCookieScope"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
+        for name in ("mbnet::attachCookieTransfer", "RestrictedCookieManagerImpl::GetCookiesString",
+                     "WebSocketHandshake::clientHandshakeMessage"):
+            assert symbols["matches"][name] > 0, (target, name, symbols["matches"])
         assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
         for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
             assert symbols["matches"][function] > 0, (target, function)
@@ -79,7 +82,9 @@ for row in evidence["inventories"]:
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "third_party/blink/renderer/modules/storage/storage_namespace.cc",
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
-                "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/renderer/BlobRegistryImpl.cpp",
+                "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/browser/RestrictedCookieManagerImpl.cpp",
+                "content/renderer/WebLocalFrameClientImpl.cpp", "mbnet/websocket/WebSocketHandshake.cpp",
+                "content/renderer/BlobRegistryImpl.cpp",
                 "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "linux":
             assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())

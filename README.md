@@ -16,23 +16,29 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三个开发包均来自 `c78b33f`，支持[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
+三个开发包均来自 `240c1e2`，支持[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 20:08 至 20:13 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 21:47 至 21:50 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · c78b33f](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746515533) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746515533/artifacts/18240175147)，运行 `MyMiniBrowser.exe` | `60a4ee5eb950464df0228346eda252f018d77712f9c742d6ea38e2cff6c00728` |
-| [Linux x64 · c78b33f](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746552430) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746552430/artifacts/18240110079)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `48ff1b75d896618c1a5b50151c41e7ed61f7ffc719f7440002e0a70984a1166b` |
-| [Android arm64 · c78b33f](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746531765) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52746531765/artifacts/18239507209)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `f83e3c417cb4e4d10fad1ba4ad6d1ee2f0f454e2f8beb7ef45c7d04868b218f1` |
+| [Windows x64 · 240c1e2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762350212) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762350212/artifacts/18246018628)，运行 `MyMiniBrowser.exe` | `64a5747a5974852102913ebba9d340ee6563f91b26f25f7847a374fb37aab5db` |
+| [Linux x64 · 240c1e2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762313202) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762313202/artifacts/18245792577)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `725fa41d0d87efacc75338957e08e9c6d4f07ef3983af5bcf26f548a9d880409` |
+| [Android arm64 · 240c1e2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390/artifacts/18246735087)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `6e433adc65024ee21ba5a545884444ccc5d69f17884047775870f6151f3b918a` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,575,232 | `0770c0da1177af855075960a01fa20f3e2c2d4d09fbee3967d008b57fc559c19` |
-| `mmb` | 34,061,224 | `58801e145a8d3e15a99c45ac3f89ece500392c6fd451064b46163593212cad84` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `0cec14747ce1b48a896fa54df58ffc57fae95480690de8d36c851c71c33b660c` |
+| `MyMiniBrowser.exe` | 28,578,304 | `1318dec1e79451f01780a8057cd7ee3f21528e967ca4cc8b2b965b9832143823` |
+| `mmb` | 34,063,736 | `8d97b14265f5670c5bce91d411346e2f4cbb80de499add848fae99b352edf408` |
+| `MiniBrowser-dev.apk` | 95,875,592 | `008cbf9533a244e64f95d1c67c66041694c2a6a89852ec8a8284e0996f5ad724` |
+
+- Windows 重编 19 个适配对象，UPX 将 GUI 从 71,872,000 字节压至 28,578,304 字节。通过[跨站 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763576361)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763600063)、[窗口与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763619879)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763637471)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763694172)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763654565)、[跨窗口更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763673014)。
+- Linux 重编 58 个文件，UPX 将静态程序从 90,333,480 字节压至 34,063,736 字节。通过[跨站 Cookie 和 HTTPS 子域](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763579391)、[持久偏好和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763594838)、[公网、模块、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763618566)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763636936)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763670418)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763651840)。
+- Android 重编 68 个文件。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390/job/163308098821)检查静态 NDK 程序。Android 14 模拟器已验证[跨站 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763112618)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763172042)、[嵌入页跨标签更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763227817)、[网页模块](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763248151)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763265159)。带临时证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763193789)。真机仍待验证。
+
+#### 上一轮开发包 `c78b33f` 的验证记录
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,868,928 字节压缩至 28,575,232 字节。已验证[嵌入页跨标签和窗口更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747767796)、[跨站嵌入页分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747784991)、[网站数据重试保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747815646)、[同源标签争用配额](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747834675)、[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747865960)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747799474)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747851327)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747934718)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747885790)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747911310)。
 - Linux 基于 `072b619` 重编网页通信、Blob 读取、视图和网站数据等文件。UPX 将静态程序从 90,329,384 字节压缩至 34,061,224 字节。已验证[跨站嵌入页分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747429609)、[并发配额和空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747460727)、[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747474997)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747442648)、[持久 Cookie 和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747494168)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52747518963)。
@@ -338,6 +344,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | Android 14 模拟器 | [1ef2ec6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52656158743) | [ac91564](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52657374618) |
 
 在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52657949994)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52657940242) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52657958735) 上，`suite=preferences` 还验证了连续翻页。书籍页选择字号并打开章节，章节能读到字号和主题。恢复默认后，下一章不再携带这两项设置。三端各核对了九次请求，覆盖默认路径、含等号的值以及 `Max-Age` 与 `Expires` 同时出现时的优先级。
+
+### 跨站嵌入和 Cookie
+
+打开一个网站时，浏览器可以用它的普通 Cookie 恢复字号和主题。另一个网站把它嵌进页面时，嵌入页不能读取或改写这些偏好。A 嵌入 B、B 再嵌入 A 时，内层 A 也要受到限制。判断同站时会比较协议和可注册域名，端口不同仍可能同站。Fetch 的 `same-origin` 还要求端口等来源信息一致，`omit` 不读取或保存这些记录，`include` 仍要遵守站点限制。
+
+[适配脚本](ci/cookie_adapter.py)让子框架导航继承父文档的站点上下文，使用 Blink 对整条祖先链的判断。网页脚本、Cookie Store 访问和 WebSocket 握手按同样的站点规则检查。[HTTP 传输](ci/cookie-transfer.inc)为每个任务设置独立的临时 Cookie 库，逐次核对实际目标，再从本机记录中复制符合条件的条目。子资源经过跨站重定向后，即使再回到初始站点，这一次请求也不恢复 Cookie。新的独立访问重新判断。
+
+这会影响依赖第三方 Cookie 的嵌入式登录和个性化组件。当前不保存带有 `Partitioned` 的记录，以免把它们当作普通 Cookie 跨站使用。[网页存储分区](#跨站嵌入页存储分区)独立生效。顶层导航的完整 `SameSite` 语义、分区 Cookie 和实际登录流程仍待完善。
+
+[回归页面](tests/cookie_context.py)在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763576361)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763579391) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763112618)各核对 35 次请求。两个回环站点各写入一项可见偏好和一项 `HttpOnly` 偏好，脚本只能看见前者。同站握手带两项，跨站握手不带。网页和子资源的跨站写入未改变重启后读回的值。同站跨端口使用 `include` 时携带两项，使用 `same-origin` 时均不携带。Linux 另用隔离 DNS 和临时证书访问六次，验证 HTTPS 主站与子域共享安全偏好，从 HTTP 页面嵌入 HTTPS 时不共享，并检查带 `Partitioned` 的脚本和响应写入均未进入普通记录。
 
 ### 保存和清除持久 Cookie
 
