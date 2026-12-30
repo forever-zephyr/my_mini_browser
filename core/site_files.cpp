@@ -69,7 +69,7 @@ struct Directory {
     Handle dir, lock;
     bool open(const fs::path& path,bool writing,bool cookies=false,bool prepare=false) {
         root=path;
-        dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES|(prepare?READ_CONTROL:0),FILE_SHARE_READ|FILE_SHARE_WRITE,
+        dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES|(prepare?READ_CONTROL|WRITE_OWNER:0),FILE_SHARE_READ|FILE_SHARE_WRITE,
                 nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
         if (dir.value==INVALID_HANDLE_VALUE) {
             auto error=GetLastError();
@@ -111,7 +111,7 @@ struct Directory {
             return 0;
         }
         // Delete through the same handle that supplied the type and marker.
-        Handle file{CreateFileW(path.c_str(),GENERIC_READ|(remove?DELETE:0),
+        Handle file{CreateFileW(path.c_str(),GENERIC_READ|(remove?DELETE:0)|(prepare?WRITE_OWNER:0),
                     FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
                     FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
         BY_HANDLE_FILE_INFORMATION info{};
@@ -255,7 +255,7 @@ void preparePageStorage(const fs::path& profile) {
     // Create the two stable locks before the page starts. Files created
     // subsequently by a low-integrity page receive its own level by default.
     for (auto name:{cookieLock,".mmb-data.lock"}) {
-        Handle file{CreateFileW((root/name).c_str(),READ_CONTROL|FILE_READ_ATTRIBUTES,
+        Handle file{CreateFileW((root/name).c_str(),READ_CONTROL|WRITE_OWNER|FILE_READ_ATTRIBUTES,
             FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
         BY_HANDLE_FILE_INFORMATION info{};
         if (file.value==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value,&info) ||

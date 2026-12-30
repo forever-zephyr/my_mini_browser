@@ -55,15 +55,9 @@ inline bool allowStorageWrites(HANDLE object) {
     SECURITY_DESCRIPTOR descriptor{};
     if (!InitializeSecurityDescriptor(&descriptor,SECURITY_DESCRIPTOR_REVISION) ||
         !SetSecurityDescriptorSacl(&descriptor,TRUE,acl,FALSE)) return false;
-    HANDLE writable=ReOpenFile(object,READ_CONTROL|WRITE_OWNER,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
-                               FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT);
-    if (writable==INVALID_HANDLE_VALUE) return false;
     // Set only this handle's label. A directory tree walk would require
     // unrelated rights on its children and could propagate inherited ACEs.
-    BOOL applied=SetKernelObjectSecurity(writable,LABEL_SECURITY_INFORMATION,&descriptor);
-    DWORD error=GetLastError();
-    CloseHandle(writable);
-    if (!applied) { SetLastError(error); return false; }
+    if (!SetKernelObjectSecurity(object,LABEL_SECURITY_INFORMATION,&descriptor)) return false;
     if (!isLow(object,low)) return false;
     if (!low) SetLastError(ERROR_INVALID_SECURITY_DESCR);
     return low;
