@@ -1,0 +1,52 @@
+name: Verify or publish locked kernel inputs
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push verified inputs to the existing private Docker Hub repository and read them back
+        type: boolean
+        default: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  registry:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/install-oci.sh test
+      - name: Push and pull all layers on a clean loopback registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/kernel_store.py "$TARGET"
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci/install-oci.sh client
+      - name: Require private visibility, publish and read back by digest
+        env:
+          TARGET: ${{ matrix.target }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/kernel_store.py publish "$TARGET"
