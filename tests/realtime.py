@@ -41,14 +41,19 @@ ws.onmessage = event => {
     const bytes = new Uint8Array(event.data);
     const source = new Blob([bytes]);
     const part = new Blob(['片', source.slice(1, 255), new Uint8Array([0, 255])]);
+    const across = part.slice(2, -1);
+    const large = new Blob([new Uint8Array(65536).map((_, i) => i)]);
     ws.send(source);
     ws.send('next');
     ws.send(part);
+    ws.send(across);
+    ws.send(large);
     ws.send(new Blob());
     ws.send(new ArrayBuffer(0));
     ws.send(bytes.subarray(bytes.length));
     ws.send('end');
-    document.title = ws.bufferedAmount === source.size + part.size + 7 ? 'Queued' : 'Wrong size';
+    const queued = source.size + part.size + across.size + large.size + 7;
+    document.title = ws.bufferedAmount === queued ? 'Queued' : 'Wrong size';
     return;
   }
   delivered = binary && event.data === 'ok' && document.title === 'Queued' && ws.bufferedAmount === 0;
@@ -71,13 +76,21 @@ class Conversation(BaseHTTPRequestHandler):
     def client_frame(self, opcode, expected):
         # Single final uncompressed frames, using the shortest length field.
         size = len(expected)
-        length = bytes([0x80 | size]) if size < 126 else b'\xfe'+size.to_bytes(2, 'big')
+        if size < 126:
+            length = bytes([0x80 | size])
+        elif size < 65536:
+            length = b'\xfe' + size.to_bytes(2, 'big')
+        else:
+            length = b'\xff' + size.to_bytes(8, 'big')
         header = self.rfile.read(1+len(length))
         assert header == bytes([0x80 | opcode])+length, header
         mask = self.rfile.read(4)
         payload = self.rfile.read(len(expected))
         assert len(mask) == 4 and len(payload) == size, (len(mask), len(payload), size)
-        assert bytes(value ^ mask[i % 4] for i, value in enumerate(payload)) == expected
+        decoded = bytes(value ^ mask[i % 4] for i, value in enumerate(payload))
+        if decoded != expected:
+            pos = next(i for i, value in enumerate(decoded) if value != expected[i])
+            raise AssertionError(('Payload mismatch', size, pos, decoded[pos], expected[pos]))
 
     def do_GET(self):
         self.close_connection = True
@@ -116,8 +129,12 @@ class Conversation(BaseHTTPRequestHandler):
         self.client_frame(2, binary[::-1])
         self.client_frame(1, b'next')
         print('Received the source Blob before the next text frame', flush=True)
-        self.client_frame(2, '片'.encode() + binary[::-1][1:255] + b'\x00\xff')
+        part = '片'.encode() + binary[::-1][1:255] + b'\x00\xff'
+        self.client_frame(2, part)
+        self.client_frame(2, part[2:-1])
         print('Received exact sliced and composed Blob bytes', flush=True)
+        self.client_frame(2, binary * 256)
+        print('Received a 65536-byte Blob with the eight-byte length field', flush=True)
         for _ in range(3):
             self.client_frame(2, b'')
         self.client_frame(1, b'end')

@@ -50,9 +50,15 @@ def verify_network(path):
     if not any("setCookiesFromDOM@WebCookieJarImpl" in line and "boundary-13.obj" in line for line in table):
         sys.exit(f"Missing updated DOM cookie writer in {path}")
     print("DOM cookie writer from boundary-13.obj:", path, flush=True)
-    if not any("ShowContextMenu@LocalFrameHostImpl" in line and "boundary-14.obj" in line for line in table):
+    if not any("DidFinishLoading@BlobLoader@WebSocketChannelCurl" in line and "boundary-9.obj" in line for line in table):
+        sys.exit(f"Missing WebSocket Blob reader in {path}")
+    print("WebSocket Blob reader from boundary-9.obj:", path, flush=True)
+    if not any("read@BlobEntry@content" in line and "boundary-14.obj" in line for line in table):
+        sys.exit(f"Missing nested Blob reader in {path}")
+    print("Nested Blob reader from boundary-14.obj:", path, flush=True)
+    if not any("ShowContextMenu@LocalFrameHostImpl" in line and "boundary-15.obj" in line for line in table):
         sys.exit(f"Missing updated Windows frame host in {path}")
-    print("Context menu host from boundary-14.obj:", path, flush=True)
+    print("Context menu host from boundary-15.obj:", path, flush=True)
     if path.name == "MyMiniBrowser.exe":
         if not any(" mmbPageTrust " in line and "boundary-3.obj" in line for line in table):
             sys.exit("Missing page CA bundle transfer")
@@ -67,7 +73,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(15)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(16)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")
