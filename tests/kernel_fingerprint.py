@@ -31,6 +31,9 @@ def check_inputs(target):
         "ci/form_upload.py": True, "ci/view_defaults.py": True,
         "ci/file_picker.py": True, "ci/file-picker.inc": True, "core/picked_files.hpp": True,
         "windows/upload.inc": False, "android/UploadSelection.java": False, "tests/file_picker.py": False,
+        "android/Pages.java": False, "tests/android_documents.py": False, "tests/upload_reads.py": False,
+        "ci/documents/AndroidManifest.xml": False, "ci/documents/TestDocuments.java": False,
+        "ci/documents/build.sh": False,
         "ci/elf-network.sh": True, "core/attachment.hpp": True, "core/cookie_store.inc": True,
     }
     pin = f"ci/inputs/link-{target}.json"
