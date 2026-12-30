@@ -44,6 +44,21 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [DNS 测试](tests/linux_dns.sh)使用运行器上的 util-linux 和 iproute2 创建独立挂载及网络命名空间，切回普通用户后运行 [Python 回环服务](tests/linux_dns.py)和实际 CLI。测试工具和[拒绝安装过滤器的启动器](tests/linux_no_filter.cpp)均不随开发包分发。
 
+### Linux 兼容性测试环境
+
+[运行 52846057211](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846057211)用 [QEMU 8.2.2](https://github.com/qemu/qemu/blob/v8.2.2/LICENSE)（模拟器整体 GPLv2）和 KVM 启动下列六份发行版内核。Ubuntu 6.8 分别启用和关闭 Landlock。Linux 内核采用 [GPL-2.0-only 和 Linux 系统调用例外](https://github.com/torvalds/linux/blob/v6.12/COPYING)。[启动脚本](tests/linux_guest/boot.sh)使用独立的 APT 索引和发行版签名密钥，只解包来宾内核。下表记录该次运行下载的 amd64 软件包，后续运行会按签名索引重新解析版本。
+
+| 软件源 | 软件包 | 版本 | 软件包 SHA-256 |
+| --- | --- | --- | --- |
+| [Ubuntu focal](https://archive.ubuntu.com/ubuntu/dists/focal/) | `linux-image-5.4.0-26-generic` | `5.4.0-26.30` | `5f619f3d9123f40603a164c6358fdcb1485b742c9bf497099bcc642076e0e782` |
+| [Ubuntu jammy](https://archive.ubuntu.com/ubuntu/dists/jammy/) | `linux-image-5.15.0-25-generic` | `5.15.0-25.25` | `ad56f8c442a54d4f5ff2dff010d00321d53e32b543f3a92f3ba4e042d20a71da` |
+| [Debian bookworm](https://deb.debian.org/debian/dists/bookworm/) | `linux-image-6.1.0-50-amd64` | `6.1.176-1` | `7b5597492a0a65aee61985a492e6bcc3f2cde830072a0e3b3d8c7e1b90279bd3` |
+| [Ubuntu mantic 历史归档](https://old-releases.ubuntu.com/ubuntu/dists/mantic/) | `linux-image-6.5.0-9-generic` | `6.5.0-9.9` | `61c7d0e1f5494e62748a52fb0d1d0160b10150f8b73a16d618fe4b32f74537e2` |
+| [Ubuntu noble](https://archive.ubuntu.com/ubuntu/dists/noble/) | `linux-image-6.8.0-31-generic` | `6.8.0-31.31` | `fd2ed023c84163e62c73d3b7b613a9b004bd31e335641c23d42bd249e489fbe6` |
+| [Debian trixie](https://deb.debian.org/debian/dists/trixie/) | `linux-image-6.12.117+deb13-amd64` | `6.12.117-1` | `ca712d36790184f6ac125ce2b20ea4e2202ae6bb7817b7de268f1f0115ccda73` |
+
+临时 [initramfs](https://github.com/torvalds/linux/blob/v6.12/Documentation/filesystems/ramfs-rootfs-initramfs.rst) 使用 Ubuntu 24.04 运行器自带的 [Python 3](https://github.com/python/cpython/blob/3.12/LICENSE) 及其动态依赖驱动测试，使用 [DejaVu Sans](https://github.com/dejavu-fonts/dejavu-fonts/blob/version_2_37/LICENSE) 提供字体。Python 采用 PSF 许可及随附声明，字体保留 Bitstream Vera 和 Arev 等许可。以上文件均用于虚拟机测试，不链接进浏览器，也不随开发包分发。
+
 ### Windows 跨窗口存储通知
 
 [宿主实现](windows/storage_updates.hpp)使用 Windows 自带的 Kernel32 和 Advapi32。通过 [FILE_ID_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info) 取得配置目录的卷序列号与 128 位目录标识，结合登录会话编号区分通道。不同窗口以 [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw) 打开同一份系统分页文件支持的共享内存。浏览器不在配置目录写入通知日志。

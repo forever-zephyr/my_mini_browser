@@ -274,6 +274,18 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
+要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在两个临时副本中分别给宿主入口和内核补丁添加注释，调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
+
+[三端下载实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846630923)的六次选择均符合预期。修改应用入口后直接取回链接输入，未下载基线。修改 [ci/file_picker.py](ci/file_picker.py) 后，三端均从[同一批归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)恢复基线，没有带入旧版适配对象。
+
+| 平台 | 只改应用入口，`hit=true` | 改内核补丁，`hit=false` |
+| --- | --- | --- |
+| Windows | `windows/main.cpp`，取回 291 个链接输入文件 | 校验并解包 36 份基线 ZIP |
+| Linux | `linux/main.cpp`，取回 226 个链接输入文件 | 校验并解包 24 份基线 ZIP |
+| Android | `android/Browser.java`，取回 226 个链接输入文件 | 校验并解包 24 份基线 ZIP |
+
+[轻量预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846044926)在每个平台通过了 10 项检查和 52 项文件改动测试。新增的 Linux 来宾测试不会改变浏览内核指纹。[Linux 实际重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)复用了 `52829545574` 的内核，CLI 从 90,353,960 字节压缩到 34,073,352 字节。
+
 [安装版本 7 的三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52844025813)确认 Windows、Linux 和 Android 都能复用各自的链接包。按作业起止时间计，Android [安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)耗时 1 分 38 秒，[安装版本 7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146)耗时 1 分 36 秒。两次都是 `cache_mode=archive`，内核编译步骤均跳过。与[从基线重编](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679)相比，单次约节省 2 分半钟。未连接 Docker Hub。
 
 [新增文档服务后的三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52840652483)每个平台均通过 10 项检查和 46 项文件修改测试。新增的 6 项包含 Android 标签会话、两份上传测试和独立文档服务的清单、Java 源码、构建脚本。这些修改都保留原指纹。实际[重链安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)时，应用和 APK 摘要已更新，内核仍取自 `52829519679`。
@@ -293,7 +305,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 - `Current fingerprint` 对应当前代码和工具链可匹配的构建。`Reviewed build` 对应 Git 中选定的构建。同一指纹可能有多次构建，请按运行号区分。
 - 首次导入当前版本时，先看 `First Docker Hub import for this checkout`。指纹匹配且已复核的包和记录都在时，可选 `pinned`。如果只剩其他匹配的构建，摘要会给出可供复核的运行号，请先关闭 `publish` 验证。若没有可导入的包，摘要会提示重编或先恢复基线。
 - `Inputs for first upload with pinned` 显示 `present` 时，Actions 中仍有选定构建的链接包、校验记录和对应基线。若显示 `incomplete`，可按表中缺失的项目决定需要重新生成链接包还是恢复基线。
-- 检查只读取 Actions 元数据和小型校验记录。它显示 Docker Hub 令牌是否已配置和自动发布开关状态，不连接 Docker Hub，也不下载内核。实际构建和上传仍会逐包核对摘要。需要确认远端副本时，请用下文的私有仓库只读检查。
+- 默认检查只读取 Actions 元数据和小型校验记录。它显示 Docker Hub 令牌是否已配置和自动发布开关状态，不连接 Docker Hub，也不下载内核。实际构建和上传仍会逐包核对摘要。需要确认远端副本时，请用下文的私有仓库只读检查。
 
 [三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认提交 `46d910d` 的指纹均匹配已复核的构建。链接包在北京时间 2027-01-13 23:24 至 23:27 之间到期。[实际恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)也选用了预检列出的[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)，预计于北京时间 2027-01-29 21:00 前后到期。多份归档并存时，在查询返回的候选中优先选择到期最晚且来源核验通过的副本。
 
@@ -809,9 +821,29 @@ Windows 和 Linux 还验证了 50% 和 300% 两个边界。Android 菜单决定�
 | 4 起 | 禁止显式绑定本地 TCP 端口。指定 `--allow-tcp-port` 时只允许连接列出的目标端口，低于 ABI 4 时拒绝加载 |
 | 6 起 | 禁止向隔离域外的进程发送信号或连接域外的抽象 Unix 套接字。与宿主预先建立的匿名通信通道仍然可用 |
 
-[构建回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 上核对了绑定、跨进程通信和文件权限。压缩前后均用两个 HTTP 端口验证了直接导航、重定向和 Fetch。只允许第一个端口时，第二个服务没有收到请求。加入第二个端口后，脚本读到预期响应，重定向后的页面返回正确标题。低版本内核未实测。
+[构建回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 上核对了绑定、跨进程通信和文件权限。压缩前后均用两个 HTTP 端口验证了直接导航、重定向和 Fetch。只允许第一个端口时，第二个服务没有收到请求。加入第二个端口后，脚本读到预期响应，重定向后的页面返回正确标题。
 
 [公开网页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686091)在只允许 443 时读到了 example.org 和 IANA 的标题。[同步回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686161)在同一次调用中从 Apache 拉取新配置，并让页面只连接另一个端口。下载的配置与服务器文件逐字节一致。
+
+### Linux 内核兼容性实测
+
+需要限制页面读写时，请使用 `--require-landlock`。只想让页面连接指定端口时，使用 `--allow-tcp-port`。两者都会检查运行时能力。**仅凭内核版本号无法确定权限范围。** 例如本次 Debian 12 的 6.1 内核[实际提供 ABI 2](https://sources.debian.org/src/linux/6.1.176-1/security/landlock/syscalls.c/)，默认显示警告，不能保证网页进程无法读取同一用户的配置。
+
+[七组回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846057211)使用同一份[压缩版 `mmb`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574/artifacts/18273573823)。下表中的“拒绝”表示页面加载前退出，返回码为 2，测试服务没有收到请求。
+
+| 启动的 x64 Linux 内核 | Landlock 查询结果 | 默认文件限制 | `--require-landlock` | `--allow-tcp-port` |
+| --- | --- | --- | --- | --- |
+| Ubuntu 5.4.0-26-generic | 无系统调用，`ENOSYS` | 警告，未启用 | 拒绝 | 拒绝 |
+| Ubuntu 5.15.0-25-generic | ABI 1 | 警告，未启用 | 拒绝 | 拒绝 |
+| Debian 6.1.0-50-amd64 | ABI 2 | 警告，未启用 | 拒绝 | 拒绝 |
+| Ubuntu 6.5.0-9-generic | ABI 3 | 启用 | 允许 | 拒绝 |
+| Ubuntu 6.8.0-31-generic | ABI 4 | 启用 | 允许 | 仅指定端口 |
+| Debian 6.12.117+deb13-amd64 | ABI 6 | 启用 | 允许 | 仅指定端口 |
+| Ubuntu 6.8.0-31-generic，启动时关闭 Landlock | `EOPNOTSUPP` | 警告，未启用 | 拒绝 | 拒绝 |
+
+在 `main` 手动运行 [Linux CLI on older kernels](.github/workflows/linux-kernels.yml) 可重复检查。工作流核对开发包及程序的摘要，在无磁盘、只有回环网络的虚拟机中以普通用户执行[页面规则](tests/page_files.cpp)和[整包测试](tests/linux_guest/check.py)。七组均验证了脚本页面、草稿写入、重开和清空。独立的 `--tcp-only` 在这七组中都可用，`--allow-ip` 排除回环地址后服务端无新增请求。ABI 3 起另测旧格式迁移和并发写入，ABI 4 起实际阻止访问第二个端口，ABI 6 还核对信号和抽象 Unix 套接字的隔离。
+
+虚拟机共用精简的测试环境，未覆盖完整发行版、系统默认启动参数或公网访问。[内核包及来源](DEPENDENCIES.md#linux-兼容性测试环境)可能随软件源更新。复测需要上表对应的开发包仍可下载。[原生运行器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)另外验证了 ABI 8，压缩前后均通过 CLI 检查。
 
 ### 页面仅用 TCP
 

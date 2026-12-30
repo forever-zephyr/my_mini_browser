@@ -24,6 +24,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
 - **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
 - **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，说明 `auto` 的读取顺序，列出匹配构建、已复核构建和基线的保留时间。缺少令牌却启用了自动发布时给出提示。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
+- **内核命中和未命中实测 · implemented**　启用 `verify_downloads` 后，[下载测试](tests/kernel_downloads.py)在临时副本中使用各端真实工具链和 Actions 归档核对 `auto` 的选择。修改宿主入口只下载链接包，修改内核补丁后准备重编所需的原始分片。[测试条件与结果](README.md#构建前检查可复用的内核)列出所需归档。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。手动导入在选定的成功构建内核对原始记录与链接包，同一指纹后来产生新包也可复核旧包。
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。[三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836032827)验证了临时 OCI 仓库以及未配置令牌时直接从 Actions 下载。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
@@ -48,6 +49,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **导航前保护网页草稿 · implemented**　[Windows 窗口](windows/main.cpp)与 [Android 界面](android/Browser.java)在用户主动刷新、前进后退、回主页或打开网址前检查当前标签的待写数据。取消和重试保留原页，只有明确继续才执行当前操作。导航记录有变化时旧确认失效。[两端实测](README.md#网站数据未保存)核对实际请求和重启后的草稿。普通表单和网页自行发起的导航不在保护范围内。
 - **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
+- **Linux 旧内核兼容性 · implemented**　[七组虚拟机](README.md#linux-内核兼容性实测)验证了 Landlock 不存在、未启用及 ABI 1、2、3、4、6 的行为。ABI 3 以下默认告警，要求文件限制时停止加载，指定端口需要 ABI 4。均以普通用户访问回环服务。完整发行版与公网环境另测。
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
@@ -93,11 +95,13 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证慢速存储和 Android 真机文档提供方的文件读取、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 完整发行版中的页面行为、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证慢速存储和 Android 真机文档提供方的文件读取、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[三端自动选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846630923)验证修改应用入口后复用链接包，修改内核补丁后恢复 84 份基线 ZIP。[Linux 重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)跳过内核编译，通过压缩前后回归。未连接 Docker Hub。
+- 2026-12-31　[第一轮虚拟机检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845337614)误判 Debian 6.1 的 ABI。核对该包源码后将预期改为 2，增加 Ubuntu 6.5 单独验证 ABI 3。[七组复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846057211)均通过。
 - 2026-12-31　[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52843939199)通过，Android 安装版本 7 的 DEX 增加 260 字节，ARM64 库与版本 6 一致。[缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52844025813)确认三个平台都能复用已核验的链接包，自动发布关闭。
 - 2026-12-31　Android 安装版本 7 修复了[版本 6 打开文档时未能转发取消信号](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52841151738)的问题。通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842467472)、[独立文档服务](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842452944)和[常用操作](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842481624)验证。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52841353233)核对了 Android 安装版本 6 的下载表和应用内容。与版本 5 相比，DEX 增加 4,536 字节，ARM64 库摘要不变。Android 14 模拟器的[两条升级路径](README.md#android-覆盖安装与数据保留)均通过。
