@@ -6,12 +6,9 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
-import time
 from unittest.mock import patch
-from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import engine_cache
@@ -19,7 +16,8 @@ import kernel_store
 from engine_cache import fingerprint
 from kernel_fingerprint import check_inputs
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
-from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
+from kernel_store import registry, restore_archive, transfer
+from kernel_tls import private_registry
 from oci import receipts, verified_kit
 from oci.verify_backup import verify_backup
 from oci.verified_kit import download_kit, select_kit
@@ -91,7 +89,7 @@ def prepare_kit(target, folder):
 
 def check_recovery(target, row):
     # Remove GitHub from the recovery path entirely. ORAS still transfers
-    # the real ZIP over HTTP, and the consumer checks its extracted members.
+    # the real ZIP over HTTPS, and the consumer checks its extracted members.
     tag = row["tag"]
     candidate = Path("candidate").resolve()
     candidate.mkdir()
@@ -102,10 +100,9 @@ def check_recovery(target, row):
         return value[:-1] + ("1" if value[-1] == "0" else "0")
     def read_only(name, folder, expected, publish=False, local=False):
         assert not publish and not local
-        transfer(name, folder, expected, local=True)
+        transfer(name, folder, expected)
     # Both build paths must use the registry without writing or querying Actions.
     with (patch.object(receipts, "LOCKS", candidate),
-          patch.dict(os.environ, DOCKERHUB_TOKEN="temporary-loopback-only"),
           patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected GitHub request")),
           patch.object(engine_cache, "transfer", read_only),
           patch.object(kernel_store, "transfer", read_only),
@@ -141,9 +138,9 @@ def check_recovery(target, row):
 
 
 def exercise(target, folder, tag, sha256, row):
-    registry(target, publish=True, local=True)
+    registry(target, publish=True)
     shutil.rmtree(CACHE)
-    registry(target, local=True)
+    registry(target)
     item = {"name": tag, "expired": False}
     other = "android" if target == "windows" else "windows"
     expect_rejection(lambda: select_kit(other, [item]))
@@ -153,22 +150,25 @@ def exercise(target, folder, tag, sha256, row):
     assert len(ref) <= 128
     assert ref != receipts.kit_reference(tag, "f"*64 if sha256[0] != "f" else "0"*64)
     expected = {"kernel.zip": "sha256:" + sha256}
-    transfer(ref, folder, expected, publish=True, local=True)
+    transfer(ref, folder, expected, publish=True)
     shutil.rmtree(folder)
-    expect_rejection(lambda: transfer(ref, folder, {"kernel.zip": "sha256:" + "f"*64}, local=True))
+    expect_rejection(lambda: transfer(ref, folder, {"kernel.zip": "sha256:" + "f"*64}))
     assert not folder.exists()
     if row:
         check_recovery(target, row)
     else:
-        transfer(ref, folder, expected, local=True)
+        transfer(ref, folder, expected)
     name = next(iter(read_lock(target))) + ".zip"
     with (CACHE / name).open("ab") as damaged:
         damaged.write(b"unexpected")
     expect_rejection(lambda: verify_all(target))
-    subprocess.run(["oras", "push", "--plain-http", "--artifact-type", MEDIA,
-                    LOCAL + ":" + key(target), name + ":application/zip"], cwd=CACHE, check=True)
+    # Replace the temporary tag with an authenticated, incomplete inventory.
+    with tempfile.TemporaryDirectory() as single:
+        file = Path(single) / name
+        shutil.move(CACHE / name, file)
+        transfer(key(target), file.parent, {name: "sha256:" + digest(file)}, publish=True)
     shutil.rmtree(CACHE)
-    expect_rejection(lambda: registry(target, local=True))
+    expect_rejection(lambda: registry(target))
     assert not CACHE.exists(), "Untrusted layer was downloaded before manifest verification"
     print("Registry round trip and integrity checks passed for", target, flush=True)
 
@@ -181,32 +181,5 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp) / "kit"
     tag, sha256, row = prepare_kit(target, folder)
     os.environ.pop("GH_TOKEN", None)
-    config = Path(tmp) / "registry.yml"
-    config.write_text(f"""version: 0.1
-log:
-  level: error
-storage:
-  filesystem:
-    rootdirectory: {tmp}/data
-http:
-  addr: 127.0.0.1:5083
-  debug:
-    addr: 127.0.0.1:5093
-""")
-    server = subprocess.Popen(["registry", "serve", str(config)], env=dict(os.environ, OTEL_TRACES_EXPORTER="none"))
-    try:
-        for _ in range(100):
-            if server.poll() is not None:
-                raise RuntimeError("Registry stopped before initialization")
-            try:
-                with urlopen("http://127.0.0.1:5083/v2/", timeout=1) as response:
-                    if response.status == 200:
-                        break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            raise TimeoutError("Registry did not start")
+    with private_registry(Path(tmp)):
         exercise(target, folder, tag, sha256, row)
-    finally:
-        server.terminate()
-        server.wait(timeout=15)

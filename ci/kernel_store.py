@@ -87,6 +87,12 @@ def registry(target, publish=False, local=False):
 
 
 def transfer(tag, folder, expected, publish=False, local=False):
+    # The login process receives its password on stdin only. Other ORAS
+    # operations use the short-lived registry config and need neither token.
+    env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN", "DOCKERHUB_TOKEN")}
+    def oras(*args, timeout=60, **kwargs):
+        subprocess.run(["oras", *args], env=env, check=True, timeout=timeout, **kwargs)
+
     def validate(path):
         if {p.name for p in path.iterdir()} != set(expected):
             raise ValueError("Unexpected files in " + str(path))
@@ -106,20 +112,19 @@ def transfer(tag, folder, expected, publish=False, local=False):
             username = os.environ.get("DOCKERHUB_USERNAME") or "foreverzephyr"
             token = os.environ.get("DOCKERHUB_TOKEN")
             check_private(username, token)
-            subprocess.run(["oras", "login", "--registry-config", config, "-u", username,
-                            "--password-stdin", "docker.io"], input=token.encode(), check=True, timeout=60)
+            oras("login", "--registry-config", config, "-u", username,
+                 "--password-stdin", repository.split("/", 1)[0], input=token.encode())
         if publish:
             validate(folder)
             files = [name + ":application/zip" for name in sorted(expected)]
-            subprocess.run(["oras", "push", *options, "--artifact-type", MEDIA, ref, *files],
-                           cwd=folder, check=True, timeout=600)
+            oras("push", *options, "--artifact-type", MEDIA, ref, *files, cwd=folder, timeout=600)
         raw = Path(tmp) / "manifest.json"
-        subprocess.run(["oras", "manifest", "fetch", *options, "-o", raw, ref], check=True, timeout=60)
+        oras("manifest", "fetch", *options, "-o", raw, ref)
         check_manifest(expected, json.loads(raw.read_bytes()))
         pinned = repository + "@sha256:" + digest(raw)
         print("Verified registry manifest", pinned, flush=True)
         destination = Path(tmp) / "readback" if publish else folder
-        subprocess.run(["oras", "pull", *options, "-o", destination, pinned], check=True, timeout=600)
+        oras("pull", *options, "-o", destination, pinned, timeout=600)
         validate(destination)
 
 

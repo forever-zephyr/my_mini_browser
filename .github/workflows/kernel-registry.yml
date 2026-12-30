@@ -52,7 +52,13 @@ jobs:
         with:
           persist-credentials: false
       - run: bash ci/install-oci.sh test
-      - name: Push and pull all layers on a clean loopback registry
+      - name: Prepare the temporary registry's password file utility
+        run: |
+          if ! command -v htpasswd >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends apache2-utils
+          fi
+      - name: Authenticate and round-trip all layers on a loopback HTTPS registry
         env:
           GH_TOKEN: ${{ github.token }}
           KIT_RUN: ${{ inputs[format('{0}_build', matrix.target)] }}
