@@ -54,6 +54,8 @@ void checked(CURLcode result) {
 }
 
 void validate(const DavEndpoint& server) {
+    if (!server.ca_pem.empty() && !server.ca_file.empty())
+        throw std::runtime_error("WebDAV: choose one certificate source");
     const auto& url = server.url;
     if (!url.starts_with("https://") || address(url) != url || url.find_first_of("?#") != url.npos ||
         url.find('/', 8) == url.npos || url.ends_with('/') || server.user.find(':') != server.user.npos ||
@@ -83,7 +85,11 @@ Reply request(const DavEndpoint& server, const std::string* upload, const std::s
     checked(curl_easy_setopt(c, CURLOPT_WRITEDATA, &reply));
     checked(curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, header));
     checked(curl_easy_setopt(c, CURLOPT_HEADERDATA, &reply));
-    if (!server.ca_file.empty()) {
+    if (!server.ca_pem.empty()) {
+        curl_blob ca{const_cast<char*>(server.ca_pem.data()), server.ca_pem.size(), CURL_BLOB_COPY};
+        checked(curl_easy_setopt(c, CURLOPT_CAPATH, static_cast<const char*>(nullptr)));
+        checked(curl_easy_setopt(c, CURLOPT_CAINFO_BLOB, &ca));
+    } else if (!server.ca_file.empty()) {
         checked(curl_easy_setopt(c, CURLOPT_CAINFO, server.ca_file.c_str()));
     }
 #ifdef _WIN32
@@ -110,7 +116,10 @@ Reply request(const DavEndpoint& server, const std::string* upload, const std::s
         checked(curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE, long(upload->size())));
         checked(curl_easy_setopt(c, CURLOPT_CUSTOMREQUEST, "PUT"));
     }
-    checked(curl_easy_perform(c));
+    auto result = curl_easy_perform(c);
+    if (result == CURLE_PEER_FAILED_VERIFICATION)
+        throw std::runtime_error("WebDAV: TLS certificate verification failed");
+    checked(result);
     checked(curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &reply.status));
     if (reply.status == 412 || reply.status == 409)
         throw std::runtime_error("WebDAV conflict. Export local changes before pulling the remote version.");

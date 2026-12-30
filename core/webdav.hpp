@@ -6,6 +6,8 @@ namespace mini {
 struct DavEndpoint {
     std::string url, user, password;
     std::string ca_file;
+    // One operation may supply public certificates in memory instead of a file.
+    std::string ca_pem{};
 };
 void pull_profile(const fs::path& local, const DavEndpoint& remote);
 void push_profile(const fs::path& local, const DavEndpoint& remote);
