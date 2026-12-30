@@ -23,6 +23,7 @@ for target, package in evidence["packages"].items():
         for part in apk.values():
             assert part["size"] > 0 and len(bytes.fromhex(part["sha256"])) == 32
         assert apk["classes.dex"]["markers"] == {
+            "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Restarting page slot ": True, "Test exit ": False,
             "Holding retired second page": False, "org/minibrowser/mmb/testime/": False}
     if target != "windows":

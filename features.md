@@ -37,7 +37,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **访问状态与最近访问 · implemented**　桌面和移动端共用 `core/navigation.hpp`。仅在内存保留 32 个不同的已提交地址。Windows 已验证证书错误提示和重试地址。Android 模拟器已验证失败重试、前进后退和列表清空。
 
 ## 当前能力
-- **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子更新。HTTPS WebDAV 支持条件创建和强 ETag 更新。Windows、Linux 与 Android NDK 程序已通过 TLS 文件读写与冲突验证。Android 14 模拟器的测试专用副本已通过 Apache WebDAV 菜单推送、冲突保护、确认拉取和重启恢复。普通开发包连接实际部署的 WebDAV 服务仍需验证。
+- **配置 · in progress**　共享 C++ 实现 UTF-8 主页、缩放、书签及原子更新。HTTPS WebDAV 支持条件创建和强 ETag 更新。Windows、Linux 与 Android NDK 程序已通过 TLS 文件读写与冲突验证。Android 14 模拟器上，[普通 APK](README.md#android-webdav-同步)通过系统选择器读取单张 PEM 或 DER 格式的 CA，核对指纹后只用于本次同步。临时 Apache 服务已验证创建、更新、冲突保护、拉取和重启恢复。外部部署和真机仍需验证。
 - **附件 · implemented**　`core/attachment.hpp` 每次接收一个最多 16 MiB 的主文档附件。Windows 验证了取消和中文路径保存，Android 模拟器通过系统选择器保存，两端各核对 131,072 字节。Linux 验证完整上限、拒绝覆盖、超限和传输中断时不留残缺文件。
 - **多标签 · in progress**　Windows 最多 8 个，Android 最多 4 个。每个视图保留各自的脚本和导航状态。Windows 每页独立运行 MiniBlink，退出后可以重开原地址。Android 在四个私有服务进程中各运行一个视图，前台通过匿名共享内存获取画面。移动端多页内存和长期稳定性还需跟踪。
 - **依赖源码构建 · implemented**　`ci/` 和 `tests/` 在 GitHub Actions 从源码构建网络、字体、兼容层和 MinGW 媒体静态库，运行小型链接测试。旧版本仅用于可行性验证，发布前需升级和复查许可。
@@ -65,10 +65,11 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
 1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
-2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试环境验证普通包的 WebDAV 同步和版本冲突。继续检查复杂网页、登录流程和媒体播放。
+2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　三端[开发包](README.md#010-dev-开发包)统一到 `a6c9133`。Android 在[普通包实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688320271)中用单次 CA 完成 Apache WebDAV 读写，验证错误主机名、错误证书和冲突提示，确认网页及下一次同步继续使用系统证书。[读取器检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52689297227)和[静态客户端回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687370595)分别覆盖证书输入和 TLS。WSS 回环测试仍使用独立副本。
 - 2026-12-30　[三端复核 52686292072](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52686292072)再次核对 Windows `0895268`、Linux 和 Android `a1f4cde` 的 ZIP 与单文件校验值、APK 的三个成员和两个 ELF 的符号。76 份清单、118 份文本和 41 份去重声明的复核结果见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows [0895268](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52685002637) 首个内置文档在控件挂载后 6 秒未回标题时，最多重开一次。收到标题或用户导航后取消，不重放网络请求。[验证记录](README.md#windows-验证记录)包括受限进程超时检查及三轮压缩包双窗口测试。内核偶尔未返回标题的原因仍待查明。
 - 2026-12-30　Windows [507c188](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52682933042) 修复同一用户同时打开两个窗口时偶发的目录共享冲突。保持禁止共享删除，超时停止启动。[压缩包验证](README.md#windows-验证记录)覆盖双窗口旧权限迁移、不同键并发写入、重启读回和长短两种占用。
