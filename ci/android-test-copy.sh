@@ -54,23 +54,27 @@ elif sys.argv[2] == "transfer":
     service = service.replace(anchor, """try {
                         java.io.FileDescriptor out=fd.getFileDescriptor();
                         boolean pipe=android.system.OsConstants.S_ISFIFO(android.system.Os.fstat(out).st_mode);
-                        android.util.Log.i("MiniBrowser","Test attachment channel "+id+" pipe="+pipe);
-                        if (id==2 || id==6) {
+                        android.util.Log.i("MiniBrowser","Test attachment channel "+id+" pipe="+pipe+" t="+SystemClock.elapsedRealtime());
+                        if (id==2 || id==8) {
                             ok=Browser.attachment(id,-1);
                             android.system.Os.write(out,new byte[]{1,2,3},0,3);
-                            if (id==6) terminate();
+                            if (id==8) terminate();
                         } else {
                             ok=Browser.attachment(id,fd.getFd());
                             if (id==3) android.system.Os.write(out,new byte[]{4},0,1);
                             if (id==4) ok=false;
+                            if (id==5 && ok) SystemClock.sleep(52000);
                         }
                     } catch (android.system.ErrnoException e) { throw new IOException(e); }""")
+    reply = "try { receiver.send(Message.obtain(null,SAVED,ok?1:0,0)); }"
+    assert service.count(reply) == 1
+    service = service.replace(reply, "if (id==6 && ok) return;\n                " + reply)
     name = 'intent.putExtra(Intent.EXTRA_TITLE,"download.bin");'
     notice = "private void notice(String s) {"
     assert browser.count(name) == browser.count(notice) == 1
     browser = browser.replace(name, 'intent.putExtra(Intent.EXTRA_TITLE,"transfer-"+(pickerOffer&0xffffffffL)+".bin");')
     browser = browser.replace(notice, notice + """
-        if (s.startsWith("附件")) android.util.Log.i("MiniBrowser","Test save result "+s);
+        if (s.startsWith("附件")) android.util.Log.i("MiniBrowser","Test save result "+s+" t="+SystemClock.elapsedRealtime());
         """)
 else:
     cert = b64encode((root / "root.pem").read_bytes()).decode("ascii")

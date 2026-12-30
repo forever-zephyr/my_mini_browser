@@ -308,24 +308,32 @@ def attachment_checks():
 def transfer_checks():
     before = processes()
     expected = bytes(range(256))*512
-    for number, case in enumerate(('normal', 'short', 'extra', 'negative-ack', 'recovered', 'exit'), 1):
+    cases = ('normal', 'short', 'extra', 'negative-ack', 'held-open', 'no-ack', 'recovered', 'exit')
+    for number, case in enumerate(cases, 1):
         visit('http://127.0.0.1:8765/attachment')
         find('131072 字节', 25)
         name = f'transfer-{number}.bin'
         save_offer(name)
-        deadline = monotonic()+15
+        timeout = case in ('held-open', 'no-ack')
+        deadline = monotonic()+(60 if timeout else 15)
         while True:
             log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
-            results = re.findall('Test save result (附件[^\\r\\n]+)', log)
-            if len(results) >= number or monotonic() > deadline:
+            channel = re.findall(rf'Test attachment channel {number} pipe=(true|false) t=(\d+)', log)
+            results = [(s, int(t)) for s, t in re.findall(r'Test save result (附件[^\r\n]+) t=(\d+)', log)
+                       if channel and int(t) >= int(channel[0][1])]
+            if results or monotonic() > deadline:
                 break
-            sleep(.3)
-        channel = re.findall(rf'Test attachment channel {number} pipe=(true|false)', log)
+            sleep(1 if timeout else .3)
         print('Attachment delivery', number, case, 'pipe', channel, 'results', results, flush=True)
-        assert channel == ['true'], 'Page service must receive a pipe, never the selected document'
+        assert len(channel) == 1 and channel[0][0] == 'true', 'Page service must receive a pipe'
         success = case in ('normal', 'recovered')
-        assert len(results) == number
-        assert results[-1].startswith('附件已保存' if success else '附件保存失败')
+        assert len(results) == 1
+        message, reported = results[0]
+        assert message.startswith('附件已保存' if success else '附件保存失败')
+        if timeout:
+            elapsed = reported-int(channel[0][1])
+            assert 42000 <= elapsed < 52000, (case, elapsed)
+            print('Android attachment timeout in ms', case, elapsed, flush=True)
         assert adb('shell', f'test -f /sdcard/Download/{name} && echo created') == 'created'
         verify_saved_file(name, expected if success else b'')
         if case == 'exit':
@@ -333,7 +341,7 @@ def transfer_checks():
             assert processes()['host'] == before['host']
         else:
             assert processes() == before
-    print('Android transfer verified regular, short, extra, negative acknowledgement, recovery and exit', flush=True)
+    print('Android transfer verified', cases, flush=True)
 
 
 def profile_round_trip():
