@@ -767,6 +767,29 @@ if sys.argv[2:] == ['storage']:
         assert kept.visits == ['write', 'read']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
 
+    # Keep each host's startup log separate even though the profile is shared.
+    # This also exercises a second start when the two lock files already exist.
+    with page_directory() as temp:
+        paths = [Path(temp)/name for name in ('first', 'second')]
+        for path in paths:
+            path.mkdir()
+        for attempt in range(2):
+            with ExitStack() as checks:
+                probes = []
+                for path in paths:
+                    probe = subprocess.Popen([str(Path(sys.argv[1]).resolve()), '--check'],
+                                             cwd=path, env=dict(os.environ, LOCALAPPDATA=temp))
+                    checks.callback(probe.wait, timeout=10)
+                    checks.callback(probe.kill)
+                    probes.append(probe)
+                codes = [probe.wait(timeout=40) for probe in probes]
+                print('Win32 parallel startup', attempt, codes, flush=True)
+                for path, code in zip(paths, codes):
+                    if code:
+                        log = (path/'gui-check.log').read_text(errors='replace')
+                        print('Win32 parallel startup log', ascii(log[-900:]), flush=True)
+                assert codes == [0, 0]
+
     # Two distinct host processes share one profile. Dispatch both navigations
     # before waiting for either title: /left and /right deliberately rendezvous
     # at the HTTP server after reading the same initial document.
@@ -788,7 +811,15 @@ if sys.argv[2:] == ['storage']:
                     hosts.append((process, stage))
                 pending = []
                 for app, stage in hosts:
-                    main = find(None, 'MiniBrowserHost', '新标签页')
+                    try:
+                        main = find(None, 'MiniBrowserHost', '新标签页')
+                    except TimeoutError:
+                        for app, name in hosts:
+                            captions = [ascii(text(h)) for h in windows(None, 'MiniBrowserHost')]
+                            dialogs = [ascii(text(s)) for h in windows(None, '#32770')
+                                       for s in windows(h, 'Static')]
+                            print('Win32 shared startup', name, app.pid, app.poll(), captions, dialogs, flush=True)
+                        raise
                     field = find(main, 'Edit', '')
                     renderer = wait('shared profile renderer', visible_page)
                     page_handle(handles, renderer)
