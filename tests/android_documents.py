@@ -31,6 +31,7 @@ def exercise(ui):
         wait_for('Grant active '+name, number)
         wait_for('Grant released '+name, number)
         assert logs().count('Grant active '+name) == logs().count('Grant released '+name) == number
+        ui.document_grants('finished '+name)
         assert ui.processes() == expected
         print('Temporary document grant released', name, number, flush=True)
 
@@ -55,6 +56,7 @@ def exercise(ui):
         choose('blocked')
         find('取消读取', 12, button=True)
         wait_for('Pipe waiting', pipes)
+        ui.document_grants('waiting for pipe', reading=True)
         assert logs().count('Reader closed after') == pipes-1
 
     def closed(timed_out=False):

@@ -34,6 +34,26 @@ def system_root_files():
     return remaining
 
 
+def document_grants(stage, *, reading=False):
+    # The clean AVD has no pre-existing browser grants. Ask only for this
+    # package and never print the URIs, filenames or the rest of the dump.
+    end = monotonic()+6
+    while True:
+        state = adb('shell', 'dumpsys', 'activity', '-p', package, 'permissions')
+        assert 'ACTIVITY MANAGER URI PERMISSIONS' in state
+        modes = re.findall(r'\bmode=0x([0-9a-f]+) owned=0x([0-9a-f]+) global=0x([0-9a-f]+) '
+                           r'persistable=0x[0-9a-f]+ persisted=0x([0-9a-f]+)', state)
+        if reading:
+            if modes == [('1', '1', '0', '0')] and 'targetPkg='+package in state:
+                break
+        elif not modes and '(nothing)' in state and 'UriPermission{' not in state:
+            break
+        if monotonic() > end:
+            raise AssertionError(('Unexpected browser URI permissions', stage, modes))
+        sleep(.2)
+    print('Browser URI permissions', stage, 'read-only' if reading else 'none', flush=True)
+
+
 def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None, stop=None):
     deadline = monotonic() + timeout
     texts = []
@@ -382,6 +402,7 @@ def attachment_checks():
     find('16777216 字节', 45)
     save_offer('download.bin', rotate=True)
     verify_saved_file('download.bin', bytes(range(256))*65536)
+    document_grants('saved attachment')
     assert processes() == initial, (processes(), initial)
     adb('shell', 'wm', 'user-rotation', 'lock', '0')
     screen(False, painted=False)
@@ -422,6 +443,7 @@ def transfer_checks():
             print('Android attachment timeout in ms', case, elapsed, flush=True)
         assert adb('shell', f'test -f /sdcard/Download/{name} && echo created') == 'created'
         verify_saved_file(name, expected if success else b'')
+        document_grants('attachment '+case)
         if case == 'exit':
             find('页面已退出', 15)
             assert processes()['host'] == before['host']
@@ -445,6 +467,7 @@ def profile_round_trip():
     find('菜单', 25)
     expected = b'MMB/1\nhome=\nzoom=125\nbookmark=http://127.0.0.1:8765/page\n'
     verify_saved_file('profile.mmb', expected)
+    document_grants('exported profile')
     print('Android system picker exported the exact bookmark and zoom profile', flush=True)
 
     # This workflow installed the app on a fresh, dedicated Actions AVD.
@@ -471,6 +494,7 @@ def profile_round_trip():
     tap(document)
     tap(find('菜单', 30))
     find('缩放 · 125%')
+    document_grants('imported profile')
     adb('shell', 'am', 'force-stop', package)
     start()
     find('·  Mini Browser', 100)
@@ -1131,6 +1155,7 @@ def file_picker_check():
         find('·  '+title, 45, stop='Read-error' if title.startswith('Read-') else 'Pick-error')
         assert find('android.widget.EditText').get('text') == url
         assert processes() == first
+        document_grants(title)
         print('Android picker', title, flush=True)
 
     def select(site, names, detached, navigate=None, *, rotate=False):
@@ -1778,11 +1803,13 @@ def dav_round_trip(root, endpoint, remote, port):
         tap(document)
         if action == 'reject':
             find('无法使用此证书', 15)
+            document_grants('invalid WebDAV CA')
             tap(find('返回', button=True))
             find('使用系统证书')
             print('Android WebDAV rejected certificate input', name, flush=True)
             return
         find('核对 WebDAV 证书', 20)
+        document_grants('WebDAV CA preview')
         message = find('SHA-256', 10).get('text')
         assert fingerprint in ''.join(message.split()), 'Displayed certificate fingerprint differs'
         if action == 'cancel':
