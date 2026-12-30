@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52720150242, "aba12642636db21f5bb3fae09ffefae7fe660376", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52720114020, "aba12642636db21f5bb3fae09ffefae7fe660376", "linux-x64-development", "mmb"),
-    "android": (52724853117, "4f284d933aeafa1dd264532f2a25cb8629028359", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52730961820, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52730931216, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "linux-x64-development", "mmb"),
+    "android": (52730948328, "92f35416cfcf3d6136fb67bf3f42eccba783cbe5", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,7 +105,7 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
-    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile",
+    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus",
                    "mmbPageSocketPolicy", "mmbConfigurePageSocket", "mmb_net_compress2", "mmb_net_uncompress"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))

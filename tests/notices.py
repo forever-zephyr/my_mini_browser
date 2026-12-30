@@ -42,6 +42,7 @@ for target, package in evidence["packages"].items():
         for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
+        assert symbols["matches"]["mmbStorageStatus"] == 1
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
             assert symbols["matches"][function] == int(target == "linux"), symbols
