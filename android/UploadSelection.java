@@ -79,11 +79,17 @@ final class UploadSelection extends ByteArrayOutputStream {
         write(label);
         int start=count;
         check();
-        try (AssetFileDescriptor asset=resolver.openAssetFileDescriptor(uri,"r",signal)) {
-            if (asset==null) throw new IOException();
-            check();
-            copy(asset);
-        }
+        // Android 14 routes a resolver read through "*/*". DocumentsProvider
+        // then calls its signal-less overload. A direct, read-only client
+        // keeps the signal attached to openDocument and the same URI grant.
+        try (ContentProviderClient provider=resolver.acquireUnstableContentProviderClient(uri)) {
+            if (provider==null) throw new IOException();
+            try (AssetFileDescriptor asset=provider.openAssetFile(uri,"r",signal)) {
+                if (asset==null) throw new IOException();
+                check();
+                copy(asset);
+            }
+        } catch (android.os.RemoteException e) { throw new IOException(e); }
         if (expected>=0 && expected!=count-start) throw new IOException();
         length(header,label.length);
         length(header+4,count-start);
