@@ -1,0 +1,79 @@
+"""Keyboard input for the focused browser on a disposable Windows runner."""
+import ctypes as ct
+from ctypes import wintypes as wt
+from http.server import BaseHTTPRequestHandler
+import os
+
+
+class Editor(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path not in ('/one', '/two'):
+            return self.send_error(404)
+        self.server.visits.append(self.path)
+        body = f'''<!doctype html><input id="draft" autofocus><script>
+          const field = document.getElementById('draft');
+          function report() {{ document.title = 'Editor-{self.path[1:]}-[' + field.value + ']'; }}
+          field.addEventListener('input', report);
+          window.onload = () => {{ field.focus(); report(); }};
+        </script>'''.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class GuiThread(ct.Structure):
+    _fields_ = [('size', wt.DWORD), ('flags', wt.DWORD), ('active', wt.HWND),
+                ('focus', wt.HWND), ('capture', wt.HWND), ('menu', wt.HWND),
+                ('move', wt.HWND), ('caret', wt.HWND), ('rect', wt.RECT)]
+
+
+class Key(ct.Structure):
+    _fields_ = [('vk', wt.WORD), ('scan', wt.WORD), ('flags', wt.DWORD),
+                ('time', wt.DWORD), ('extra', ct.c_size_t)]
+
+
+class Mouse(ct.Structure):
+    _fields_ = [('x', wt.LONG), ('y', wt.LONG), ('data', wt.DWORD), ('flags', wt.DWORD),
+                ('time', wt.DWORD), ('extra', ct.c_size_t)]
+
+
+class Payload(ct.Union):
+    _fields_ = [('key', Key), ('mouse', Mouse)]
+
+
+class Input(ct.Structure):
+    _fields_ = [('kind', wt.DWORD), ('data', Payload)]
+
+
+class Keyboard:
+    def __init__(self, user, main):
+        if os.getenv('GITHUB_ACTIONS') != 'true' or os.getenv('RUNNER_ENVIRONMENT') != 'github-hosted':
+            raise RuntimeError('Keyboard test requires a disposable hosted runner')
+        self.main, self.user = main, user
+        user.GetGUIThreadInfo.argtypes = [wt.DWORD, ct.POINTER(GuiThread)]
+        user.GetForegroundWindow.restype = wt.HWND
+        user.SendInput.argtypes = [wt.UINT, ct.POINTER(Input), ct.c_int]
+        user.SendInput.restype = wt.UINT
+        user.GetWindow.argtypes = [wt.HWND, wt.UINT]
+        user.GetWindow.restype = wt.HWND
+
+    def focus(self):
+        info = GuiThread(ct.sizeof(GuiThread))
+        if (self.user.GetForegroundWindow() == self.main and
+                self.user.GetGUIThreadInfo(0, ct.byref(info)) and info.active == self.main):
+            return info.focus
+        return None
+
+    def press(self, target, key, ctrl=False):
+        if not target or self.focus() != target:
+            raise RuntimeError('Browser control lost focus before input')
+        keys = ([17] if ctrl else []) + [ord(key) if isinstance(key, str) else key]
+        sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
+                    for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
+        events = (Input * len(sequence))(*sequence)
+        if self.user.SendInput(len(events), events, ct.sizeof(Input)) != len(events):
+            raise ct.WinError(ct.get_last_error())
+        print('Win32 input', 'Ctrl+' if ctrl else '', key, flush=True)

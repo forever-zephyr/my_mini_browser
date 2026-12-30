@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Run browsing, WebSocket, storage, preferences or visibility (Windows only) checks
+        description: Run browsing, WebSocket, storage, preferences, visibility or keyboard checks (last two Windows only)
         default: standard
-        options: [standard, websocket, storage, preferences, visibility]
+        options: [standard, websocket, storage, preferences, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: matrix.suite == 'visibility'
+      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard'
         run: |
-          echo 'Select Windows for the window visibility checks.'
+          echo 'Select Windows for the visibility and keyboard checks.'
           exit 1
       - uses: actions/checkout@v4
         with:
@@ -130,6 +130,9 @@ jobs:
       - name: Verify visibility and animation on tab switch and minimize
         if: inputs.suite == 'visibility'
         run: python tests/windows_ui.py MyMiniBrowser.exe visibility
+      - name: Type into foreground pages and exercise native tab shortcuts
+        if: inputs.suite == 'keyboard'
+        run: python tests/windows_ui.py MyMiniBrowser.exe keyboard
       - name: Read example.org and IANA using the GUI and Windows trust store
         if: "!cancelled() && steps.package.outcome == 'success' && inputs.suite == 'standard'"
         shell: pwsh

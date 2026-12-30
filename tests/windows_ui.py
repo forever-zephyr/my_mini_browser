@@ -324,6 +324,85 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+if sys.argv[2:] == ['keyboard']:
+    from windows_keyboard import Editor, Keyboard
+    with page_directory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Editor) as server, ExitStack() as handles:
+        server.visits = []
+        Thread(target=server.serve_forever, daemon=True).start()
+        app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                               env=dict(os.environ, LOCALAPPDATA=temp))
+        try:
+            main = find(None, 'MiniBrowserHost', '新标签页')
+            field = find(main, 'Edit', '')
+            keyboard = Keyboard(user, main)
+
+            def current():
+                containers = windows(main, 'Static')
+                if len(containers) != 1:
+                    return None
+                child = user.GetWindow(containers[0], 5)  # GW_CHILD
+                pid = wt.DWORD()
+                if (child and user.IsWindowVisible(child) and user.GetWindowThreadProcessId(child, ct.byref(pid))
+                        and pid.value != app.pid and pid.value == visible_page()):
+                    return child
+
+            def focused(target, label):
+                try:
+                    wait(label, lambda: keyboard.focus() == target)
+                except TimeoutError:
+                    focus = keyboard.focus()
+                    print('Win32 focus at', label, 'foreground', user.GetForegroundWindow() == main,
+                          'address', focus == field, 'page', focus == current(), 'host', focus == main,
+                          'title', ascii(text(main)), flush=True)
+                    raise
+
+            def navigate(control, name):
+                url = f'http://127.0.0.1:{server.server_port}/{name}'
+                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                keyboard.press(field, 13)
+                wait('load '+name, lambda: 'Editor-'+name+'-[]' in text(main) and text(field) == url)
+                focused(control, 'web editor '+name)
+
+            def type_in(control, name, key, expected):
+                keyboard.press(control, key)
+                wait('page input '+expected, lambda: f'Editor-{name}-[{expected}]' in text(main))
+
+            first = wait('first page', current)
+            page_handle(handles, visible_page())
+            focused(first, 'initial web page')
+            keyboard.press(first, 'L', ctrl=True)
+            focused(field, 'address after Ctrl+L')
+            navigate(first, 'one')
+            type_in(first, 'one', 'A', 'a')
+            keyboard.press(first, 'T', ctrl=True)
+            second = wait('second page', lambda: current() if current() != first and '新标签页' in text(main) else None)
+            second_process = page_handle(handles, visible_page())
+            focused(field, 'address on new tab')
+            navigate(second, 'two')
+            type_in(second, 'two', 'B', 'b')
+            keyboard.press(second, 9, ctrl=True)
+            wait('first draft', lambda: current() == first and 'Editor-one-[a]' in text(main))
+            focused(first, 'first editor after Ctrl+Tab')
+            type_in(first, 'one', 'C', 'ac')
+            keyboard.press(first, 'W', ctrl=True)
+            wait('second draft', lambda: current() == second and 'Editor-two-[b]' in text(main))
+            focused(second, 'second editor after Ctrl+W')
+            type_in(second, 'two', 'D', 'bd')
+            keyboard.press(second, 'L', ctrl=True)
+            focused(field, 'selected URL')
+            assert send(field, 0xB0, 0, wt.DWORD()) == len(text(field)) << 16  # EM_GETSEL
+            assert server.visits == ['/one', '/two']
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0 and kernel.WaitForSingleObject(second_process, 5000) == 0
+            print('Win32 foreground keyboard, four shortcuts and two retained editors verified', flush=True)
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait(timeout=10)
+            server.shutdown()
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['preferences']:
     import preferences
     import preference_profile
