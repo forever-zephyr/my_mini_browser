@@ -67,6 +67,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52658575852](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52658575852)确认 `ac91564` 的程序及 ZIP 摘要、76 份清单、118 份文本和 41 份去重首段声明。Windows 链接映射和两个 ELF 符号表均核对了脚本 Cookie 写入入口，详细记录见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　三端旧包在网页和服务器交替修改阅读偏好后留下重复值。`ac91564` 修正主机范围及立即过期的表示，原五次请求和翻页扩展的九次请求均通过。[下载与校验](README.md#010-dev-开发包)列出三端新构建。
 - 2026-12-30　[Android 四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652974651)开关 12 个动态标签后原页仍可操作。两次旧滚动测试记录位移 994 个 CSS 像素、末段时长为零。按手势边界计时后，[两轮复测](README.md#android-14-模拟器验证--1ef2ec6)分别测得 886 和 1,233 毫秒，保留原位移和时长下限。
 - 2026-12-30　[三端复核 52654738351](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654738351)核对 Android `1ef2ec6` 与 Windows、Linux `2b6c6dc`，检查 76 份清单、118 份文本及 41 份去重的首段声明。普通 APK 的 DEX 包含自动重试日志，未检出指定的三处测试标记。
