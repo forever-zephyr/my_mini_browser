@@ -71,6 +71,10 @@ def verify_network(path):
             sys.exit(f"Missing {symbol} from boundary-{index}.obj in {path}")
         print("Cookie context", symbol, index, path, flush=True)
     if path.name == "MyMiniBrowser.exe":
+        for entry in ("mmbPendingFiles", "mmbAnswerFiles"):
+            if not any(f" {entry} " in line and "boundary-20.obj" in line for line in table):
+                sys.exit(f"Missing file input entry {entry}")
+        print("Native file picker from boundary-20.obj:", path, flush=True)
         if not any(" mmbPageTrust " in line and "boundary-3.obj" in line for line in table):
             sys.exit("Missing page CA bundle transfer")
         print("Page CA bundle from boundary-3.obj:", path, flush=True)
@@ -90,7 +94,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(20)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(21)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

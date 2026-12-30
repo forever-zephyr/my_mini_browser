@@ -52,6 +52,11 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     const int pending=mmbPendingForm(origin,sizeof(origin));
     if (pending && pending!=shownForm) notify(ipc::Op::form,origin,pending);
     shownForm=pending;
+    static int shownPicker=0;
+    bool multiple=false;
+    const int picker=mmbPendingFiles(origin,sizeof(origin),&multiple);
+    if (picker && picker!=shownPicker) notify(multiple?ipc::Op::pickMany:ipc::Op::pick,origin,picker);
+    shownPicker=picker;
     auto update=mini::sites::take();
     if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);
@@ -64,6 +69,18 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         if (p.bytes>sizeof(p.data)) { mbExitMessageLoop(); return; }
         std::string value(p.data,p.bytes);
         switch (p.op) {
+        case ipc::Op::picked: {
+            ipc::Picked reply{};
+            if (value.size()==sizeof(reply)) std::memcpy(&reply,value.data(),sizeof(reply));
+            PageHandle mapping;
+            mapping.value=reinterpret_cast<HANDLE>(reply.mapping);
+            const void* data=nullptr;
+            if (mapping.value && reply.size && reply.size<=mini::picked::packetLimit && p.argument==picker)
+                data=MapViewOfFile(mapping.value,FILE_MAP_READ,0,0,reply.size);
+            if (p.argument==picker && picker) mmbAnswerFiles(picker,data,data?reply.size:0);
+            if (data) UnmapViewOfFile(data);
+            break;
+        }
         case ipc::Op::visibility: mmbPageVisible(view,p.argument!=0); break;
         case ipc::Op::storage: mini::sites::receive(value); break;
         case ipc::Op::retryStorage: mmbRetryStorage(); break;

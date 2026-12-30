@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include "page-frame.hpp"
 #include "../core/navigation.hpp"
+#include "../core/picked_files.hpp"
 #include "../core/site_updates.hpp"
 #include "../core/site_files.hpp"
 #include "../core/webdav.hpp"
@@ -34,6 +35,7 @@ struct Tab {
     int keyboardMode=0;
     int storageStatus=0;
     int formRequest=0;
+    int uploadRequest=0;
     mini::PageFrame frames;
 } page;
 mini::Attachments downloads;
@@ -283,20 +285,27 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     const int storageStatus=mmbStorageStatus();
     char origin[512]{};
     const int request=mmbPendingForm(origin,sizeof(origin));
-    if (!dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request) return nullptr;
+    char site[512]{};
+    bool multiple=false;
+    const int upload=mmbPendingFiles(site,sizeof(site),&multiple);
+    if (!dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request &&
+        page.uploadRequest==upload) return nullptr;
+    page.uploadRequest=upload;
     page.formRequest=request;
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(11+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(14+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
     auto keyboard=std::to_string(page.keyboardMode);
     auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
     const std::string form=std::to_string(request), destination=origin;
+    const std::string selection=std::to_string(upload), pickerSite=site, many=multiple?"1":"0";
     const std::string* fields[]={&page.title,&nav.display(),&flags,&nav.error,&keyboard,
-                                 &offered.url,&token,&length,&change,&form,&destination};
+                                 &offered.url,&token,&length,&change,&form,&destination,
+                                 &selection,&pickerSite,&many};
     int index=0;
     auto put=[&](const std::string& value) {
         auto item=bytes(env,value);
@@ -308,6 +317,37 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     for (auto it=visits.rbegin();it!=visits.rend();++it) put(*it);
     visits.clear();
     return out;
+}
+// The host reads the chosen documents. Remove the writable mapping before
+// restricting future mappings and transferring the anonymous descriptor.
+API jint JNICALL NAME(makeUpload)(JNIEnv* env,jclass,jbyteArray data,jint size) {
+    if (!data || size<=0 || size_t(size)>mini::picked::packetLimit || env->GetArrayLength(data)<size)
+        return -1;
+    const int fd=ASharedMemory_create("mini-upload",size);
+    if (fd<0) return -1;
+    void* dst=mmap(nullptr,size,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    if (dst!=MAP_FAILED) {
+        env->GetByteArrayRegion(data,0,size,static_cast<jbyte*>(dst));
+        munmap(dst,size);
+        if (!env->ExceptionCheck() && !ASharedMemory_setProt(fd,PROT_READ)) return fd;
+    }
+    close(fd);
+    return -1;
+}
+API void JNICALL NAME(receiveUpload)(JNIEnv*,jclass,jint number,jint fd) {
+    char site[512]{};
+    bool multiple=false;
+    if (number<=0 || number!=mmbPendingFiles(site,sizeof(site),&multiple)) return;
+    const size_t size=fd<0?0:ASharedMemory_getSize(fd);
+    if (size && size<=mini::picked::packetLimit) {
+        void* data=mmap(nullptr,size,PROT_READ,MAP_SHARED,fd,0);
+        if (data!=MAP_FAILED) {
+            mmbAnswerFiles(number,data,size);
+            munmap(data,size);
+            return;
+        }
+    }
+    mmbAnswerFiles(number,nullptr,0);
 }
 // Only an anonymous pipe writer reaches this process. The host checks the
 // transfer and owns the document selected by the user. Java closes the pipe.

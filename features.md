@@ -9,7 +9,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 最近的兼容性验证
 
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
-- **系统选择文件上传 · planned**　网页从磁盘或手机选取文件仍待接入。需要验证明确的用户操作、取消、文件内容与文件名、页面切换后失效，以及不向网站暴露本机路径。
+- **系统选择文件上传 · in progress**　[内核适配](ci/file_picker.py)把顶层 HTTP(S) 页面的文件选择交给宿主。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 只向原标签传递文件名和数据，每次至多 16 个文件，合计 16 MiB。待验证实际选择、取消、页面变化及异常处理。
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
@@ -96,6 +96,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　开始接入[系统文件选择器](README.md#从系统选择文件上传)。Windows 使用只读匿名映射，Android 使用只读共享内存，页面进程不接收本机路径或文档 URI。
 - 2026-12-31　扩展[网页上传测试](README.md#网页文件上传)，在原构建和复用内核后重新链接的程序上均通过。每轮 Windows 和 Android 各核对 11 次请求，Linux 核对 8 次，覆盖空文件、连续跳转及离开回执页后的重提。
 - 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824860187)各检查 34 项文件改动。[临时 OCI 恢复和连接失败回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824874229)通过。仅更新校验记录、说明、复核脚本和测试后，[跨提交复用](README.md#内核缓存实测)比从固定基线重编分别节省 Windows 4 分 34 秒、Linux 2 分 28 秒、Android 2 分 36 秒。
 - 2026-12-31　[三端构建复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824844276)核对开发包和 APK 成员摘要。Android 14 模拟器分别从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824909364) 和[版本 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824893445) 升级到版本 4，每次核对 8 次请求和重启后保留的数据。

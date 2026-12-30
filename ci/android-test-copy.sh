@@ -101,7 +101,7 @@ assert manifest.count("<application ") == 1
 (root / "AndroidManifest.xml").write_text(manifest.replace(
     "<application ", '<application android:testOnly="true" '))
 PY
-javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work"/{Browser,PageService}.java android/{AttachmentTransfer,DavCertificate,Pages}.java
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work"/{Browser,PageService}.java android/{AttachmentTransfer,DavCertificate,Pages,UploadSelection}.java
 "$bt/d8" --lib "$sdk" --min-api 26 --output "$work/dex" "$work"/classes/org/minibrowser/mmb/dev/*.class
 "$bt/aapt2" link -I "$sdk" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 so=lib/arm64-v8a/libmmb.so

@@ -14,6 +14,7 @@
 #include "../core/webdav.hpp"
 #include "../core/site_files.hpp"
 #include "../core/navigation.hpp"
+#include "../core/picked_files.hpp"
 #include "../core/attachment.hpp"
 #include "channel.hpp"
 #include "page_integrity.hpp"
@@ -376,6 +377,7 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
     if (h == field && m == WM_CHAR && w == VK_RETURN) return 0;
     return DefSubclassProc(h,m,w,l);
 }
+#include "upload.inc"
 #include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;

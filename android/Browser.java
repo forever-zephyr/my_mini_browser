@@ -29,6 +29,8 @@ public final class Browser extends Activity {
     static native byte[][] status();
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
+    static native int makeUpload(byte[] packet,int size);
+    static native void receiveUpload(int number,int fd);
     private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass,byte[] ca);
     private static final int LOCAL_STORAGE=0, COOKIE_SCOPES=1, CLEAR_ALL_COOKIES=2;
     private static native byte[] siteData(byte[] dir,byte[] selection,int mode);
@@ -38,9 +40,9 @@ public final class Browser extends Activity {
     private static volatile boolean rootsReady;
     private Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
-    private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
+    private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74, PICK_FILES=75;
     private DavForm dav;
-    private AlertDialog downloadDialog,leaveDialog,formDialog;
+    private AlertDialog downloadDialog,leaveDialog,formDialog,uploadDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -217,6 +219,7 @@ public final class Browser extends Activity {
     }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
     @Override protected void onPause() {
+        if (uploadDialog!=null) uploadDialog.cancel();
         if (formDialog!=null) formDialog.cancel();
         page.stopScroll();
         visible=attached=false;
@@ -289,6 +292,33 @@ public final class Browser extends Activity {
         page.setKeyboardMode(failed || loading?0:tab.keyboard);
         if (!tab.download.isEmpty()) offerDownload(tab);
         if (tab.formRequest>0 && tab.answeredForm!=tab.formRequest) confirmForm(tab);
+        if (tab.uploadRequest>0 && tab.answeredUpload!=tab.uploadRequest) pickFiles(tab);
+    }
+    private void pickFiles(Pages.Tab tab) {
+        Pages.Selection request=pages.new Selection(tab);
+        if (!request.current() || !visible || pages.choosing!=null || uploadDialog!=null ||
+                formDialog!=null || leaveDialog!=null || downloadDialog!=null) {
+            request.finish(null);
+            return;
+        }
+        uploadDialog=new AlertDialog.Builder(this).setTitle("选择文件上传")
+            .setMessage(tab.uploadOrigin+"\n网站将能读取所选文件的名称和内容。"+
+                (request.multiple?"最多选择 16 个文件，合计不超过 16 MiB。":"请选择一个不超过 16 MiB 的文件。"))
+            .setNegativeButton("取消",(d,k)->request.finish(null))
+            .setOnCancelListener(d->request.finish(null))
+            .setOnDismissListener(d->uploadDialog=null)
+            .setPositiveButton("选择文件",(d,k)->{
+                if (!visible || !request.current()) { request.finish(null); return; }
+                pages.choosing=request;
+                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request.multiple);
+                try { startActivityForResult(picker,PICK_FILES); }
+                catch (ActivityNotFoundException e) {
+                    pages.choosing=null;
+                    request.finish(null);
+                    notice("系统没有文件选择器");
+                }
+            }).show();
     }
     private void confirmForm(Pages.Tab tab) {
         int request=tab.formRequest;
@@ -997,6 +1027,24 @@ public final class Browser extends Activity {
     }
     @Override protected void onActivityResult(int op,int result,Intent intent) {
         super.onActivityResult(op,result,intent);
+        if (op==PICK_FILES) {
+            Pages.Selection selection=pages.choosing;
+            pages.choosing=null;
+            if (selection==null) return;
+            if (result!=RESULT_OK || intent==null || !selection.current()) { selection.finish(null); return; }
+            files.execute(()->{
+                try {
+                    ParcelFileDescriptor data=UploadSelection.read(getContentResolver(),intent,selection.multiple);
+                    ui.post(()->selection.finish(data));
+                } catch (Exception e) {
+                    ui.post(()->{
+                        selection.finish(null);
+                        if (!isDestroyed()) notice("未上传，请检查文件是否可读，最多 16 个文件，合计不超过 16 MiB");
+                    });
+                }
+            });
+            return;
+        }
         if (op==DAV_CA) {
             if(dav!=null) dav.picked(result==RESULT_OK && intent!=null?intent.getData():null);
             return;

@@ -12,7 +12,11 @@ namespace ipc {
 enum class Op : LONG {
     load, html, back, forward, reload, zoom, focus, click,
     ready, title, address, failure, file, fileError, storage, visibility,
-    addressKey, newTabKey, closeTabKey, nextTabKey, retryStorage, form
+    addressKey, newTabKey, closeTabKey, nextTabKey, retryStorage, form, pick, pickMany, picked
+};
+struct Picked {
+    std::uintptr_t mapping;
+    std::uint64_t size;
 };
 struct Packet {
     Op op;

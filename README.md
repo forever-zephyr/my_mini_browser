@@ -532,7 +532,7 @@ Android 模拟器工作流也可选择 `suite=diskfull`。[Android 14 实测](ht
 
 ### 网页文件上传
 
-网页可以用 `File` 或 `Blob` 组合二进制数据，通过 Fetch 单独发送文件，也可以把文件和文字放进同一份 `FormData` 或 HTML 表单。这里验证的是网页在内存里生成的文件。通过系统选择器从磁盘或手机选择文件仍待实现和验证。
+网页可以用 `File` 或 `Blob` 组合二进制数据，通过 Fetch 单独发送文件，也可以把文件和文字放进同一份 `FormData` 或 HTML 表单。这里验证的是网页在内存里生成的文件。开发包表中的这一批尚未包含下文的系统文件选择器。
 
 [旧版的调试记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52821808458)显示，多文件控件查询计数文本时触发了上游未实现分支。[先发送表单的复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822092261)还发现，空文件在传输中被当作正文结束，后续字段没有送达。现在[控件提示](ci/view_defaults.py)覆盖单选、多选必填提示和多文件计数，[上传流](ci/form_upload.py)会保留空文件的表单头，跳过空数据块，按需从头重发。
 
@@ -541,6 +541,12 @@ Android 模拟器工作流也可选择 `suite=diskfull`。[Android 14 实测](ht
 首轮在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824002617) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52823569162)上，取消回执页请求的刷新后，服务端共收到 5 次请求。再次刷新并明确选择“重新提交”后，服务端才收到第 6 次请求，正文与首次提交一致。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52823972762) 保留首次回执 `Uploaded-1`，只收到 5 次请求。
 
 扩展后的 `suite=uploads` 还单独发送一个空文件，让 Fetch 的表单依次经过 308 和 307，再逐字节核对两次跳转后的正文。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52825552022) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52825581681)各核对 11 次请求。测试离开回执页后按两次后退，第一次取消，仍停在当前页。第二次确认后，服务端才收到与首次提交相同的正文。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52825566237) 只收到 8 次请求，标准输出保留 `Uploaded-1`。
+
+### 从系统选择文件上传
+
+开发分支正在验证 Windows 和 Android 的原生选择器。点击顶层 HTTP(S) 网页的文件控件后，请核对目标网站，仅选择允许该网站读取的文件。选择完成后网页即可读取内容，部分网站会立即上传。一次最多选择 16 个普通文件，合计上限 16 MiB，暂不支持目录。
+
+[Windows 宿主](windows/upload.inc)和 [Android 宿主](android/UploadSelection.java)读取所选内容，把文件名和字节装入[有长度限制的数据包](core/picked_files.hpp)。[页面进程](ci/file-picker.inc)按请求编号核对原文档、文件控件和选择模式，再构造内存文件。传递中不包含系统路径或 Android 文档 URI。Linux 命令行不弹出选择器。
 
 ### 重新提交表单
 

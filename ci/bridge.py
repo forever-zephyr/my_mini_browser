@@ -8,12 +8,13 @@ from windows_kernel_network import prepare, verify_shards
 from windows_menu import prepare_menu
 from site_data import prepare_keys
 from cookie_adapter import prepare_context
+from file_picker import prepare as prepare_picker
 
 verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
 for index, name in enumerate((*prepare_browser_sources(root), prepare_menu(root), prepare_keys(root),
-                              *prepare_context(root))):
+                              *prepare_context(root), prepare_picker(root))):
     project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"
     obj = compile_file(("miniblink108/" + project, Path(name)))
     if not obj:

@@ -28,6 +28,7 @@ final class Pages {
     // saved Activity state to a new process that could reuse a tab number.
     long pickerOffer;
     int pickerBytes;
+    Selection choosing;
     private int width,height,zoom=100;
     private boolean dirty,visible;
     Pages(Context app) { context=app; }
@@ -58,6 +59,9 @@ final class Pages {
         int flags=4,keyboard;
         int formRequest,answeredForm;
         String formOrigin="";
+        int uploadRequest,answeredUpload;
+        boolean multiple;
+        String uploadOrigin="";
         String download="",size="";
         long offer,answeredOffer;
 
@@ -267,6 +271,12 @@ final class Pages {
             formOrigin=values[10];
             if (formRequest>0 && (this!=selected || !visible || formOrigin.isEmpty() ||
                 !formOrigin.equals(origin(formOrigin)))) answerForm(formRequest,false);
+            uploadRequest=Integer.parseInt(values[11]);
+            uploadOrigin=values[12];
+            multiple="1".equals(values[13]);
+            if (uploadRequest>0 && answeredUpload!=uploadRequest &&
+                    (this!=selected || !visible || uploadOrigin.isEmpty() || !uploadOrigin.equals(origin(url))))
+                new Selection(this).finish(null);
             dirty=true;
             return true;
         }
@@ -481,6 +491,33 @@ final class Pages {
                 (name.isEmpty()?"新标签页":name.replace('\n',' ').replace('\r',' '));
         }
         return out;
+    }
+    // Keep the request tied to this live connection, not the reusable
+    // process slot. Opening the system picker temporarily hides the page.
+    final class Selection {
+        final Tab tab;
+        final int number;
+        final long revision;
+        final boolean multiple;
+        Selection(Tab source) {
+            tab=source;
+            number=tab.answeredUpload=tab.uploadRequest;
+            revision=tab.navigationRevision;
+            multiple=tab.multiple;
+        }
+        boolean current() {
+            return selected==tab && tab.ready && !tab.dead && number==tab.uploadRequest &&
+                revision==tab.navigationRevision && !tab.uploadOrigin.isEmpty() &&
+                tab.uploadOrigin.equals(origin(tab.url)) && (tab.flags&4)==0 && tab.error.isEmpty();
+        }
+        void finish(ParcelFileDescriptor payload) {
+            try (ParcelFileDescriptor file=payload) {
+                if (!tab.ready || tab.dead || number!=tab.uploadRequest) return;
+                Message message=Message.obtain(null,UPLOAD,number,0);
+                if (file!=null && current()) message.getData().putParcelable("fd",file);
+                tab.send(message);
+            } catch (IOException ignored) {}
+        }
     }
     void discard(long token) { sendAttachment(token,null,0); }
 

@@ -255,6 +255,10 @@ void pollPages() {
             case ipc::Op::form:
                 confirmForm(tab,p.argument,data);
                 return; // The modal dialog dispatches host timers.
+            case ipc::Op::pick:
+            case ipc::Op::pickMany:
+                pickFiles(tab,p.argument,data,p.op==ipc::Op::pickMany);
+                return;
             case ipc::Op::fileError:
             case ipc::Op::file: {
                 mini::Attachment file;
