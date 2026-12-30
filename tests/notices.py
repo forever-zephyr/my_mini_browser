@@ -5,9 +5,11 @@ from pathlib import Path
 import csv
 import json
 import sys
+import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from kernel_inputs import key, read_lock
+from upgrade.apk import BUILDS, PACKAGE
 
 root = Path("review")
 evidence = json.loads((root/"provenance.json").read_text())
@@ -22,6 +24,12 @@ for target, package in evidence["packages"].items():
     file_row = f'| `{package["member"]}` | {package["size"]:,} | `{package["sha256"]}` |'
     assert current.splitlines().count(file_row) == 1, (target, file_row)
     if target == "android":
+        manifest = ET.parse("android/AndroidManifest.xml").getroot()
+        assert manifest.attrib["package"] == PACKAGE
+        code = int(manifest.attrib["{http://schemas.android.com/apk/res/android}versionCode"])
+        assert (code, package["run"], package["commit"], package["sha256"]) == BUILDS["after"]
+        assert BUILDS["before"][0] < code
+        print("Matched approved Android upgrade source and versionCode", code)
         apk = package["apk"]
         assert set(apk) == {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}
         for part in apk.values():
