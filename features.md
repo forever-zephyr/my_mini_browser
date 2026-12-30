@@ -81,6 +81,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　`240c1e2` 的[跨站 Cookie 回归](README.md#跨站嵌入和-cookie)在 Windows、Linux 与 Android 14 模拟器各核对 35 次请求，Linux 另核对六次 HTTP(S) 访问。三端开发包分别通过 7、6、9 组应用回归。[复核 52765228343](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52765228343)核对包及文件摘要、HTTP、DOM 和 WebSocket 符号、76 份编译清单、118 份文本和 41 份去重声明。Android 真机、分区 Cookie、顶层导航的 SameSite 规则和再分发许可仍待核实。
 - 2026-12-30　[84 份基线 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)已另存 30 天。[回环验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52757449239)使用 `5873cf1` 生成的三份链接归档，按独立记录核对来源、指纹和内容。命中缓存后的应用通过 Windows 窗口和嵌入页、Linux 公网及 WebDAV 和存储分区、Android 14 模拟器常规操作和嵌入页回归。运行号与用时见[内核缓存实测](README.md#内核缓存实测)。
 - 2026-12-30　`c78b33f` 的[嵌入页跨标签更新](README.md#嵌入页跨标签更新)在 Windows 同窗口、跨窗口和 Android 14 模拟器中各完成 14 次文档请求。三端开发包通过 Windows 10 组、Linux 6 组、Android 15 组回归。[复核 52749119438](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52749119438)核对包和文件摘要、存储通知符号、76 份编译清单、118 份文本和 41 份去重声明。Android 真机和再分发许可仍待核实。
 - 2026-12-30　[跨站嵌入页存储分区](README.md#跨站嵌入页存储分区)在三端各完成 39 次文档请求。Linux 和 Android 使用 `9b2cf87`，Windows `09ef63c` 另将用户清理与网页脚本清空的通知分开。Windows 9 组、Linux 6 组、Android 14 模拟器 14 组回归通过。[复核 52744447887](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52744447887)核对三个开发包、重编清单和网页存储符号，真机和再分发许可仍待确认。

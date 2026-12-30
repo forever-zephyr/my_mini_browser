@@ -36,7 +36,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 - Windows 重编 19 个适配对象，UPX 将 GUI 从 71,872,000 字节压至 28,578,304 字节。通过[跨站 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763576361)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763600063)、[窗口与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763619879)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763637471)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763694172)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763654565)、[跨窗口更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763673014)。
 - Linux 重编 58 个文件，UPX 将静态程序从 90,333,480 字节压至 34,063,736 字节。通过[跨站 Cookie 和 HTTPS 子域](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763579391)、[持久偏好和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763594838)、[公网、模块、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763618566)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763636936)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763670418)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763651840)。
-- Android 重编 68 个文件。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390/job/163308098821)检查静态 NDK 程序。Android 14 模拟器已验证[跨站 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763112618)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763172042)、[嵌入页跨标签更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763227817)、[网页模块](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763248151)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763265159)。带临时证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763193789)。真机仍待验证。
+- Android 重编 68 个文件。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390/job/163308098821)检查静态 NDK 程序。Android 14 模拟器已验证[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763152807)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763125578)、[网页存储分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763208454)、[跨站 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763112618)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763172042)、[嵌入页跨标签更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763227817)、[网页模块](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763248151)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763265159)。带临时证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52763193789)。真机仍待验证。
 
 #### 上一轮开发包 `c78b33f` 的验证记录
 
@@ -197,11 +197,13 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 #### 可选的 Docker Hub 私有仓库
 
 1. 预先创建私有仓库 `foreverzephyr/my-mini-browser-kernel`。在 [Actions Secrets](https://github.com/forever-zephyr/my_mini_browser/settings/secrets/actions) 保存新建的 `DOCKERHUB_TOKEN`，上传需要读写权限，不需要删除权限。`DOCKERHUB_USERNAME` 默认取 `foreverzephyr`。不要将令牌写入代码、日志或工作流输入。
-2. 在 `main` 运行 [OCI 验证与发布](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-registry.yml)。默认只测临时仓库。若要同时保存现有的链接输入，分别在 `windows_build`、`linux_build`、`android_build` 填写下表中生成缓存的运行号。也可以只填其中一项。选择同一指纹下最新的成功生成记录，已经命中缓存的构建没有再上传链接输入。若文件已过期，可先运行 `cache_mode=rebuild` 获取新记录。
+2. 在 `main` 运行 [OCI 验证与发布](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-registry.yml)。默认只测临时仓库。若要同时保存现有的链接输入，分别在 `windows_build`、`linux_build`、`android_build` 填写生成缓存的运行号。开发包 `240c1e2` 对应 `52762350212`、`52762313202`、`52762328390`。也可以只填其中一项。选择同一指纹下最新的成功生成记录，已经命中缓存的构建没有再上传链接输入。若文件已过期，可先运行 `cache_mode=rebuild` 获取新记录。
 3. 选择 `publish` 后，工作流先在临时仓库验证传输，再检查目标仓库的名称和私有状态，上传三端基线和选定的链接输入，按清单摘要拉回逐层核对。目标缺失或公开时拒绝上传。随后用 `cache_mode=hub` 验证从私有仓库读取。
 4. 若需自动保存后续新编译的链接输入，把仓库变量 `DOCKERHUB_PUBLISH` 设为 `true`。手动构建产生了新缓存且平台检查通过后才会执行[发布工作流](.github/workflows/publish-kernel.yml)。`archive` 只限制读取来源，关闭自动上传需移除该变量或将它设为 `false`。缓存不包含临时证书私钥、APK 签名密钥或用户配置。
 
 #### 内核缓存实测
+
+开发包 `240c1e2` 新增了两个适配对象。[三端回环仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52764677492)已用这次生成的实际链接输入验证推送和拉取。[Windows 跨提交重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52764705118)从 `52762350212` 复用 19 个适配对象，检查程序和 GUI 的链接映射均包含新增的 Cookie 读取及 WebSocket 握手代码。
 
 2026-12-30，提交 `5873cf1` 在 GitHub Actions 上先恢复固定基线并编译适配代码，再由同一平台的另一次构建按指纹复用。下表各测一次，计时从第一个实际作业开始到最后一个实际作业结束，包含应用重链和平台检查，未计入单独派发的应用回归。
 
