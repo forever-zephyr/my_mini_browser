@@ -1,5 +1,6 @@
 """Observe synthetic display settings on real top-level navigations."""
 from contextlib import contextmanager, ExitStack
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -9,6 +10,7 @@ from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import time
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,7 +85,9 @@ def scenario(reverse=None, tls=None):
         unrestricted = ['nav_columns=two'] if tls else []
         all_rows = strict + lax + unrestricted
         visible = sorted(set(all_rows) - {'nav_hint=compact'})
-        options = '; Path=/; Max-Age=600' + ('; Secure; Domain=mmb.test' if tls else '')
+        # Keep the serialized expiry identical when only SameSite changes.
+        scope = '; Path=/' + ('; Secure; Domain=mmb.test' if tls else '')
+        options = scope + '; Expires=' + formatdate(time()+3600, usegmt=True)
         changes = [strict[0]+'; SameSite=Strict', strict[2]+'; HttpOnly; SameSite=Strict',
                    lax[0]+'; SameSite=Lax', lax[1]]
         if tls:
@@ -138,14 +142,35 @@ def scenario(reverse=None, tls=None):
         # Even the return hop to the original host is still part of the
         # cross-site redirect chain. The committed page is first-party again.
         entry, middle, end = site+'/begin', other+'/pass', site+'/back'
-        page(entry, all_rows, status=302, location=middle)
+        # Change only the SameSite attribute of a session setting during
+        # the redirect, then delete it before the next direct navigation.
+        transient = 'nav_section=books'
+        once = transient+scope+'; HttpOnly; SameSite='
+        page(entry, all_rows, status=302, location=middle, changes=[once+'Strict', once+'Lax'])
         page(middle, [], status=302, location=end)
-        page(end, lax+unrestricted, title('bounce'))
+        page(end, lax+unrestricted+[transient], title('bounce'),
+             changes=[once+'Lax; Max-Age=0'])
         start('bounce', entry, end)
-        page(site+'/again', all_rows, title('again'))
+        # Swap two policies via independent write paths. The old and new
+        # cross-site sets have the same size; compare actual names and values.
+        def swap(label, server_mode, script_mode):
+            script = json.dumps(lax[0]+options+'; SameSite='+script_mode)
+            return dict(html=title(label, f'document.cookie={script};'),
+                        changes=[strict[0]+options+'; SameSite='+server_mode])
+
+        page(site+'/again', all_rows, **swap('again', 'Lax', 'Strict'))
         start('again', site+'/again', site+'/again')
+        before_restart, steps = steps, []
+        for label, expected in [('changed', [strict[0], lax[1]]), ('restored', lax)]:
+            entry, final = other+'/check-'+label, site+'/verify-'+label
+            page(entry, [], navigate(final, 'GET'))
+            if label == 'changed':
+                page(final, expected+unrestricted, **swap(label, 'Strict', 'Lax'))
+            else:
+                page(final, expected+unrestricted, title(label))
+            start(label, entry, final)
         try:
-            yield [first, steps]
+            yield [first, before_restart, steps]
             assert visits == [(url, True) for url in plan], visits
         finally:
             print('SameSite navigation requests', len(visits), 'of', len(plan), flush=True)
