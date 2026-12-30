@@ -47,7 +47,7 @@ class Reader(BaseHTTPRequestHandler):
         expected, updates, writes, result = steps[stage]
         actual = sorted(item.strip() for header in self.headers.get_all('Cookie', [])
                         for item in header.split(';') if item.strip().startswith('reader_'))
-        valid = actual == expected
+        valid = actual == sorted(expected)
         self.server.observed.append((stage, valid))
         print('Reader profile', stage, 'request matches', valid, 'count', len(actual), flush=True)
         if stage in ('left', 'right'):
