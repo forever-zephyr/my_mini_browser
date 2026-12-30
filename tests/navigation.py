@@ -14,8 +14,10 @@ from page_directory import page_directory
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/form" and self.server.form:
-            body = (b'<!doctype html><form method=post action="/page"><input name=count value=7></form>'
+        if self.path != "/page":
+            return self.send_error(404)
+        if self.server.form:
+            body = (b'<!doctype html><form method=post action="/receipt"><input name=count value=7></form>'
                     b'<script>document.forms[0].submit()</script>')
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
@@ -23,12 +25,10 @@ class Page(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path != "/page" or self.server.form:
-            return self.send_error(404)
         self.render()
 
     def do_POST(self):
-        if not self.server.form or self.path != "/page":
+        if not self.server.form or self.path != "/receipt":
             return self.send_error(404)
         self.server.posts.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         if self.server.posts != [b"count=7"]:
@@ -103,7 +103,7 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
             tls.set_servername_callback(lambda sock, name, context: server.hellos.append(name))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/{'form' if form else 'page'}"
+        url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/page"
         env = dict(os.environ)
         env.pop("MMB_CA_FILE", None)
         if ca:
