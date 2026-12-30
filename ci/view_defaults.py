@@ -75,6 +75,24 @@ def prepare_history_controller(root):
             m_frameHistoryStates.EraseAt(0);
             --m_currentOffset;
         }""")
+    # These entries never leave the renderer. The fork's PageState encoder
+    # crashes in mojom::Element::set_bytes on a POST. Build an independent
+    # history item in memory, retaining the body and script state by reference.
+    start = src.index(b"void PageNavController::FrameHistoryItem::copyHistoryItem(")
+    end = src.index(b"\n}", start)
+    body = src[start:end]
+    if (body.count(b"otherItem->ToPageState()") != 1 or
+            body.count(b"it->SetFormContentType(other->FormContentType());") != 1):
+        raise ValueError("Review the upstream session history copy")
+    fields = body[body.index(b"    it->SetNavigationApiKey("):]
+    src = src[:src.index(b"\n{", start)] + b"""
+{
+    blink::HistoryItem* other = item;
+    auto* it = blink::MakeGarbageCollected<blink::HistoryItem>();
+    it->SetNavigationApiState(other->GetNavigationApiState());
+    it->SetTarget(other->Target());
+""" + fields.replace(b"    //it->SetTarget(other.target());\n", b"") + b"""
+    this->historyItem = it;""" + src[end:]
     path.write_bytes(src)
     return name
 

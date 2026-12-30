@@ -14,8 +14,28 @@ from page_directory import page_directory
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/page":
+        if self.path == "/form" and self.server.form:
+            body = (b'<!doctype html><form method=post action="/page"><input name=count value=7></form>'
+                    b'<script>document.forms[0].submit()</script>')
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path != "/page" or self.server.form:
             return self.send_error(404)
+        self.render()
+
+    def do_POST(self):
+        if not self.server.form or self.path != "/page":
+            return self.send_error(404)
+        self.server.posts.append(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        if self.server.posts != [b"count=7"]:
+            return self.send_error(400)
+        self.render()
+
+    def render(self):
         self.server.requested = True
         if self.server.attachment:
             body=bytes(range(256))*512
@@ -69,11 +89,13 @@ windows = app.suffix.lower() == ".exe"
 ndk = app.name == "page-check"
 
 
-def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, version=None):
+def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, version=None, form=False):
     with Server(("127.0.0.1", 0), Page) as server:
         server.tls = tls
         server.encoding = encoding
         server.attachment = attachment
+        server.form = form
+        server.posts = []
         server.rejections = []
         server.versions = []
         server.hellos = []
@@ -81,7 +103,7 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
             tls.set_servername_callback(lambda sock, name, context: server.hellos.append(name))
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
-        url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/page"
+        url = f"{'https' if tls else 'http'}://127.0.0.1:{server.server_port}/{'form' if form else 'page'}"
         env = dict(os.environ)
         env.pop("MMB_CA_FILE", None)
         if ca:
@@ -91,6 +113,8 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
             cases = [(["--check-http", url], None)] if windows else [(["-d","--timeout", "10", url], b"Result 42")]
             if ndk:
                 cases = [([url], None)]
+            elif form and not windows:
+                cases = [(["--title", "--wait-ms", "1200", url], b"Mini-42")]
             elif not windows and not negative:
                 cases.insert(0, (["-d","--title", url], b"Mini-42"))
             for args, expected in cases:
@@ -129,6 +153,9 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
                           server.rejections, flush=True)
                 else:
                     assert proc.returncode == 0 and server.requested, (proc.returncode, url)
+                    if form:
+                        assert server.posts == [b"count=7"], server.posts
+                        print("Single POST and rendered form result verified", flush=True)
                     if version:
                         assert set(server.versions) == {version}, server.versions
                         print("Verified TLS negotiation", version, flush=True)
@@ -146,6 +173,7 @@ def check(tls=None, ca=None, encoding=None, attachment=False, wrong_host=False, 
 
 
 check()
+check(form=True)
 with page_directory() as folder, tempfile.TemporaryDirectory() as private:
     cert, key = Path(folder, "root.pem"), Path(private, "root.key")
     subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
