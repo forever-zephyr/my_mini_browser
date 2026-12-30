@@ -19,7 +19,8 @@ RECEIPT = Path("link-receipt.json")
 
 def fingerprint(target, tools):
     # Include new patch modules by default. Host sources are compiled on every hit.
-    paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name != "notices.py")
+    transport = {"install-oci.sh", "kernel_store.py", "notices.py"}
+    paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name not in transport)
     paths += sorted(Path("core").glob("*.hpp")) + sorted(Path("core").glob("*.inc"))
     workflows = ["kernel", "snapshot"] if target == "windows" else ["ports", "relink", "elf-v8"]
     if target == "windows":

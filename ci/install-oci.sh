@@ -23,8 +23,8 @@ case "$RUNNER_OS" in
   Windows)
     fetch_tool oras.zip https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_windows_amd64.zip \
       251dd31946534b14b771f965ec96ebe6547e8e07d85a232754ce3ff9e966a643
-    unzip -q oras.zip oras.exe
-    pwd -W >> "$GITHUB_PATH"
+    python -c 'from zipfile import ZipFile; ZipFile("oras.zip").extract("oras.exe")'
+    python -c 'import os; print(os.getcwd())' >> "$GITHUB_PATH"
     ;;
   *) exit 1 ;;
 esac
