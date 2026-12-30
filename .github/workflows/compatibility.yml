@@ -81,7 +81,9 @@ jobs:
         run: python3 tests/site_data.py ./mmb
       - name: Verify first-party, third-party and nested Web Storage partitions
         if: matrix.suite == 'partitions'
-        run: python3 tests/storage_partitions.py ./mmb
+        run: |
+          python3 tests/storage_partitions.py ./mmb
+          bash tests/linux_dns.sh ./mmb partitions
       - name: Check the Web Storage quota and a real out-of-space write
         if: matrix.suite == 'limits'
         run: bash tests/storage_limits.sh ./mmb

@@ -3,6 +3,7 @@ from contextlib import contextmanager, ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import ssl
 from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
@@ -55,7 +56,8 @@ try {
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        url = "http://" + self.headers["Host"] + self.path
+        scheme = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
+        url = scheme + "://" + self.headers["Host"] + self.path
         case = self.server.pages.get(url)
         if case is None:
             return self.send_error(404)
@@ -151,6 +153,56 @@ def linux(exe):
                 title = invoke("--title", "--timeout", "15", "--require-landlock", "--wait-ms", "900", url)
                 print("Linux partition", url, title, flush=True)
                 assert title == expected, (title, expected)
+
+
+def schemeful_sites(exe):
+    """Run inside linux_dns.py's private network with two real top-level schemes."""
+    with TemporaryDirectory() as folder, ExitStack() as stack:
+        cert, key = Path(folder)/"ca.pem", Path(folder)/"key.pem"
+        run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+             "-out", cert, "-days", "1", "-subj", "/CN=mmb.test",
+             "-addext", "subjectAltName=DNS:mmb.test,DNS:page.mmb.test,IP:127.0.0.1"],
+            check=True, stderr=-1)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        pages, visits = {}, []
+        def listen(tls):
+            server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
+            server.pages, server.visits = pages, visits
+            if tls:
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+            Thread(target=server.serve_forever, daemon=True).start()
+            stack.callback(server.shutdown)
+            return server.server_port
+
+        plain, secure = listen(False), listen(True)
+        frame = f"https://127.0.0.1:{secure}"
+        seen = set()
+        for index, (top, value) in enumerate((
+                (frame, "standalone"),
+                (f"http://127.0.0.1:{plain}", "plain-ip"),
+                (f"http://mmb.test:{plain}", "plain-domain"),
+                (f"https://mmb.test:{secure}", "secure-domain"),
+                (f"http://page.mmb.test:{plain}", "plain-domain"),
+                (f"https://page.mmb.test:{secure}", "secure-domain"),
+                (f"http://127.0.0.1:{plain}", "plain-ip"),
+                (frame, "standalone"))):
+            title = "Part-"+value
+            url, leaf = f"{top}/top-{index}", f"{frame}/leaf-{index}"
+            case = dict(disk=value if value in seen else None, tab=None,
+                        write=None if value in seen else value, title=title)
+            if top == frame:
+                pages[url] = case
+            else:
+                pages[url] = dict(child=leaf, title=title)
+                pages[leaf] = dict(case, parent=top)
+            actual = run([exe, "--config", Path(folder)/"profile"/"settings.mmb", "--title",
+                          "--require-landlock", "--allow-ip", "127.0.0.1", "--wait-ms", "900",
+                          "--timeout", "15", url], env=dict(HOME=folder, LANG="C.UTF-8", MMB_CA_FILE=str(cert)),
+                         cwd=folder, check=True, text=True, stdout=-1, timeout=25).stdout.strip()
+            print("Schemeful site", top, actual, flush=True)
+            assert actual == title and visits == list(pages), (actual, title, visits)
+            seen.add(value)
 
 
 if __name__ == "__main__":

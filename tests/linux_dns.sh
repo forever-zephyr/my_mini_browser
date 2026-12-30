@@ -13,5 +13,5 @@ sudo unshare --mount --net --propagation private -- /bin/sh -eu -c '
     mount --bind "$1/resolv.conf" /etc/resolv.conf
     mount --bind "$1/nsswitch.conf" /etc/nsswitch.conf
     exec setpriv --reuid "$2" --regid "$3" --clear-groups --no-new-privs \
-        python3 tests/linux_dns.py "$4"
-' dns "$temp" "$(id -u)" "$(id -g)" "$1"
+        python3 tests/linux_dns.py "$4" "$5"
+' dns "$temp" "$(id -u)" "$(id -g)" "$1" "${2:-default}"

@@ -65,6 +65,12 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
         stack.callback(server.shutdown)
     host = f"page.mmb.test:{page.server_port}"
 
+    if sys.argv[2:] == ["partitions"]:
+        from storage_partitions import schemeful_sites
+        schemeful_sites(app)
+        assert ("udp", 1) in queries
+        sys.exit(0)
+
     def lookup(expected, *flags, denied=False):
         queries.clear()
         visits.clear()
