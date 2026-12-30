@@ -40,6 +40,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 [Windows `eddf407`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448) 阻止父目录的共享读取授权传入新建的配置和网站目录。构建复用 `52829531789` 的内核，跳过内核编译，程序由 71,905,280 字节压至 28,604,416 字节。压缩前后均检查离线页面和网络导航。压缩版通过[双账户复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851630971)、[双窗口存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851644163)、[Cookie 偏好迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851617698)、[窗口与公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850458766)、[空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850474765)、[配额争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850489155)和[文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850502933)。
 
+[当前三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852210682)核对了上表的构建提交、下载链接、ZIP 和程序摘要，以及 Android 安装版本 7 的清单、DEX 和 ARM64 库。复核包包含 76 份编译清单和 118 份文本，见[下载与覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。[缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852223429)确认三端均可从 Actions 复用内核。
+
 #### Android 安装版本 7 的文档服务取消操作
 
 [Android `2779fb4`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146) 修复了[打开文件时无法取消](#从系统选择文件上传)的问题。[源码检查与 ARM64 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842151869)通过。新包和上一个版本都从 `52829519679` 恢复了已核对的链接包，跳过内核编译，使用各自的界面代码重新链接应用。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842467472)通过单选、多选、取消、超限、替换控件、跳转和旋转检查。同一 APK 通过[慢速文档服务](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842452944)、[浏览、配置、生命周期与输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842481624)和[两条升级路径](#android-覆盖安装与数据保留)。
@@ -288,9 +290,11 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
-要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在两个临时副本中分别给宿主入口和内核补丁添加注释，调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
+要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在两个临时副本中修改应用入口和 `core/site_files.cpp`，Windows 另改 `windows/page_access.hpp`。第二份副本还修改内核补丁 `ci/file_picker.py`。测试调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容，再逐字节检查全部改动是否保留，并重算指纹。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
 
-[三端下载实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846630923)的六次选择均符合预期。修改应用入口后直接取回链接输入，未下载基线。修改 [ci/file_picker.py](ci/file_picker.py) 后，三端均从[同一批归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)恢复基线，没有带入旧版适配对象。
+[扩展后的三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52853554956)在每个平台通过了 10 项预检、60 项文件改动测试和两次真实下载。只改应用代码时复用链接包，同时修改内核补丁时取回全部 84 份基线 ZIP。两种情况下，各端修改的文件在恢复前后都逐字节一致。此次只准备重编输入，没有为测试注释重新编译内核，没有连接 Docker Hub。
+
+[最初的三端下载实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846630923)的六次选择均符合预期。修改应用入口后直接取回链接输入，未下载基线。单独修改 [ci/file_picker.py](ci/file_picker.py) 后，三端均从[同一批归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)恢复基线，没有带入旧版适配对象。
 
 | 平台 | 只改应用入口，`hit=true` | 改内核补丁，`hit=false` |
 | --- | --- | --- |
@@ -769,11 +773,25 @@ Windows 和 Android 在文件提交成功后通过 [core/site_updates.hpp](core/
 
 [双账户测试](#windows-双账户验证)中的浏览器以 `--check-http` 启动，此模式关闭跨窗口通知。[独立检查程序](tests/windows_accounts.cpp)让两个登录会话使用相同的目录标识，各自启动两个进程运行正式的通知代码。每个会话都收到了本会话的 256 轮有序通知和回执，清空标记也一致。完整窗口的交互由下方同一账户的测试覆盖。
 
+[常规测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852718425)让两个窗口交替写入 40 次。[持续写入测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852705531)把次数增加到 4,096，用时约 339 秒。两者均使用开发包 `52849929448`。每一方收到对方的 `storage` 事件后才写下一次，逐次核对来源网址、键、新旧值、当前读数和标签自己的会话标记。第三个新窗口读回了最后一次提交，会话存储为空。随后两页同时修改同一键，两个窗口和重启后的读数一致。
+
+在[桌面兼容性工作流](.github/workflows/compatibility.yml)选择 `platform=windows`、`suite=storage-long` 和上述构建号即可复现。[采样程序](tests/windows_storage.py)只查看两个窗口宿主及其当时可见的页面进程。下表为该轮的首尾采样，使用 Windows 进程私有内存计数。另有后台标签未计入，不代表整机占用或全天运行的内存趋势。
+
+| 进程 | 初始私有内存 / KiB | 结束私有内存 / KiB | 初始与结束句柄数 |
+| --- | ---: | ---: | ---: |
+| 窗口 A | 73,428 | 73,424 | 196 → 195 |
+| 页面 A | 90,012 | 91,244 | 334 → 331 |
+| 窗口 B | 73,392 | 73,356 | 196 → 195 |
+| 页面 B | 90,012 | 91,544 | 334 → 331 |
+| 合计 | 326,844 | 329,568 | 1,060 → 1,052 |
+
 [宿主间共享内存](windows/storage_updates.hpp)保留最近 32 条通知，按来源或嵌入分区合并更新，包含写入页网址、是否清空的标记和适用的分区摘要，不传递网站数据的键和值。来源网址可能含查询参数。脚本写入和清空时，接收窗口只通知对应的同源页面或已登记该分区的页面。用户清理时另发不含网址的提示，让各页检查文件是否仍在。窗口处理不及时导致旧通知被覆盖时，第一方页面按当前来源补读，可能只能报告来源根网址。嵌入页可能需要重新加载才能看到被覆盖的修改。系统不支持目录标识或共享内存初始化失败时，同窗口通知仍有效，其他窗口可能要重新加载页面。详见[系统接口与权限](DEPENDENCIES.md#windows-跨窗口存储通知)。
 
 [旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)在另一窗口成功写入后等待 25 秒，原页面仍未收到更新。新包在[首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702632275)和[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702644734)中，无需刷新就能观察到写入、删除、脚本清空和通过“网站数据”清空的结果。关闭第一个窗口后，新开的窗口也能参与更新。每轮先交替写同一个键 40 次，逐次核对来源网址、新旧值和各页会话标记，再让两页读到相同值后分别写入 `a` 和 `b`。三轮最终值依次为 `a`、`b`、`a`，每轮两个窗口和重启后的读数均一致。
 
 ### 复现三端网页存储测试
+
+当前开发包均已用同一份[回环测试](tests/site_data.py)复测。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852718425)通过跨标签和跨窗口读写、旧权限迁移及重启检查。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852953037)验证了立即退出、延时退出、配置隔离和并发修改。[Android 安装版本 7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852966998)在带 ARM64 转译的 Android 14 模拟器上验证了刷新、双向更新、删除、清空、重启和按端口保留数据。真机行为仍待确认。
 
 可在桌面兼容性或 Android 模拟器工作流中选择 `suite=storage`，传入上方对应平台的构建号。[回环测试页](tests/site_data.py) 在 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608038876) 验证立即退出、不同配置目录、旧数据迁移、两个进程并发更新、空键和 UTF-16 读回。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608465992) 和 [Android 普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608062701) 验证刷新、两页双向写入、跨页删除、退出后读回和清空后重开。两个页面保持打开时，脚本直接核对事件来源网址、键、新旧值和接收页当前内容。
 
