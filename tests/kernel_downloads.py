@@ -26,18 +26,32 @@ def verify(target):
                 shutil.copytree(folder, root / folder, ignore=shutil.ignore_patterns("__pycache__"))
             with chdir(root):
                 assert fingerprint(target, tools) == original
-                edit = Path(host if hit else "ci/file_picker.py")
-                comment = "//" if hit else "#"
-                with edit.open("a", encoding="utf-8") as source:
-                    source.write(f"\n{comment} Cache selection check {marker}\n")
+                # Both checkouts contain current host edits. They must survive
+                # both restoration paths, including a simultaneous engine edit.
+                edits = [Path(host), Path("core/site_files.cpp")]
+                if target == "windows":
+                    edits.append(Path("windows/page_access.hpp"))
+                if not hit:
+                    edits.append(Path("ci/file_picker.py"))
+                expected = {}
+                for edit in edits:
+                    comment = "#" if edit.suffix == ".py" else "//"
+                    data = edit.read_bytes() + f"\n{comment} Cache selection check {marker}\n".encode()
+                    edit.write_bytes(data)
+                    expected[edit] = data
                 tag = fingerprint(target, tools)
-                assert (tag == original) == hit, edit
-                print("Testing auto after editing", edit, "expected hit", hit, flush=True)
+                assert (tag == original) == hit, edits
+                names = ", ".join(map(str, edits))
+                print("Testing auto after editing", names, "expected hit", hit, flush=True)
                 output = root / "selection.txt"
                 subprocess.run([sys.executable, "ci/engine_cache.py", "prepare", target, "--mode", "auto"],
                                env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True, timeout=480)
                 lines = output.read_text(encoding="utf-8").splitlines()
-                assert lines == ["tag=" + tag, "hit=" + str(hit).lower()], (edit, lines)
+                assert lines == ["tag=" + tag, "hit=" + str(hit).lower()], (edits, lines)
+                for edit, data in expected.items():
+                    assert edit.read_bytes() == data, f"Cache restore overwrote {edit}"
+                assert fingerprint(target, tools) == tag
+                print("All edited files preserved byte-for-byte after restore:", names, flush=True)
                 assert Path("net/SHA256SUMS").stat().st_size > 0
                 adapted = Path("combined/boundary-0.obj" if target == "windows" else "kernel20.a")
                 if hit:
@@ -58,7 +72,7 @@ def verify(target):
                     result = f"Prepared a rebuild from {len(baseline)} verified baseline ZIPs"
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                    print(f"\n- `{edit}` · `hit={str(hit).lower()}` · {result}.", file=report)
+                    print(f"\n- `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
 
 
 if __name__ == "__main__":

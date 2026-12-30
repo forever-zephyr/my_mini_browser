@@ -26,6 +26,7 @@ def check_inputs(target):
         "windows/page_access.hpp": False, "core/site_files.cpp": False,
         "tests/windows_accounts.cpp": False, "tests/windows_accounts.ps1": False,
         "tests/windows_accounts.py": False,
+        "tests/site_data.py": False, "tests/windows_ui.py": False, "tests/windows_storage.py": False,
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
         "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
         "ci/install-oci.sh": False, "ci/oci/verify_backup.py": False, "ci/oci/readiness.py": False,
