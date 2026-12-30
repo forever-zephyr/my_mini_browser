@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52720150242, "aba12642636db21f5bb3fae09ffefae7fe660376", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52720114020, "aba12642636db21f5bb3fae09ffefae7fe660376", "linux-x64-development", "mmb"),
-    "android": (52720134401, "aba12642636db21f5bb3fae09ffefae7fe660376", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52724853117, "4f284d933aeafa1dd264532f2a25cb8629028359", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,7 +105,7 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
-    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbCookieProfile",
+    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile",
                    "mmbPageSocketPolicy", "mmbConfigurePageSocket", "mmb_net_compress2", "mmb_net_uncompress"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
@@ -139,7 +139,7 @@ def android_evidence(binary):
             parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
-                           "Restarting page slot ", "MiniBrowserFrames",
+                           "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap",
                            "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("ascii") in data for text in markers}

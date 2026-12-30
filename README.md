@@ -16,15 +16,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三个开发包均来自 `aba1264`，支持[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
+Windows 和 Linux 来自 `aba1264`，Android 来自 `4f284d9`。三端都支持[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 17:22 至 17:26 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 17:25 至 17:52 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · aba1264](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720150242) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720150242/artifacts/18227483301)，运行 `MyMiniBrowser.exe` | `818bd9205ecd8382535a66c53d7c77101ef4cafed3f5e9761c503e6b86f12d5b` |
 | [Linux x64 · aba1264](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720114020) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720114020/artifacts/18228796063)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `9c34a2803cfde84ebd3de3f619bd0fa737f2c27e11146a1ad9943171a2c40a6f` |
-| [Android arm64 · aba1264](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720134401) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720134401/artifacts/18228036928)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `3dea5a855a34f8ba35e63bd821c6288b9b48aec67c3f6ec09a46718d985cf7d7` |
+| [Android arm64 · 4f284d9](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117/artifacts/18230117710)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `4f9337798f6057f85455befef2d69d0f22571f23b233ab7413964ddd7064e596` |
 
 解压后可以用下表核对单个文件。
 
@@ -32,11 +32,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,568,576 | `9f736b592c7c674554368a7ea9ce57c324258578a990725c58bc0efce4d671ba` |
 | `mmb` | 34,053,836 | `19baddd869cac7b7f472c6bf7028ec272372088a6dcd6ad8d43221b52c613cdf` |
-| `MiniBrowser-dev.apk` | 95,810,056 | `6e90ec7ebbce91d64273c6db8c68fe0f36fc9eac50665ea804998a23f5fd9a84` |
+| `MiniBrowser-dev.apk` | 95,810,056 | `a1226710f21164af39ed3423c60f0968865083896b22880173e33969b5e54ba0` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,858,176 字节压缩至 28,568,576 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721352468)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721369171)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721381916)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721112959)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721396079)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721410744)。
 - Linux 基于 `072b619` 重编网页通信、Blob 读取、视图和网站数据等文件。UPX 将静态程序从 90,329,384 字节压缩至 34,053,836 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721154331)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721169955)、[持久 Cookie 和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721181904)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720884237)。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720134401/job/163164275769)检查静态 NDK 程序。Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720663987)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720731878)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720747050)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720700578)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720675029)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720687433)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720717045) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720512417)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720527187)。早前版本的[冷启动](#android-冷启动与显示)和[内存数据](#android-后台位图压缩)仅供对照，真机稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117/job/163180252261)检查静态 NDK 程序。Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725357253)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725296625)、[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725282387)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725311125)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725498303)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725589020)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725467990)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725557425)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725573754)。另见[多页内存与恢复](#android-后台脚本内存)和早前版本的[冷启动记录](#android-冷启动与显示)。真机稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -573,6 +573,25 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 返回键可能退回前一页或将应用移入后台。菜单中的“退出浏览器”需要确认，确认后关闭所有页面并移除当前任务，再次打开会从主页开始。配置、缩放和书签仍保留。
 
 快速关闭再新建标签时，如果要用的页面服务还没退出，标题会显示“正在等待上一页退出…”。[标签管理器](android/Pages.java)通过 Android 的 [Binder 退出通知](https://developer.android.com/reference/android/os/IBinder#linkToDeath(android.os.IBinder.DeathRecipient,%20int))等待旧进程结束，再绑定同一服务。等待时可以关闭新标签。
+
+### Android 后台脚本内存
+
+从 `4f284d9` 起，文档隐藏 15 秒后，[页面服务](android/PageService.java)请求检查一次脚本内存。切回原页或销毁服务会取消待执行的检查。旋转时短暂断开画面不会单独启动计时。[内核线程](ci/android-heap.inc)再次确认文档隐藏后，若 V8 已用堆或外部内存任一达到 16 MiB，便调用 `LowMemoryNotification` 回收无引用的对象。仍在使用的脚本和表单内容会保留。15 秒和 16 MiB 是当前的调度参数，均不限制页面可用内存。
+
+收到 `TRIM_MEMORY_BACKGROUND` 或更高等级，以及旧系统的 `RUNNING_LOW` 或 `RUNNING_CRITICAL` 时，隐藏页会取消待执行的检查并直接请求回收。单独收到 `UI_HIDDEN` 不会提前回收。Android 14 起系统不再自动发送这些 `RUNNING_*` 通知。[模拟器测试](tests/android_ui.py)通过 `am send-trim-memory` 注入信号。真机在实际内存压力下的通知和恢复耗时待测。
+
+在 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725254258)上运行 `suite=pageheap`，网页每次点击创建三份各含 1,048,576 个数值的数组，隐藏时解除引用并向回环服务发回执。下表来自普通 APK 的 `MiniBrowserHeap` 诊断，记录同一页面进程在调用前后的 V8 已用堆。每轮都在前台注入过 `RUNNING_LOW`，均未触发回收。
+
+| 测试 | 普通隐藏，字节 | 模拟后台压力，字节 | 压力回收耗时 |
+| --- | ---: | ---: | ---: |
+| [第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725254258) | 已降至 384,652，跳过 | 33,940,268 → 382,912 | 50.093 毫秒 |
+| [第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725271000) | 38,325,484 → 382,784 | 33,939,548 → 382,912 | 42.235 毫秒 |
+
+第二轮普通隐藏时，回收占用了内核线程 588.654 毫秒。这期间切回可能要等回收结束。两轮小首页的已用堆均为 10,996 字节，均跳过主动回收。两轮都确认提前处理压力后没有再次定时回收，恢复后原进程仍在，脚本数组、输入框、画面和点击正常，测试文档只加载了一次。
+
+[旧包对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724440868)中，网页解除引用后再等 19 秒，页面进程的常驻与换出 PSS 合计也从 281,057 降至 258,872 KiB、从 327,711 降至 295,001 KiB。V8 也会自行回收，进程内存还受系统调度影响。表中的堆变化不能直接折算为相对旧版节省的整机内存。
+
+[多页采样](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725325067)中，ARM64 转译模拟器上应用及页面的合计 PSS 从单页的 299,577 KiB 增至四页的 1,060,504 KiB（常驻 499,557，换出 560,947），关回一页后为 288,862 KiB。同批独立静态 NDK 程序在 ARM64 Linux 运行器上分别为 55,860、94,759、55,868 KiB。后者没有 Android 界面和指令转译，两组数据都不能预测真机占用。
 
 ### Android 后台位图压缩
 
