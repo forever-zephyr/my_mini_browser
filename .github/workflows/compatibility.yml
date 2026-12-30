@@ -198,6 +198,13 @@ jobs:
       - name: Check binary File, multipart upload and native replay decisions
         if: inputs.suite == 'uploads'
         run: python tests/windows_ui.py MyMiniBrowser.exe uploads
+      - name: Validate the upload packet limits on Windows
+        if: inputs.suite == 'picker'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          clang-cl /nologo /MT /O1 /std:c++20 /EHsc /utf-8 tests\picked_files.cpp /Fe:picker-check.exe || exit /b 1
+          picker-check.exe
       - name: Select real files in the Windows dialog and verify received HTTP bytes
         if: inputs.suite == 'picker'
         run: python tests/windows_ui.py MyMiniBrowser.exe picker

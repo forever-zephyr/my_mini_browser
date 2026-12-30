@@ -2,7 +2,7 @@ name: Android host source checks
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'core/frame.hpp', 'ci/android-input.sh', 'tests/android_page_frame.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
+    paths: ['android/**', 'core/frame.hpp', 'core/picked_files.hpp', 'ci/android-input.sh', 'tests/android_page_frame.cpp', 'tests/picked_files.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
 permissions:
   contents: read
   actions: read
@@ -33,10 +33,15 @@ jobs:
           "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
             -Inet/include tests/android_page_frame.cpp net/lib/libcurl.a -o frame-check
           if readelf -d frame-check | grep NEEDED; then exit 1; fi
+          "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
+            tests/picked_files.cpp -o picker-check
+          if readelf -d picker-check | grep NEEDED; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: frame-check
-          path: frame-check
+          path: |
+            frame-check
+            picker-check
           retention-days: 1
   frame:
     needs: host
@@ -47,3 +52,4 @@ jobs:
         with:
           name: frame-check
       - run: chmod +x frame-check && timeout 45 ./frame-check
+      - run: chmod +x picker-check && timeout 45 ./picker-check
