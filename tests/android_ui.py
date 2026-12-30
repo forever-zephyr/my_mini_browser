@@ -1338,8 +1338,8 @@ def storage_close_check():
             heading('guard')
             close_prompt(True)
             store.resume.set()
-            # Wait for the second failed write to reach the host behind the dialog.
-            sleep(3)
+            assert store.finish.wait(20), 'The page did not edit while the dialog was open'
+            # UI automation waits for the dialog to be idle before tapping.
             choose('仍然退出')
             heading('late', pending)
             assert processes() == both

@@ -76,9 +76,16 @@ async function exercise() {
     check(local.length === 0, "fresh");
     local.setItem("marker", "original");
     document.title = "Limit-guard";
-    const response = await fetch("/continue");
-    check(response.status === 204, "guard-gate");
+    // A cold emulator can spend longer on the second tab than the engine's
+    // network timeout. Do not leave a single request open across UI actions.
+    for (;;) {
+      const response = await fetch("/guard-ready", {cache: "no-store"});
+      if (response.status === 204) break;
+      check(response.status === 200, "guard-gate");
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
     local.setItem("late", "during-dialog");
+    await fetch("/guard-written");
     return "late";
   } else if (stage === "draft") {
     check(local.length === 1 && local.getItem("marker") === "original", "base");
@@ -181,6 +188,15 @@ exercise().then(result => document.title = "Limit-"+result,
 
 class Limits(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in ('/guard-ready', '/guard-written'):
+            self.server.waiting.set()
+            if self.path == '/guard-written':
+                self.server.finish.set()
+            self.send_response(204 if self.server.resume.is_set() else 200)
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         if self.path == '/ready':
             self.server.barrier.wait(timeout=15)
             self.send_response(204)
@@ -189,7 +205,7 @@ class Limits(BaseHTTPRequestHandler):
         if self.path in ('/continue', '/continue-frame'):
             gate = self.server.resume if self.path == '/continue' else self.server.finish
             self.server.waiting.set()
-            self.send_response(204 if gate.wait(300 if 'guard' in self.server.visits else 150) else 408)
+            self.send_response(204 if gate.wait(150) else 408)
             self.end_headers()
             return
         if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large',
