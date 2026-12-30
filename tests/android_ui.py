@@ -143,12 +143,13 @@ class Page(BaseHTTPRequestHandler):
             body = b'ok'
         elif self.path in ('/pinch', '/pinch?next'):
             self.server.pinch_visits += 1
+            # Capture the first scale before the body or any layout reads.
             body = b'''<!doctype html><meta charset=utf-8>
+              <script>const v=window.visualViewport, initialScale=v.scale;</script>
               <style>body{margin:0;background:#008877}
                 #hit{position:absolute;left:47vw;top:50vh;width:5vw;height:6vh;background:#df4422}
               </style><div id="hit"></div>
               <script>
-                const v=window.visualViewport, initialScale=v.scale;
                 let taps=0,hits=0,timer;
                 function report(){
                   const state=[v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop,taps,hits];
@@ -160,7 +161,12 @@ class Page(BaseHTTPRequestHandler):
                   clearTimeout(timer);timer=setTimeout(report,250);
                 }
                 v.onresize=v.onscroll=window.onresize=window.onscroll=moved;
-                document.onclick=e=>{++taps;if(e.target.id==='hit')++hits;report()};
+                document.onclick=e=>{
+                  ++taps;
+                  if(e.target.id==='hit'){++hits;history.pushState(null,'','#zoomed')}
+                  report();
+                };
+                window.onpopstate=moved;
                 report();
               </script>'''
         elif self.path == '/scroll':
@@ -432,6 +438,14 @@ def pinch_page(server):
     adb('shell', 'input', 'tap', *map(str, point))
     clicked = read('Tapped zoomed target')
     assert clicked[:5] == enlarged[:5] and clicked[5:] == (1, 1), clicked
+    field = 'android.widget.EditText'
+    assert find(field).get('text') == url+'#zoomed'
+    for label, expected in [('后退', url), ('前进', url+'#zoomed')]:
+        button = find(label)
+        assert button.get('enabled') == 'true', label
+        tap(button)
+        assert find(field).get('text') == expected
+        assert read('Same document '+label) == clicked and server.pinch_visits == 1
     tap(find('菜单'))
     find('缩放 · 100%')
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
