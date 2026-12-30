@@ -49,6 +49,15 @@ function Wait-FixtureProcess($Process, [string]$Label, [string]$Log) {
     }
 }
 
+function Test-PrivateDirectory([string]$Directory) {
+    $access = Get-Acl -LiteralPath $Directory
+    $shared = @($access.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) |
+        Where-Object { $_.IdentityReference.Value -in 'S-1-1-0','S-1-5-32-545' -and
+                       $_.AccessControlType -eq 'Allow' -and ([int]$_.FileSystemRights -band 1) })
+    Write-Host "New directory $(Split-Path -Leaf $Directory) protected=$($access.AreAccessRulesProtected) shared read grants=$($shared.Count)"
+    return $access.AreAccessRulesProtected -and !$shared.Count
+}
+
 try {
     Set-FixtureAccess $root @('*S-1-5-32-545:(OI)(CI)RX')
     Copy-Item -LiteralPath '.\MyMiniBrowser.exe','.\accounts-check.exe' -Destination $root
@@ -61,9 +70,17 @@ try {
             Add-LocalGroupMember -SID $users -Member $user
         }
         $dir = New-Item -ItemType Directory -Path (Join-Path $root $label)
-        Set-FixtureAccess $dir.FullName @("*$($user.SID):(OI)(CI)F")
-        Set-Content -LiteralPath (Join-Path $dir.FullName 'private.txt') -Value $label -Encoding ascii -NoNewline
+        $group = if ($label -eq 'a') { 'S-1-5-32-545' } else { 'S-1-1-0' }
+        Set-FixtureAccess $dir.FullName @("*$($user.SID):(OI)(CI)F", "*$($group):(OI)(CI)RX")
+        $private = Join-Path $dir.FullName 'private.txt'
+        Set-Content -LiteralPath $private -Value $label -Encoding ascii -NoNewline
+        Set-FixtureAccess $private @("*$($user.SID):R")
+        Set-Content -LiteralPath (Join-Path $dir.FullName 'visible.txt') -Value $label -Encoding ascii -NoNewline
     }
+    # A creates both directories. B already has a profile with an inherited
+    # Everyone read grant. Preserve it and protect the new website directory.
+    $existing = (New-Item -ItemType Directory -Path (Join-Path $root 'b\MyMiniBrowser')).FullName
+    $before = (Get-Acl -LiteralPath $existing).Sddl
     # Both hosts can read these records by individual grants, without a Users ACE.
     foreach ($label in 'a','b') {
         $peer = if ($label -eq 'a') { 'b' } else { 'a' }
@@ -77,6 +94,11 @@ try {
     }
     for ($i = 0; $i -lt $Sequence.Length; $i++) {
         if ($i -eq 4) {
+            if ((Get-Acl -LiteralPath $existing).Sddl -ne $before) { throw 'Existing profile permissions changed' }
+            $checks = foreach ($dir in 'a\MyMiniBrowser','a\MyMiniBrowser\LocalStorage','b\MyMiniBrowser\LocalStorage') {
+                Test-PrivateDirectory (Join-Path $root $dir)
+            }
+            if ($checks -contains $false) { throw 'New browser directories inherited shared access' }
             Write-Host 'Both GUI profiles saved and reopened. Starting parallel account checks'
             foreach ($label in 'a','b') {
                 $children += Start-FixtureProcess $label 'accounts-check.exe' '--host'

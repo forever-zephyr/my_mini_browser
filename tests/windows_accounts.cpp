@@ -71,6 +71,7 @@ int pageChecks(const Fixture& f) {
     CHECK(IsWellKnownSid(reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer)->Label.Sid,WinLowLabelSid));
     CHECK(denied(f.profile/"private.txt",FILE_READ_DATA));
     CHECK(denied(f.root/f.other/"private.txt",FILE_READ_DATA));
+    CHECK(reads(f.root/f.other/"visible.txt",f.other.front()));
     CHECK(reads(f.ownCookie,'M') && denied(f.peerCookie,FILE_READ_DATA));
     // Both ordinary accounts have an individual read grant on both records.
     // Only the owner's page can satisfy the additional storage SID check.
