@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, forms, storage or preferences. Embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, forms, storage or preferences. Accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
+        options: [standard, websocket, storage, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
+      - if: contains(fromJSON('["accounts","visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -162,6 +162,17 @@ jobs:
       - name: Verify Web Storage after a reload, second tab and restart
         if: inputs.suite == 'storage'
         run: python tests/windows_ui.py MyMiniBrowser.exe storage
+      - name: Build the account and storage notification checks
+        if: inputs.suite == 'accounts' && github.ref == 'refs/heads/main'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          clang-cl /nologo /MT /O1 /std:c++20 /EHsc /utf-8 tests\windows_accounts.cpp /Fe:accounts-check.exe advapi32.lib user32.lib
+      - name: Check two temporary standard accounts on the same loopback origin
+        if: inputs.suite == 'accounts'
+        env:
+          TEST_RUNNER: ${{ runner.environment }}
+        run: python tests/windows_accounts.py
       - name: Verify first-party, third-party and nested Web Storage partitions
         if: inputs.suite == 'partitions'
         run: python tests/windows_ui.py MyMiniBrowser.exe partitions
