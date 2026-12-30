@@ -27,7 +27,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
-- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。旧版第一、第二和第四个页面进程曾在启动时退出，原因和真机表现仍待核实。
+- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动，首次故障原因和真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
 - **网页通信 · implemented**　`tests/realtime.py` 核对中文消息、带偏移的 256 字节二进制消息、逆序回复和正常关闭。Windows 与 Linux 已通过 WS 和 WSS。Android 模拟器的普通包通过 WS，另用 `suite=wss` 的临时证书副本通过 WSS。长时间断线重连、Blob 发送和真机仍待验证。
@@ -74,6 +74,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Android `45ed34c` [首次冷启动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)在页面服务自动重试后收到主页请求，未读到预期标题。补充帧回执和屏幕像素检查后，同一 APK 在[两台模拟器](README.md#android-冷启动与显示)各通过 8 次冷启动，均未重试。[第四页连续开关 4 次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710853653)也通过。最初的退出原因仍待查。
+- 2026-12-30　Android `45ed34c` 再次通过[八项传输测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708727891)。[三端复核 52709729793](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52709729793)核对新版 APK、Windows `c03fc08` 及 Linux `46689c8` 的下载和摘要。DEX 包含正式传输类，未发现四个已知测试标记。复核材料包括 76 份编译清单、118 份文本和 41 份去重声明。
 - 2026-12-30　Android `45ed34c` 修正了在系统文件选择器横屏后重复询问是否保存附件的问题。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708714555)验证旋转后只确认一次，保存并读回 16 MiB，恢复竖屏后继续浏览。[上一版的八项传输测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52706323584)还验证了写端迟迟不关闭和回执缺失时的超时处理。
 - 2026-12-30　Android `b8390cb` 将系统文件句柄留在主进程。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)通过取消、超限和完整 16 MiB 保存测试。[临时测试副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705408852)核对管道类型、数据长度、回执、页面退出及后续恢复。
 - 2026-12-30　[三端复核 52703294363](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)核对 Windows `c03fc08`、Linux 与 Android `46689c8` 的下载链接、构建提交、文件大小和摘要，另检查 APK 三个成员和两端 ELF 符号。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含 76 份清单、118 份文本和 41 份去重声明。V8、Abseil 和 libuv 的许可仍需人工复核。

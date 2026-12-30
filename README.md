@@ -34,7 +34,7 @@ Windows 开发包来自 `c03fc08`，支持[跨窗口更新网页存储](#windows
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,853,568 字节压缩至 28,566,016 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702412513)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702472972)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702438887)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702452876)。
 - Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,321,192 字节压缩至 34,054,900 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698039788)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698021914)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698058290)。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708338502/job/163124774848)检查静态 NDK 程序。`45ed34c` 在 Android 14 模拟器通过[旋转时保存附件](#android-保存附件)。前一版 `b8390cb` 在同一系统通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705418303)、[8 次冷启动，均无重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705507566)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705432162)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705472713)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705444245) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705485556)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705497039)。真机启动、内存和多页稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708338502/job/163124774848)检查静态 NDK 程序。`45ed34c` 在 Android 14 模拟器通过[旋转时保存附件](#android-保存附件)、[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708739930)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708776399)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708792899)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708823123)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708757553) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708840044)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708856383)。[冷启动](#android-冷启动与显示)曾出现页面进程退出，真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -122,13 +122,13 @@ Windows 的 `Ctrl+T` 新建标签，`Ctrl+Tab` 切换，`Ctrl+W` 关闭当前标
 
 取消或中断时，系统文件选择器可能已创建空文件。开始写入后，存储空间不足或文档服务中断仍可能留下部分内容。主进程与页面服务仍共用应用 UID。这项改动限制了附件保存时传递的句柄，未提供完整的进程隔离。
 
-在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 选择 `suite=attachments` 可测试普通 APK。[`46689c8`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705584307)和[`b8390cb`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)均验证了放弃附件、取消系统选择器、拒绝超限 1 字节的响应，以及保存后逐字节读回 16,777,216 字节。[日常浏览测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705418303/job/163114589392)另核对了 131,072 字节的附件和保存后的标签切换。
+在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 选择 `suite=attachments` 可测试普通 APK。[`46689c8`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705584307)和[`b8390cb`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705568626)均验证了放弃附件、取消系统选择器、拒绝超限 1 字节的响应，以及保存后逐字节读回 16,777,216 字节。[日常浏览测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708739930/job/163125463948)另核对了 131,072 字节的附件和保存后的标签切换。
 
 选择器中途旋转时，[`b8390cb`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52707252702) 会在返回浏览器后再次询问是否保存。[`45ed34c`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708714555) 将确认状态保留在原标签中。同一测试在系统选择器里横屏、点击保存，随后核对完整的 16 MiB 文件，恢复竖屏并加载下一页。主进程和页面进程都没有重启。
 
 `suite=transfer` 使用临时签名的 [Java 测试副本](ci/android-test-copy.sh)，保留对应 APK 的原生库。[旧版对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52704570231)在保存成功时检测到页面收到的句柄并非管道。[`b8390cb` 六项验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705408852)中每次均为管道。少传、多传、回执失败和页面退出时，系统创建的文件均为空。正常保存和故障后再次保存均逐字节一致。
 
-[八项复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52706323584)还检查了传完数据后保持管道打开、关闭管道后不回执两种情况。从页面收到管道到主界面报告失败，分别用了 44,533 和 44,374 毫秒。主进程在交出写端前已开始计时。两个文件都为空，下一次正常保存的内容完整。
+[`b8390cb` 八项测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52706323584)还检查了传完数据后保持管道打开、关闭管道后不回执两种情况。从页面收到管道到主界面报告失败，分别用了 44,533 和 44,374 毫秒。主进程在交出写端前已开始计时。[`45ed34c` 复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708727891)分别为 45,002 和 44,626 毫秒。两轮中超时文件都为空，下一次正常保存的内容完整。
 
 ### 后台标签与动画
 
@@ -308,7 +308,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | --- | --- | --- |
 | Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702427248)覆盖新标签、重启、取消和确认两种清理。按范围清理后，保留的文件仍有低完整性标签和页面读写授权 |
 | Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [31 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52698979810)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、全部清除、两主机分别清理和同名无关文件 |
-| Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52705456009)覆盖新标签、重启、取消和确认两种清理。删除所选组后，临时偏好仍在，另一组可以更新并在重启后读回 |
+| Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 25 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708776399)覆盖新标签、重启、取消和确认两种清理。删除所选组后，临时偏好仍在，另一组可以更新并在重启后读回 |
 
 ### 查看或清除一个网站的本地存储
 
@@ -565,6 +565,16 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 返回键可能退回前一页或将应用移入后台。菜单中的“退出浏览器”需要确认，确认后关闭所有页面并移除当前任务，再次打开会从主页开始。配置、缩放和书签仍保留。
 
 快速关闭再新建标签时，如果要用的页面服务还没退出，标题会显示“正在等待上一页退出…”。[标签管理器](android/Pages.java)通过 Android 的 [Binder 退出通知](https://developer.android.com/reference/android/os/IBinder#linkToDeath(android.os.IBinder.DeathRecipient,%20int))等待旧进程结束，再绑定同一服务。等待时可以关闭新标签。
+
+### Android 冷启动与显示
+
+`45ed34c` 的[首次冷启动验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)未通过。准备阶段和第一次重新启动时，页面服务各在就绪前退出一次。两次自动重试都报告了内核就绪。第一次重新启动后，回环服务收到了一次主页请求，但自动化工具在 150 秒内未读到预期的 `Visit-3` 标题，最后一次也没有读到应用控件。系统崩溃记录包含 `RenderThreadImp` 和 `libndk_translation.so`。现有记录无法确定具体原因。
+
+[冷启动测试](tests/android_ui.py)在一次性 Android 14 模拟器上运行普通开发包。`suite=coldstart` 先保存回环主页，核对从另一页面点主页按钮的结果，再完全停止应用并重新启动 8 次。每次检查主进程和页面进程、请求次数、网址、可见标题、网页动画帧回执和屏幕中心像素。失败时还记录窗口焦点和设备唤醒状态。
+
+两次复测使用同一份 `45ed34c` APK，只有[测试脚本](https://github.com/forever-zephyr/my_mini_browser/commit/67c629323767fd391df8f03f4e54f5d9e131a489)更新了。[第一台模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710825861)和[第二台模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710841087)各通过 8 次冷启动。每次都更换了两个进程，主页只请求一次，标题、地址、可见状态回执和像素均符合预期。两轮准备和重启期间的自动重试次数均为 0。复测没有重现首次故障，尚不能确认进程退出的原因。
+
+[四标签测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710853653/job/163132431744)在模拟器上连续打开和关闭第四页 4 次。主进程和前三页的进程保持不变，第四页每次使用新进程，回到第一页后仍能点击并更新标题。同一构建的[静态 NDK 程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710853653/job/163132430776)在 ARM64 Linux 运行器上通过 4 轮对照，每轮检查四页绘制、三次动态页面 POST 回执和正常退出。模拟器使用 ARM64 指令转译，两种环境都无法确认 Android 真机表现。
 
 ### Android 14 模拟器验证 · 1ef2ec6
 

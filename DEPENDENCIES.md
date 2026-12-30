@@ -18,6 +18,12 @@
 
 Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
+### Android 附件保存
+
+[宿主](android/AttachmentTransfer.java)使用 Android 自带的 [ParcelFileDescriptor.createPipe](https://developer.android.com/reference/android/os/ParcelFileDescriptor#createPipe()) 创建一对管道端点。[标签管理](android/Pages.java)通过 Binder 向对应页面服务发送写端。原生代码用 NDK 的 `fstat` 和 `S_ISFIFO` 核对类型。宿主用 [Os.poll 和 Os.read](https://developer.android.com/reference/android/system/Os) 等待并分段读取，收到的数据先暂存于打开后即删除目录项的缓存文件。
+
+完成长度和回执检查后，宿主才通过 [ContentResolver.openOutputStream](https://developer.android.com/reference/android/content/ContentResolver#openOutputStream(android.net.Uri,%20java.lang.String)) 写入选定文档。[界面重建](https://developer.android.com/reference/android/app/Activity#onRetainNonConfigurationInstance())时，仍在运行的标签保留确认结果。选择器请求仅存于当前进程，不写入系统恢复数据。这项改动未引入第三方库或新权限。[故障测试副本](ci/android-test-copy.sh)在临时模拟器中检查收到的句柄并模拟写入中断。普通开发包不包含这些故障步骤。
+
 ### Android WebDAV 的单次证书
 
 [DavCertificate.java](android/DavCertificate.java) 使用 Android 平台的 [X509Certificate](https://developer.android.com/reference/java/security/cert/X509Certificate) 检查有效期、基本约束和密钥用途，对 DER 计算 SHA-256，向用户展示完整指纹。用户确认后，[宿主](android/host.cpp)将同一张公开证书交给[共享客户端](core/webdav.cpp)。客户端使用上述固定版本 curl 的 [CURLOPT_CAINFO_BLOB](https://curl.se/libcurl/c/CURLOPT_CAINFO_BLOB.html) 复制 PEM，仅在本次操作中替换信任根，仍校验证书链及主机名。
@@ -30,7 +36,7 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [`--allow-ip`](linux/page_ip.hpp)复用静态 curl 的 [CURLOPT_OPENSOCKETFUNCTION](https://curl.se/libcurl/c/CURLOPT_OPENSOCKETFUNCTION.html)。[固定版本的连接实现](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/lib/cf-socket.c)将解析出的候选地址交给应用，回调对不匹配的地址返回 `CURL_SOCKET_BAD`。curl 可以继续尝试其他候选地址。该选项不替换域名、证书校验或系统解析器。
 
-[Linux 构建补丁](ci/linux_page_ip.py)仅作用于运行器的固定源码副本，在 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 的四处 curl 初始化路径接入回调。[符号和清单复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)确认 Linux 重编了这三个文件，链接结果各有一个 `mmbPageSocketPolicy` 和 `mmbConfigurePageSocket` 定义。主进程 WebDAV 使用独立句柄。该改动未新增第三方运行库。
+[Linux 构建补丁](ci/linux_page_ip.py)仅作用于运行器的固定源码副本，在 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 的四处 curl 初始化路径接入回调。[符号和清单复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52709729793)确认 Linux 重编了这三个文件，链接结果各有一个 `mmbPageSocketPolicy` 和 `mmbConfigurePageSocket` 定义。主进程 WebDAV 使用独立句柄。该改动未新增第三方运行库。
 
 [DNS 测试](tests/linux_dns.sh)使用运行器上的 util-linux 和 iproute2 创建独立挂载及网络命名空间，切回普通用户后运行 [Python 回环服务](tests/linux_dns.py)和实际 CLI。测试工具和[拒绝安装过滤器的启动器](tests/linux_no_filter.cpp)均不随开发包分发。
 
@@ -42,15 +48,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52703294363](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363)复核了 [Windows `c03fc08`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)、[Linux `46689c8`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752) 和 [Android `46689c8`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697398667) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52703294363/artifacts/18221456487)，SHA-256 为 `5b3889cdbe3d217926da0c84883a51aa524e7407b81fe0574da4f3fdf4bc20d8`，预计北京时间 2027-01-29 15:30 到期。
+[运行 52709729793](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52709729793)复核了 [Windows `c03fc08`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52701472972)、[Linux `46689c8`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52697385752) 和 [Android `45ed34c`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708338502) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52709729793/artifacts/18223826257)，SHA-256 为 `b6a710bda16dae2b8e3be6d224aaf958838ab6b262ec7c5dd1a62df90956ca30`，预计北京时间 2027-01-29 16:16 到期。
 
-Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate` 类名和自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer` 两个类名和自动重试的日志标记，未检出主动退出、延迟退出、附件故障注入和测试输入法的四个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
 | `AndroidManifest.xml` | 3,076 | `a15b3ae93795ded69a1997960f7249204b325f36e3e0d95a5868b8806c801af5` |
-| `classes.dex` | 90,640 | `64995a14e1352d59eff9f5c00c11888e6ee61c9b78a08775a3ba6ff41ec35444` |
-| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `2f6b73abfe097245be1e49ae8fe192c214afbad2859977cd81654e57bdec26f4` |
+| `classes.dex` | 94,896 | `c8608e81065c504f489d188fec9deb896106ea90b508bb467135d5b49e7e9ff4` |
+| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `ff21f12459b712c19e809b1ec459f8160899054ce082bcd66968d43005aa6b0c` |
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
