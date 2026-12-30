@@ -114,10 +114,10 @@ int exchange(const Fixture& f,desktop::StorageUpdates& channel,bool writer) {
 }
 
 int hostChecks(const Fixture& f) {
-    wchar_t user[256]{};
+    wchar_t user[256]{},expected[256]{};
     DWORD length=256;
-    CHECK(GetUserNameW(user,&length) && _wgetenv(L"MMB_TEST_USER") &&
-          !_wcsicmp(user,_wgetenv(L"MMB_TEST_USER")));
+    DWORD count=GetEnvironmentVariableW(L"MMB_TEST_USER",expected,256);
+    CHECK(count && count<256 && GetUserNameW(user,&length) && !_wcsicmp(user,expected));
     alignas(DWORD) BYTE admin[SECURITY_MAX_SID_SIZE];
     DWORD size=sizeof(admin);
     BOOL enabled=TRUE;
@@ -168,8 +168,10 @@ int hostChecks(const Fixture& f) {
 }
 
 int wmain(int argc,wchar_t** argv) {
-    if (argc<2 || !_wgetenv(L"LOCALAPPDATA")) return 1;
-    const Fixture fixture{Path(_wgetenv(L"LOCALAPPDATA"))};
+    wchar_t folder[MAX_PATH]{};
+    DWORD count=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,MAX_PATH);
+    if (argc<2 || !count || count>=MAX_PATH) return 1;
+    const Fixture fixture{Path(folder)};
     if ((fixture.id!="a" && fixture.id!="b") || fixture.profile!=std::filesystem::current_path()) return 2;
     const std::wstring_view mode=argv[1];
     if (argc==3 && mode==L"--renderer") return pageChecks(fixture);
@@ -178,7 +180,8 @@ int wmain(int argc,wchar_t** argv) {
         CHECK(channel.open(fixture.root.c_str()));
         return exchange(fixture,channel,true);
     }
-    if (argc!=2 || mode!=L"--host" || !std::freopen("account.log","w",stderr)) return 3;
+    FILE* log{};
+    if (argc!=2 || mode!=L"--host" || freopen_s(&log,"account.log","w",stderr)) return 3;
     std::setvbuf(stderr,nullptr,_IONBF,0);
     return hostChecks(fixture);
 }

@@ -264,11 +264,11 @@ struct Directory {
 void preparePageStorage(const fs::path& profile) {
     Directory parent,storage;
     if (!profile.is_absolute()) throw std::runtime_error(busy);
-    fs::create_directory(profile);
-    if (!parent.open(profile,false)) throw std::runtime_error(busy);
+    if (!page_access::createPrivateDirectory(profile.c_str()) || !parent.open(profile,false))
+        throw std::runtime_error(busy);
     const auto root=profile/L"LocalStorage";
-    fs::create_directory(root);
-    if (!storage.open(root,false,false,true)) throw std::runtime_error(busy);
+    if (!page_access::createPrivateDirectory(root.c_str()) || !storage.open(root,false,false,true))
+        throw std::runtime_error(busy);
     // Create the two stable locks before the page starts. Files created
     // subsequently by a low-integrity page receive its own level by default.
     for (auto name:{cookieLock,".mmb-data.lock"}) {

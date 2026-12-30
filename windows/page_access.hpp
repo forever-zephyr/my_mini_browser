@@ -5,6 +5,45 @@
 #include <vector>
 
 namespace page_access {
+// Both the profile ACL and the restricting SID must refer to the primary
+// account of this process. Keep the TOKEN_USER backing storage alive.
+inline PSID accountSid() {
+    alignas(TOKEN_USER) static BYTE data[sizeof(TOKEN_USER)+SECURITY_MAX_SID_SIZE];
+    static const PSID sid=[]() -> PSID {
+        HANDLE token{};
+        if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return nullptr;
+        DWORD size{};
+        BOOL ok=GetTokenInformation(token,TokenUser,data,sizeof(data),&size);
+        CloseHandle(token);
+        return ok ? reinterpret_cast<TOKEN_USER*>(data)->User.Sid : nullptr;
+    }();
+    return sid;
+}
+
+// Supply a protected DACL at creation so inherited group grants never
+// apply to a new browser profile, even briefly. Do not replace an existing
+// directory's ACL. The caller still opens and checks the directory handle.
+inline bool createPrivateDirectory(const wchar_t* path) {
+    auto user=accountSid();
+    alignas(DWORD) BYTE system[SECURITY_MAX_SID_SIZE],admins[SECURITY_MAX_SID_SIZE];
+    DWORD size=sizeof(system),adminSize=sizeof(admins);
+    alignas(DWORD) BYTE buffer[sizeof(ACL)+3*(sizeof(ACCESS_ALLOWED_ACE)+SECURITY_MAX_SID_SIZE)];
+    auto* acl=reinterpret_cast<PACL>(buffer);
+    SECURITY_DESCRIPTOR sd{};
+    if (!user || !CreateWellKnownSid(WinLocalSystemSid,nullptr,system,&size) ||
+        !CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admins,&adminSize) ||
+        !InitializeAcl(acl,sizeof(buffer),ACL_REVISION)) return false;
+    for (PSID sid:{user,PSID(system),PSID(admins)})
+        if (!AddAccessAllowedAceEx(acl,ACL_REVISION,OBJECT_INHERIT_ACE|CONTAINER_INHERIT_ACE,
+                                   FILE_ALL_ACCESS,sid)) return false;
+    if (!InitializeSecurityDescriptor(&sd,SECURITY_DESCRIPTOR_REVISION) ||
+        !SetSecurityDescriptorOwner(&sd,user,FALSE) ||
+        !SetSecurityDescriptorDacl(&sd,TRUE,acl,FALSE) ||
+        !SetSecurityDescriptorControl(&sd,SE_DACL_PROTECTED,SE_DACL_PROTECTED)) return false;
+    SECURITY_ATTRIBUTES sa{sizeof(sa),&sd,FALSE};
+    return CreateDirectoryW(path,&sa) || GetLastError()==ERROR_ALREADY_EXISTS;
+}
+
 // This is a restricting SID, never an account or an AppContainer. Use an
 // application tag in the null authority and the full account identifier to
 // keep this ACE stable across launches and separate between accounts.
@@ -12,14 +51,8 @@ struct StorageSid {
     alignas(DWORD) BYTE bytes[SECURITY_MAX_SID_SIZE]{};
     PSID value{};
     StorageSid() {
-        HANDLE token{};
-        if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return;
-        alignas(TOKEN_USER) BYTE user[sizeof(TOKEN_USER)+SECURITY_MAX_SID_SIZE];
-        DWORD size{};
-        BOOL ok=GetTokenInformation(token,TokenUser,user,sizeof(user),&size);
-        CloseHandle(token);
-        if (!ok) return;
-        auto account=reinterpret_cast<TOKEN_USER*>(user)->User.Sid;
+        auto account=accountSid();
+        if (!account) return;
         DWORD length=GetLengthSid(account);
         DWORD words=1+length/sizeof(DWORD);
         SID_IDENTIFIER_AUTHORITY authority=SECURITY_NULL_SID_AUTHORITY;
