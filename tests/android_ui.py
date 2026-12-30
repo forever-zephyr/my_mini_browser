@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from android_crashes import native_reports
 import webapp
 import viewport
 
@@ -2616,11 +2617,17 @@ except Exception:
                 print('Cold-start power', line.strip(), flush=True)
     for pid in pids:
         print(adb('logcat', '--pid', pid, '-d', '-t', '180', check=False))
-    print(adb('logcat', '-d', 'MiniBrowser:I', '*:S', check=False))
-    print(adb('logcat', '-b', 'crash', '-d', '-t', '100', check=False))
     raise
 finally:
     print(adb('logcat', '-d', 'MiniBrowser:I', '*:S', check=False), flush=True)
+    try:
+        crashes = adb('logcat', '-b', 'crash', '-v', 'threadtime', '-d', '-t', '512', check=False)
+        report = list(native_reports(crashes, package))
+        if report:
+            print('::warning::Native browser crash recorded on the disposable emulator')
+            print(*report, sep='\n', flush=True)
+    except (OSError, subprocess.SubprocessError):
+        print('Native crash log unavailable', flush=True)
     mappings = adb('reverse', '--list', check=False)
     for port in ('tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):
         if any(line.split()[-2:-1] == [port] for line in mappings.splitlines()):
