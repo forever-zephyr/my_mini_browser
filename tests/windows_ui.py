@@ -349,21 +349,40 @@ if sys.argv[2:] == ['keyboard']:
                     return child
 
             def focused(target, label):
-                requested = False
-                def ready():
-                    nonlocal requested
-                    if not requested and user.GetForegroundWindow() != main:
-                        keyboard.activate()
-                        requested = True
-                    return keyboard.focus() == target
                 try:
-                    wait(label, ready)
+                    wait(label, lambda: keyboard.focus() == target)
                 except TimeoutError:
                     focus = keyboard.focus()
                     print('Win32 focus at', label, 'foreground', user.GetForegroundWindow() == main,
                           'address', focus == field, 'page', focus == current(), 'host', focus == main,
                           'title', ascii(text(main)), flush=True)
                     raise
+
+            def menu_owner(control):
+                # The engine preloads one hidden menu owner per renderer.
+                # Observe that exact window, not a fixed three-second delay.
+                pid = wt.DWORD()
+                assert user.GetWindowThreadProcessId(control, ct.byref(pid))
+                owners = []
+                @enum_proc
+                def collect(hwnd, _):
+                    owner = wt.DWORD()
+                    user.GetWindowThreadProcessId(hwnd, ct.byref(owner))
+                    if owner.value == pid.value:
+                        name = ct.create_unicode_buffer(80)
+                        user.GetClassNameW(hwnd, name, len(name))
+                        if name.value == '_ContextMenu_':
+                            owners.append(hwnd)
+                    return True
+                def ready():
+                    owners.clear()
+                    user.EnumWindows(collect, 0)
+                    assert keyboard.focus() == control, 'Lost focus while preparing menu'
+                    return next(iter(owners), None)
+                owner = wait('menu initialization', ready)
+                assert not user.IsWindowVisible(owner) and not keyboard.menu_open(owner)
+                print('Win32 focus retained through hidden menu creation', flush=True)
+                return owner
 
             def restore(target, label):
                 user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]
@@ -411,6 +430,7 @@ if sys.argv[2:] == ['keyboard']:
             keyboard.press(first, 'L', ctrl=True)
             focused(field, 'address after Ctrl+L')
             navigate(first, 'one')
+            menu_owner(first)
             type_in(first, 'one', 'A', 'a')
             keyboard.type_text(first, '中文')
             wait('Unicode page input', lambda: 'Editor-one-[a中文]' in text(main))
@@ -421,6 +441,7 @@ if sys.argv[2:] == ['keyboard']:
             second_process = page_handle(handles, visible_page())
             focused(field, 'address on new tab')
             navigate(second, 'two')
+            owner = menu_owner(second)
             type_in(second, 'two', 'B', 'b')
             keyboard.press(second, 9, ctrl=True)
             wait('first draft', lambda: current() == first and 'Editor-one-[a中]' in text(main))
@@ -452,6 +473,16 @@ if sys.argv[2:] == ['keyboard']:
             wait('draft after restore', lambda: text(field) == 'qrs')
             assert server.visits == ['/one', '/two', '/slow']
             print('Win32 delayed navigation retained address focus and draft', flush=True)
+            # Right-click inside the editor, then dismiss the actual popup.
+            point = (16 << 16) | 32
+            assert user.PostMessageW(second, 0x204, 2, point)  # WM_RBUTTONDOWN
+            assert user.PostMessageW(second, 0x205, 0, point)  # WM_RBUTTONUP
+            wait('menu shown', lambda: keyboard.menu_open(owner))
+            post(owner, 0x1f)  # WM_CANCELMODE
+            wait('menu dismissed', lambda: not keyboard.menu_open(owner))
+            focused(second, 'web editor after menu')
+            type_in(second, 'slow', 'E', 'e')
+            print('Win32 editor context menu displayed and dismissed', flush=True)
             post(main, WM_CLOSE)
             assert app.wait(timeout=15) == 0 and kernel.WaitForSingleObject(second_process, 5000) == 0
             print('Win32 foreground keyboard, four shortcuts and two retained editors verified', flush=True)

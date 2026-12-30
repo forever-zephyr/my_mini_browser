@@ -3,7 +3,6 @@ import ctypes as ct
 from ctypes import wintypes as wt
 from http.server import BaseHTTPRequestHandler
 import os
-from time import monotonic, sleep
 
 
 colors = {'one': (202, 230, 244), 'two': (238, 218, 195), 'slow': (196, 240, 209)}
@@ -79,7 +78,6 @@ class Keyboard:
         self.main, self.user = main, user
         user.GetGUIThreadInfo.argtypes = [wt.DWORD, ct.POINTER(GuiThread)]
         user.GetForegroundWindow.restype = wt.HWND
-        user.SetForegroundWindow.argtypes = [wt.HWND]
         user.SendInput.argtypes = [wt.UINT, ct.POINTER(Input), ct.c_int]
         user.SendInput.restype = wt.UINT
         user.GetWindow.argtypes = [wt.HWND, wt.UINT]
@@ -116,24 +114,14 @@ class Keyboard:
             return info.focus
         return None
 
-    def activate(self):
-        if self.user.GetForegroundWindow() == self.main:
-            return
-        # Only request activation of the browser that the test launched.
-        # Restoring the correct child is up to the application.
-        foreground = self.user.GetForegroundWindow()
-        name = ct.create_unicode_buffer(80)
-        if foreground:
-            self.user.GetClassNameW(foreground, name, len(name))
-        print('Win32 focus changed to', name.value or 'none', 'browser activation',
-              bool(self.user.SetForegroundWindow(self.main)), flush=True)
+    def menu_open(self, owner):
+        info = GuiThread(ct.sizeof(GuiThread))
+        tid = self.user.GetWindowThreadProcessId(owner, None)
+        if not tid or not self.user.GetGUIThreadInfo(tid, ct.byref(info)):
+            raise ct.WinError(ct.get_last_error())
+        return bool(info.flags & 4) and info.menu == owner  # GUI_INMENUMODE
 
     def send(self, target, sequence):
-        if self.user.GetForegroundWindow() != self.main:
-            self.activate()
-            deadline = monotonic() + 3
-            while self.focus() != target and monotonic() < deadline:
-                sleep(.05)
         if not target or self.focus() != target:
             print('Win32 focus before input: foreground', self.user.GetForegroundWindow() == self.main,
                   'host', self.focus() == self.main, flush=True)
