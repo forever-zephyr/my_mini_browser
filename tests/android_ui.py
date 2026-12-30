@@ -1699,13 +1699,21 @@ def page_heap(server):
         tap(find('标签页'))
         tap(find(label, stop='Heap-lost'))
 
+    def reports(process):
+        log = adb('logcat', '-d', '--pid', process, 'MiniBrowser:I', '*:S')
+        rows = re.findall(r'Hidden V8 heap pressure=(\d) collected=(\d) used=(\d+)/(\d+) '
+                          r'physical=(\d+)/(\d+) us=(\d+)', log)
+        return [tuple(map(int, row)) for row in rows]
+
     sample('before')
+    released = []
     for n in (1, 2):
         adb('shell', 'input', 'tap', *screen(False))
         find(f'·  Heap-live-{n}', stop='Heap-lost')
         if n == 1:
             adb('shell', 'am', 'send-trim-memory', package+':page0', 'RUNNING_LOW')
             sleep(1)
+            assert not reports(pid), 'The foreground document was trimmed'
         sample(f'live-{n}')
         if n == 1:
             both = new_tab()
@@ -1716,13 +1724,34 @@ def page_heap(server):
         hidden = sample(f'hidden-{n}')
         if n == 2:
             adb('shell', 'am', 'send-trim-memory', package+':page0', 'RUNNING_CRITICAL')
+            # The pressure request should run without waiting for the idle
+            # timer. Keep the page hidden past its deadline to catch duplicates.
+            deadline = monotonic() + 8
+            while len(reports(pid)) < 2 and monotonic() < deadline:
+                sleep(.25)
+            assert len(reports(pid)) == 2, ('No prompt trim after pressure', reports(pid))
         sleep(19)
         after = sample(f'settled-{n}')
         print('Hidden page combined PSS decrease KiB', n, hidden-after, flush=True)
+        rows = reports(pid)
+        print('Hidden V8 heap (pressure, collected, used before/after, physical before/after, us)', rows, flush=True)
+        assert len(rows) == n and rows[-1][0] == n-1, rows
+        _, collected, used, left, _, _, micros = rows[-1]
+        assert micros >= 0 and (collected or used < 16*1024*1024), rows
+        if n == 2:
+            assert collected, rows
+        released.append(used-left)
         switch(f'1  ·  Heap-rest-{n}')
         find(f'·  Heap-back-{n}', stop='Heap-lost')
         screen(False)
         assert processes() == both and server.heap_visits == 1
+    # The other tab holds the small start page. Ordinary hiding must not
+    # force a full collection there. The selected page remains untouched.
+    sleep(17)
+    small = reports(both['page1'])
+    print('Small hidden page V8 heap', small, flush=True)
+    assert small and all(row[:2] == (0, 0) for row in small), small
+    assert reports(pid) == rows and max(released) >= 12*1024*1024, released
     adb('shell', 'input', 'tap', *screen(False))
     find('·  Heap-live-3', stop='Heap-lost')
     print('Kept live script, draft, original PID, pixels and one request after two restores', flush=True)
