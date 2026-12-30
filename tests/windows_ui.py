@@ -796,6 +796,76 @@ if sys.argv[2:] == ['storage']:
     with page_directory() as temp:
         check_startup(executable, temp)
 
+    # Keep both documents open. A read after a process restart alone cannot
+    # show whether a cached StorageArea received the other window's event.
+    with page_directory() as temp, site_data.site() as store, ExitStack() as hosts:
+        def open_host():
+            global app, main, field
+            app = hosts.enter_context(running(executable, temp, temp))
+            main = find(None, 'MiniBrowserHost', '新标签页')
+            field = find(main, 'Edit', '')
+            return app, main, field, wait('window renderer', visible_page)
+
+        def use_host(host, stage=None, *, event=None):
+            global app, main, field
+            app, main, field, renderer = host
+            assert visible_page() == renderer
+            if stage:
+                storage(stage, store.server_port)
+            if event:
+                url = text(field)
+                try:
+                    wait('cross-window '+event, lambda: 'Storage-'+event in text(main) or
+                         'Storage-error-' in text(main))
+                finally:
+                    print('Win32 live window', event, ascii(text(main)), flush=True)
+                assert 'Storage-'+event in text(main)
+                assert text(field) == url and visible_page() == renderer
+
+        def fresh_tab(host):
+            use_host(host)
+            post(user.GetDlgItem(main, 111), BM_CLICK)
+            wait('new storage tab', lambda: '新标签页' in text(main) and visible_page() not in (None, host[3]))
+            return app, main, field, visible_page()
+
+        a = open_host()
+        b = open_host()
+        assert a[0].pid != b[0].pid and a[3] != b[3]
+        use_host(a, 'write')
+        use_host(a, 'reload')
+        use_host(b, 'second')
+        use_host(a, event='changed')
+        use_host(a, 'merge')
+        use_host(b, event='synced')
+        use_host(b, 'remove')
+        use_host(a, event='removed')
+        a, b = fresh_tab(a), fresh_tab(b)
+        use_host(a, 'resume')
+        use_host(b, 'clear')
+        use_host(a, event='erased')
+        # Closing the first host must not break delivery to a later joiner.
+        post(a[1], WM_CLOSE)
+        assert a[0].wait(timeout=15) == 0
+        c = open_host()
+        use_host(b, 'manage')
+        use_host(c, 'observe')
+        post(main, 0x111, 250)
+        dialog = find(None, '#32770', '网站数据 · 本机存储')
+        post(find(dialog, 'Button', '清除所选'), BM_CLICK)
+        prompt = find(None, '#32770', '清除此网站的本地存储')
+        find(prompt, 'Static', f'http://127.0.0.1:{store.server_port}')
+        post(user.GetDlgItem(prompt, IDYES), BM_CLICK)
+        wait('site manager cleared', lambda: not user.IsWindowEnabled(user.GetDlgItem(dialog, 302)))
+        post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
+        use_host(c, event='clean-observe')
+        use_host(b, event='clean-manage')
+        for process, hwnd, *_ in (b, c):
+            post(hwnd, WM_CLOSE)
+            assert process.wait(timeout=15) == 0
+        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear',
+                                'manage', 'observe']
+        print('Win32 cross-window write, update, delete, clear and replacement host verified without reload', flush=True)
+
     # Two distinct host processes share one profile. Dispatch both navigations
     # before waiting for either title: /left and /right deliberately rendezvous
     # at the HTTP server after reading the same initial document.
