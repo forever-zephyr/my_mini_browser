@@ -114,6 +114,19 @@ extern "C" void mmbPinch(mbWebView id, int x, int y, int ratio, bool first)
                 raise RuntimeError("Review the Android gesture entry")
             return code.replace(anchor, anchor + scroll + "\n")
         patch("content/renderer/PlatformEventHandler.cpp", gestures)
+        # Blink combines adjacent scroll and pinch updates into a scroll
+        # followed by a pinch. At scale 1 a pan towards the origin would
+        # then be clamped before the pinch makes room for it. Preserve the
+        # order of touch transforms. CanCoalesce still batches simple pans
+        # and pinch updates with an unchanged anchor.
+        def touch_order(code):
+            marker = ("bool WebGestureEvent::IsCompatibleScrollorPinch(const WebGestureEvent& new_event, "
+                      "const WebGestureEvent& event_in_queue)\n{\n")
+            if code.count(marker) != 1:
+                raise RuntimeError("Review touchscreen gesture coalescing")
+            return code.replace(marker, marker +
+                "    if (new_event.primary_pointer_type == WebPointerProperties::PointerType::kTouch) return false;\n")
+        patch("third_party/blink/common/input/web_gesture_event.cc", touch_order)
         # Android apps have no /dev/shm. Keep Chromium's private, unlinked
         # files and read-only descriptor checks in the app's cache directory.
         patch("base/files/file_util_posix.cc", lambda s: s.replace(

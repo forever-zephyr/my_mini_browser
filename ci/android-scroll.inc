@@ -15,15 +15,11 @@
             event.SetPositionInWidget(point);
             event.SetPositionInScreen(point);
             if (type == Type::kGestureScrollBegin) {
-                event.data.scroll_begin.delta_x_hint = dx;
-                event.data.scroll_begin.delta_y_hint = dy;
+                event.data.scroll_begin.delta_x_hint = pinch ? 0 : dx;
+                event.data.scroll_begin.delta_y_hint = pinch ? 0 : dy;
                 event.data.scroll_begin.delta_hint_units = precise;
                 event.data.scroll_begin.pointer_count = pinch ? 2 : 1;
                 event.data.scroll_begin.target_viewport = pinch;
-                if (pinch) {
-                    event.data.scroll_begin.delta_x_hint = 0;
-                    event.data.scroll_begin.delta_y_hint = 0;
-                }
             } else if (type == Type::kGestureScrollUpdate) {
                 event.data.scroll_update.delta_x = dx;
                 event.data.scroll_update.delta_y = dy;

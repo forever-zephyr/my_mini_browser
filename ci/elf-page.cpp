@@ -103,6 +103,23 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
                 mmbPinch(active,200,160,0,false);
             },nullptr,150);
         } else if (phase==2 && !std::strcmp(value,"Pinch-1000-640-480-0-0")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                // Also move the two fingers together by (40,20) while
+                // zooming. The same CSS point must end up at (240,180).
+                mmbPinch(active,200,160,81920,true);
+                mmbScroll(active,200,160,(10<<16)|20,false);
+                mmbPinch(active,220,170,104858,false);
+                mmbScroll(active,220,170,(10<<16)|20,false);
+                mmbPinch(active,240,180,0,false);
+            },nullptr,150);
+        } else if (phase==3 && !std::strcmp(value,"Pinch-2000-320-240-80-70")) {
+            ++phase;
+            mbPostToUiThreadDelay([](mbWebView,void*) {
+                mmbPinch(active,240,180,32768,true);
+                mmbPinch(active,240,180,0,false);
+            },nullptr,150);
+        } else if (phase==4 && !std::strcmp(value,"Pinch-1000-640-480-0-0")) {
             title_ok=true;
             mbExitMessageLoop();
         }
