@@ -23,13 +23,13 @@ class StorageAreaImpl {
     // All three targets are little endian. Keep JS UTF-16 code units verbatim.
     static constexpr std::string_view magic = "\xffMMBLS1\n";
     static constexpr size_t maxFile = 5 * quota + 32;
-    bool local;
+    bool local, persistent, partitioned;
     base::FilePath path;
     bool cleared = false;
     bool nonempty = false;
     bool beforeClear = false;
     std::map<Text, std::optional<Text>> pending;
-    // Only the live GUI backend holds a mirror. No URL is saved in the file.
+    // Only first-party GUI areas mirror values for cross-tab changes.
     std::string origin, writer;
     Items known;
     mojo::RemoteSet<SiteObserver>& observers;
@@ -149,11 +149,15 @@ class StorageAreaImpl {
 public:
     StorageAreaImpl(bool isLocal, const ::blink::BlinkStorageKey& storageKey,
                     const base::FilePath& dir, mojo::RemoteSet<SiteObserver>& listeners)
-        : local(isLocal), observers(listeners) {
-        if (local && dir.IsAbsolute()) {
+        : local(isLocal),
+          persistent(isLocal && !storageKey.GetNonce() && !storageKey.GetSecurityOrigin()->IsOpaque()
+                     && !storageKey.GetTopLevelSite().IsOpaque()),
+          partitioned(storageKey.IsThirdPartyContext()), observers(listeners) {
+        if (persistent && dir.IsAbsolute()) {
             auto name = StorageAreaImplMgr::buildFileNameStringByStorageKey(true, storageKey);
+            if (name.empty()) return;
             path = dir.Append(blink::StringToFilePath(name));
-            if (siteSignal && storageKey.IsFirstPartyContext()) {
+            if (siteSignal) {
                 origin = storageKey.GetSecurityOrigin()->ToString().Utf8();
                 origin += "/";
             }
@@ -177,25 +181,25 @@ public:
         for (const auto& [key,value] : items)
             out->push_back(::blink::mojom::blink::KeyValue::New(encode(key), encode(value)));
         if (!origin.empty()) {
-            known = std::move(items);
+            if (!partitioned) known = std::move(items);
             live().insert(this);
         }
     }
     void source(const WTF::String& packed) {
-        if (origin.empty()) return;
+        if (partitioned || origin.empty()) return;
         // CachedStorageArea::PackSource combines the URL and a local area id.
         std::string value = packed.Utf8();
         auto end = value.find('\n');
         if (end != value.npos && value.starts_with(origin)) writer = value.substr(0,end);
     }
     void put(const Bytes& key, const Bytes& value) {
-        if (local) pending[decode(key)] = decode(value);
+        if (persistent) pending[decode(key)] = decode(value);
     }
     void remove(const Bytes& key) {
-        if (local) pending[decode(key)] = std::nullopt;
+        if (persistent) pending[decode(key)] = std::nullopt;
     }
     void clear() {
-        if (!local) return;
+        if (!persistent) return;
         beforeClear = nonempty || !pending.empty();
         nonempty = false;
         cleared = true;
@@ -208,7 +212,7 @@ public:
             return;
         }
         forgetFailure(false);
-        if (!origin.empty()) {
+        if (!partitioned && !origin.empty()) {
             if (cleared) known.clear();
             for (const auto& [key,value] : pending) {
                 if (value) known[key] = *value;
@@ -221,6 +225,18 @@ public:
         cleared = false;
     }
     void reconcile(const std::string& url, bool clearEvent) {
+        // An explicit host deletion contains no other site's address. Only
+        // invalidate a loaded area if its own file has actually disappeared.
+        if (url.empty() && clearEvent) {
+            if (!nonempty || cleared || !pending.empty() || base::PathExists(path)) return;
+            nonempty = false;
+            known.clear();
+            auto from = WTF::String::FromUTF8((origin+"\nsite-manager").c_str());
+            for (const auto& observer : observers)
+                if (observer.TryGet()) observer->AllDeleted(true, from);
+            return;
+        }
+        if (partitioned) return;
         if (!url.starts_with(origin)) return;
         if (!pending.empty() || cleared) flush();
         if (!pending.empty() || cleared) return;
@@ -258,7 +274,8 @@ public:
         // Bindings, their observers and all storage calls stay on Blink.
         std::vector<base::WeakPtr<StorageAreaImpl>> targets;
         for (auto* area : live())
-            if (url.starts_with(area->origin)) targets.push_back(area->weak.GetWeakPtr());
+            if ((url.empty() && clearEvent) || (!area->partitioned && url.starts_with(area->origin)))
+                targets.push_back(area->weak.GetWeakPtr());
         for (auto& area : targets)
             if (area) area->reconcile(url, clearEvent);
     }

@@ -66,6 +66,12 @@ with tempfile.TemporaryDirectory() as folder:
     legacy.write_bytes(b'key--mb-sep--\nprivate--mb-sep--\n')
     second = storage/'local_https_site_a.example_443_11.localsto'
     second.write_bytes(b'\xffMMBLS1\n' + b'\0'*8)
+    partition = storage/('local_https_site_a.example_443_p'+'ab'*32+'.localsto')
+    partition.write_bytes(second.read_bytes())
+    malformed = [storage/('local_https_site_a.example_443_p'+suffix+'.localsto')
+                 for suffix in ('a'*63, 'a'*65, 'A'*64, 'g'*64)]
+    for file in malformed:
+        file.write_bytes(second.read_bytes())
     invalid = storage/'local_https_site_a.example_443_23.localsto'
     invalid.write_bytes(b'unrelated')
     link = storage/'local_https_site_a.example_443_52.localsto'
@@ -78,7 +84,8 @@ with tempfile.TemporaryDirectory() as folder:
     def sites(*args, ok=True, path=alternate):
         return call('-d', '--config', path, *args, success=ok)
     result = sites('--site-data')
-    assert result.stdout == f'{origin}\t{legacy.stat().st_size+second.stat().st_size}\n'.encode(), result
+    total = sum(file.stat().st_size for file in (legacy, second, partition))
+    assert result.stdout == f'{origin}\t{total}\n'.encode(), result
     assert b'private' not in result.stderr
     for args in [('--site-data', '--clear-site-data', origin), ('--clear-site-data',),
                  ('--clear-site-data', origin, '--list'), ('--zoom', '90', '--clear-site-data', origin),
@@ -93,6 +100,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert legacy.exists() and second.exists()
     sites('--clear-site-data', origin)
     assert not legacy.exists() and not second.exists() and link.is_symlink() and fake.is_dir()
+    assert not partition.exists() and all(file.is_file() for file in malformed)
     assert invalid.read_bytes() == b'unrelated' and sites('--site-data').stdout == b''
     assert alternate.read_bytes() == backup.read_bytes()
     print('Per-origin cleanup respects writer lock, formats, unrelated files, directories and links')

@@ -65,6 +65,7 @@ for row in evidence["inventories"]:
     if row["group"] == "recompiled":
         assert row["run"] == evidence["packages"][row["target"]]["run"]
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
+                "third_party/blink/renderer/modules/storage/storage_namespace.cc",
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
                 "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/renderer/BlobRegistryImpl.cpp",
                 "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())

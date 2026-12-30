@@ -698,7 +698,7 @@ public final class Browser extends Activity {
                 } else if (remove!=null) {
                     siteData(dir,utf(remove),mode);
                     // A rotation can replace the Activity while the same pages survive.
-                    if (!cookies) ui.post(()->pages.storageCleared(remove));
+                    if (!cookies) ui.post(pages::storageCleared);
                 }
                 String summary=new String(siteData(dir,null,cookies?COOKIE_SCOPES:LOCAL_STORAGE),UTF_8);
                 ui.post(()->{

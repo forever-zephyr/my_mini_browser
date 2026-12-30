@@ -382,9 +382,10 @@ final class Pages {
         }
     }
     SleepPlan planSleep() { return new SleepPlan(); }
-    void storageCleared(String site) {
-        byte[] signal=("-"+site+"/").getBytes(UTF_8);
-        for (Tab tab:tabs) if (tab.ready && site.equals(origin(tab.url)))
+    void storageCleared() {
+        // A loaded frame may be embedded by a different top-level site.
+        byte[] signal="!".getBytes(UTF_8);
+        for (Tab tab:tabs) if (tab.ready)
             tab.command(16,0,0,0,signal);
     }
     String[] labels() {

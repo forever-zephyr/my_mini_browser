@@ -21,8 +21,8 @@
 namespace mini::sites {
 namespace {
 // Match the pinned StorageAreaImplMgr::buildFileNameStringByStorageKey.
-// Split from the right: the host may contain underscores. The trailing
-// signed decimal identifies a storage partition, not part of the origin.
+// Split from the right: the host may contain underscores. The final tag
+// is a legacy signed decimal or 'p' plus a lowercase SHA-256 site digest.
 std::string file_origin(std::string_view name) {
     constexpr std::string_view suffix=".localsto";
     if (!name.starts_with("local_") || !name.ends_with(suffix)) return {};
@@ -31,9 +31,13 @@ std::string file_origin(std::string_view name) {
     auto hash=name.rfind('_');
     if (hash==name.npos) return {};
     auto tag=name.substr(hash+1);
-    std::int32_t id{};
-    auto parsed=std::from_chars(tag.data(),tag.data()+tag.size(),id);
-    if (parsed.ec!=std::errc{} || std::to_string(id)!=tag) return {};
+    if (tag.starts_with('p')) {
+        if (tag.size()!=65 || tag.find_first_not_of("0123456789abcdef",1)!=tag.npos) return {};
+    } else {
+        std::int32_t id{};
+        auto parsed=std::from_chars(tag.data(),tag.data()+tag.size(),id);
+        if (parsed.ec!=std::errc{} || std::to_string(id)!=tag) return {};
+    }
     name=name.substr(0,hash);
     auto split=name.rfind('_');
     if (split==name.npos) return {};

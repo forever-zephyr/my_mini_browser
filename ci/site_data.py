@@ -2,6 +2,48 @@
 from pathlib import Path
 
 
+def prepare_keys(root):
+    """Select the Web Storage partition before Blink looks in either cache."""
+    name = "third_party/blink/renderer/modules/storage/storage_namespace.cc"
+    path = root / name
+    code = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+    marker = "namespace blink {"
+    access = "local_dom_window->GetStorageKey()"
+    if code.count(marker) != 1 or code.count(access) != 2:
+        raise ValueError("Review Web Storage area and prerender key selection")
+    code = code.replace(access, "WebStorageKey(local_dom_window)")
+    code = code.replace(marker, """#include "third_party/blink/renderer/core/execution_context/security_context.h"
+#include "third_party/blink/renderer/core/frame/local_frame.h"
+#include "third_party/blink/public/mojom/storage_key/ancestor_chain_bit.mojom-blink.h"
+
+namespace blink {
+
+// The embedding fork supplies first-party navigation keys even for iframes.
+// Preserve nonces, already partitioned keys and the explicit Storage Access
+// API handling below. Do not change cookie, network or worker keys here.
+static BlinkStorageKey WebStorageKey(LocalDOMWindow* window)
+{
+    const auto& key = window->GetStorageKey();
+    auto* frame = window->GetFrame();
+    if (!frame || !frame->Parent() || !key.IsFirstPartyContext())
+        return key;
+    const auto& origin = key.GetSecurityOrigin();
+    const BlinkSchemefulSite own(origin);
+    const BlinkSchemefulSite top(frame->Top()->GetSecurityContext()->GetSecurityOrigin());
+    bool cross = top != own;
+    // A -> B -> A also belongs to a separate partition.
+    for (Frame* parent = frame->Parent(); !cross && parent; parent = parent->Parent())
+        cross = BlinkSchemefulSite(parent->GetSecurityContext()->GetSecurityOrigin()) != own;
+    if (!cross)
+        return key;
+    return BlinkStorageKey::Create(origin, top, mojom::blink::AncestorChainBit::kCrossSite)
+        .CopyWithForceEnabledThirdPartyStoragePartitioning();
+}
+""")
+    path.write_bytes(code.encode("latin1"))
+    return name
+
+
 def prepare(root):
     name = "content/browser/DomStorageProviderImpl.cpp"
     path = root / name
@@ -24,10 +66,26 @@ def prepare(root):
 #include <optional>
 #include <set>
 #include <vector>
+#include <openssl/sha.h>
 #include "base/threading/platform_thread.h"
 #include "base/time/time.h"
 namespace content {""")
-    # Retain the exact origin and partition naming of the embedded version.
+    # Preserve the previous first-party names, including legacy profiles.
+    # Cross-site files use a disjoint tag and the complete site digest.
+    replace("        WTF::String key = storageKey.ToDebugString();", """        if (storageKey.IsThirdPartyContext()) {
+            const auto site = storageKey.GetTopLevelSite().Serialize().Utf8();
+            unsigned char digest[SHA256_DIGEST_LENGTH];
+            if (!SHA256(reinterpret_cast<const unsigned char*>(site.data()), site.size(), digest))
+                return {};
+            constexpr char hex[] = "0123456789abcdef";
+            std::string tag = "p";
+            for (unsigned char byte : digest) {
+                tag += hex[byte >> 4];
+                tag += hex[byte & 15];
+            }
+            return WTF::String::Format("local_%s_%s.localsto", name.Utf8().c_str(), tag.c_str());
+        }
+        WTF::String key = storageKey.ToDebugString();""")
     section("class StorageAreaImpl;", "class StorageAreaImplMgr {", "")
     section("    static StorageAreaImplMgr* get();", "private:", "")
     section("    WTF::HashMap<String, StorageAreaImpl*> m_areas;",

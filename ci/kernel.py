@@ -8,6 +8,7 @@ from tls_defaults import secure_sources
 from view_defaults import prepare_browser_sources, restrict_defaults
 from windows_kernel_network import prepare
 from windows_menu import prepare_menu
+from site_data import prepare_keys
 
 index = int(sys.argv[1])
 parts = 20
@@ -20,6 +21,7 @@ restrict_defaults(root)
 secure_sources(root, windows=True)
 prepare_browser_sources(root)
 prepare_menu(root)
+prepare_keys(root)
 
 built = {p for _, p in inputs()}
 units = {}

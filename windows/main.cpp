@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <algorithm>
 #include <thread>
 #include <memory>
 #include <string>
@@ -62,14 +63,20 @@ desktop::StorageUpdates storageUpdates;
 void localStorageChanged(const std::string& signal,DesktopTab* writer=nullptr) {
     // Only a committed same-origin address may issue a notification.
     if (writer && !mini::sites::matches(signal,writer->nav.current)) return;
-    for (auto& tab:tabs)
-        if (tab.get()!=writer && tab->worker.ready && mini::sites::matches(signal,tab->nav.current))
+    for (auto& tab:tabs) {
+        if (tab.get()==writer || !tab->worker.ready) continue;
+        if (!writer)
+            tab->worker.send(ipc::Op::storage,"!");
+        else if (mini::sites::matches(signal,tab->nav.current))
             tab->worker.send(ipc::Op::storage,signal);
+    }
     storageUpdates.publish(signal);
 }
 
 void pollStorage() {
     auto batch=storageUpdates.poll();
+    const bool checkRemoved=batch.missed || std::any_of(batch.changes.begin(),batch.changes.end(),
+        [](const auto& value){ return value.starts_with('-'); });
     // Do not republish remote events. A temporarily full renderer queue must
     // not terminate a tab just because another window is writing frequently.
     for (auto& tab:tabs) {
@@ -77,6 +84,8 @@ void pollStorage() {
         const auto& current=tab->nav.current;
         if (!tab->worker.ready || !mini::sites::matches(signal,current)) signal.clear();
         if (!tab->worker.ready || current.empty()) continue;
+        if (checkRemoved)
+            tab->worker.link->commands.push(ipc::Op::storage,"!");
         for (const auto& update:batch.changes) if (mini::sites::matches(update,current)) {
             const bool cleared=signal.starts_with('-');
             signal=update;

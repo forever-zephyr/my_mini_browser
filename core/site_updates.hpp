@@ -47,7 +47,10 @@ inline std::string take() {
     return value;
 }
 inline void receive(const std::string& update) {
-    if (valid(update))
+    // Host-only maintenance message. A page cannot publish it via valid().
+    if (update=="!")
+        mmbRefreshStorage("",true);
+    else if (valid(update))
         mmbRefreshStorage(update.c_str()+1,update[0]=='-');
 }
 }
