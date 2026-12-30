@@ -20,7 +20,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
     "windows": (52687832813, "a6c9133ab6b19d200675e7e608dc8ddc7fbe83a9", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52687847745, "a6c9133ab6b19d200675e7e608dc8ddc7fbe83a9", "linux-x64-development", "mmb"),
+    "linux": (52691346900, "65eb2de6ff2a734cf2a6b28fc1f5179c4ee9b454", "linux-x64-development", "mmb"),
     "android": (52687716608, "a6c9133ab6b19d200675e7e608dc8ddc7fbe83a9", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the

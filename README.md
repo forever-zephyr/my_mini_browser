@@ -16,12 +16,12 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三端开发包均来自 `a6c9133`。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[保存和清除持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 13:35 至 13:40 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+Linux 开发包来自 `65eb2de`，支持[页面仅用 TCP](#页面仅用-tcp)。Windows 和 Android 来自 `a6c9133`。Android 可为[本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。三端支持[保存和清除持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 已处理[并行启动时的目录冲突和内置首页超时](#windows-验证记录)，保留[私人文件读取限制](#windows-页面权限)和[键盘焦点修复](#windows-键盘与焦点)。登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 13:35 至 14:06 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
 | [Windows x64 · a6c9133](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813/artifacts/18215800212)，运行 `MyMiniBrowser.exe` | `220032fd344ca15ea898db848c3c14f0005ad5a08586558316a03193ec3c68a6` |
-| [Linux x64 · a6c9133](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687847745) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687847745/artifacts/18214683792)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `d5f35e60661cb236433701c6e6873cbd937a14d3462a3034c39c16d2edde57bd` |
+| [Linux x64 · 65eb2de](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900/artifacts/18216057692)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `69f6c422150ec46c3d16ed34c5b9eebb3e12275fcbb7b3a4518b4742849e418a` |
 | [Android arm64 · a6c9133](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608/artifacts/18213459191)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `6628e5740136b867278f8014a883951257f70411ef62136c4e89ce3e59d14566` |
 
 解压后可以用下表核对单个文件。
@@ -29,11 +29,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
 | `MyMiniBrowser.exe` | 28,563,456 | `5f3f7910c1e9a9760820fd4118d885c36b3185c7bb2e6281335496c91c1f95d7` |
-| `mmb` | 34,049,380 | `f055b1e10eb860395a844a49eba476193591706e28764a257af118065cbed3ea` |
+| `mmb` | 34,050,824 | `d703c1da4778f69855a771880c5017474c4ed381a499d90d1e53bbba130bbbf1` |
 | `MiniBrowser-dev.apk` | 95,810,056 | `28f7dc4749e20e9c7a6c9c58acbe73c63d333cb23cab986cb2493700cf78654e` |
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,839,744 字节压缩至 28,563,456 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688668448)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688656326)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688714972)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688692078)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688704433)。
-- Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,317,096 字节压缩至 34,049,380 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688418935)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688431803)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688454394)。
+- Linux 基于 `072b619` 重编视图、网页通信、共享内存、管道、网页存储和 Cookie 相关文件。UPX 将静态程序从 90,317,096 字节压缩至 34,050,824 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692315153)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691924384)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691913087)。
 - Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608/job/163057322158)检查静态 NDK 程序。普通 APK 在 Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688064036)、[8 次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688133605)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688095640)、[公开 HTTPS 页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688110779)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688320271) 和 [WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688121357)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688329813)。真机启动、内存和多页稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
@@ -272,7 +272,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | 平台 | `ac91564` 的表现 | 新包验证 |
 | --- | --- | --- |
 | Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688680736)覆盖新标签、退出重开、取消和确认清理。确认后仅余一项临时设置，再重启后为空 |
-| Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [22 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688442925)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、主动清除和同名无关文件 |
+| Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [22 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691935588)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、主动清除和同名无关文件 |
 | Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688081907)覆盖新标签、关闭全部页面后重启、取消和确认清理。会话设置随页面进程结束而消失 |
 
 ### 查看或清除一个网站的本地存储
@@ -363,7 +363,7 @@ Windows 和 Linux 还验证了 50% 和 300% 两个边界。Android 菜单决定�
 
 ### 限制页面的 TCP 连接
 
-默认允许页面连接任意 TCP 目标端口。使用 `--allow-tcp-port` 可以只允许指定端口，重复该选项可以增加端口。主文档、重定向和脚本发起的 TCP 连接都受限制。未列出的端口可能导致页面加载失败或缺少部分内容。此选项不按主机名或 IP 地址过滤，也不限制 UDP。主进程的 WebDAV 同步使用自己的连接。
+默认允许页面连接任意 TCP 目标端口。使用 `--allow-tcp-port` 可以只允许指定端口，重复该选项可以增加端口。主文档、重定向和脚本发起的 TCP 连接都受限制。未列出的端口可能导致页面加载失败或缺少部分内容。端口规则不按主机名或 IP 地址过滤。需要禁用页面 UDP 时，可同时使用下方的 `--tcp-only`。主进程的 WebDAV 同步使用自己的连接。
 
 ```sh
 ./mmb --allow-tcp-port 443 --title https://example.org/
@@ -381,6 +381,23 @@ Windows 和 Linux 还验证了 50% 和 300% 两个边界。Android 菜单决定�
 [构建回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52627987630)在 ABI 8 上核对了绑定、跨进程通信和文件权限。压缩前后均用两个 HTTP 端口验证了直接导航、重定向和 Fetch。只允许第一个端口时，第二个服务没有收到请求。加入第二个端口后，脚本读到预期响应，重定向后的页面返回正确标题。低版本内核未实测。
 
 [公开网页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686091)在只允许 443 时读到了 example.org 和 IANA 的标题。[同步回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52628522976/job/162860686161)在同一次调用中从 Apache 拉取新配置，并让页面只连接另一个端口。下载的配置与服务器文件逐字节一致。
+
+### 页面仅用 TCP
+
+Linux x64 的 `--tcp-only` 默认关闭。打开后，[页面进程](linux/main.cpp)在启动 MiniBlink 线程前装入 [seccomp 过滤器](linux/page_sockets.hpp)，只允许新建 IPv4 或 IPv6 的 TCP 网络套接字。内部通信仍可使用匿名 Unix 套接字对。内核不支持或运行环境拒绝安装过滤器时，本次访问报错退出，不继续加载网页。单独使用时不限定目标端口。
+
+```sh
+./mmb --tcp-only -d --title https://example.org/
+./mmb --tcp-only --allow-tcp-port 53 --allow-tcp-port 443 --title https://example.org/
+```
+
+第二条命令还要求 Landlock ABI 4 或更新版本。页面进程通过 `RES_OPTIONS=use-vc` 要求 glibc 使用 TCP 查询 DNS。本地解析服务如何转发查询由系统决定。若使用系统 DNS 并限制端口，需明确放行 TCP 53。解析器不支持 TCP 或解析端口未放行时，域名可能无法访问，浏览器不会改用 UDP。只访问数字 IP 或由本地 hosts 文件解析的地址时，可省略 53。
+
+该选项只约束页面进程新建的套接字，不限制目标 IP 地址，不撤销已打开的文件描述符，也不限制主进程的 WebDAV 同步。允许 53 意味着页面可连接任意主机的 TCP 53 端口。此功能不能提供完整的页面隔离。
+
+[组件测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691105564/job/163067851608)在限制前发送 UDP 数据报，启用后核对页面线程拒绝 IPv4 和 IPv6 数据报、TCP 数据可读、本地套接字对可用。[整包测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900/job/163069095669)在 UPX 压缩前后重复核对直接访问、重定向和 Fetch。独立回环网络中，默认查询使用 UDP。开启 `--tcp-only` 但只允许网页端口时，DNS 和 HTTP 服务均未收到请求。增加 TCP 53 后只收到 TCP 查询，网页返回脚本标题 `DNS-42`。
+
+[公开网页与附件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692315153)验证了只允许 TCP 53、443 时的 example.org 和 IANA 标题，以及另一次只允许附件服务端口的 131,072 字节下载。[异常检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691903789/job/163070416041)验证过滤器安装被拒绝时，普通访问成功，指定 `--tcp-only` 时服务端未收到新请求。[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691903789/job/163070415750)验证宿主仍可从其他端口拉取配置。[WS 和 WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691913087)均在默认模式和仅允许服务端口的 TCP 模式完成了文本、二进制及关闭帧交换。
 
 ### 命令示例
 
