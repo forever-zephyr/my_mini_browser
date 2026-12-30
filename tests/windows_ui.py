@@ -766,6 +766,59 @@ if sys.argv[2:] == ['storage']:
                                 'manage', 'observe', 'empty']
         assert kept.visits == ['write', 'read']
         assert (Path(temp)/'MyMiniBrowser'/'LocalStorage'/'.mmb-data.lock').is_file()
+
+    # Two distinct host processes share one profile. Dispatch both navigations
+    # before waiting for either title: /left and /right deliberately rendezvous
+    # at the HTTP server after reading the same initial document.
+    with page_directory() as temp, site_data.site() as store:
+        root = Path(temp)/'MyMiniBrowser'/'LocalStorage'
+
+        def close_host(process):
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+
+        for stages in (('empty', 'empty'), ('seed',), ('left', 'right'), ('both',), ('special',)):
+            with ExitStack() as handles:
+                hosts = []
+                for stage in stages:
+                    process = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                                               env=dict(os.environ, LOCALAPPDATA=temp))
+                    handles.callback(close_host, process)
+                    hosts.append((process, stage))
+                pending = []
+                for app, stage in hosts:
+                    main = find(None, 'MiniBrowserHost', '新标签页')
+                    field = find(main, 'Edit', '')
+                    renderer = wait('shared profile renderer', visible_page)
+                    page_handle(handles, renderer)
+                    url = f'http://127.0.0.1:{store.server_port}/{stage}'
+                    pending.append((app, main, field, renderer, url, stage))
+                assert len({entry[3] for entry in pending}) == len(stages)
+                for app, main, field, renderer, url, stage in pending:
+                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                    post(field, WM_KEYDOWN, 13)
+                for app, main, field, renderer, url, stage in pending:
+                    expected = 'Storage-' + ('write' if stage == 'seed' else stage)
+                    wait(stage, lambda: 'Storage-error-' in text(main) or
+                         (expected in text(main) and text(field) == url))
+                    assert expected in text(main) and visible_page() == renderer, ascii(text(main))
+                    print('Win32 shared profile', app.pid, renderer, stage, flush=True)
+                for app, main, *_ in pending:
+                    post(main, WM_CLOSE)
+                for app, stage in hosts:
+                    assert app.wait(timeout=15) == 0, stage
+            assert low_label(root) and website_grants(root) == 2
+            locks = [root/'.mmb-cookies.lock', root/'.mmb-data.lock']
+            assert all(low_label(item) and website_grants(item) == 1 for item in locks)
+            if stages != ('empty', 'empty'):
+                draft, = root.glob('*.localsto')
+                assert low_label(draft) and website_grants(draft) == 1
+                if stages == ('seed',):
+                    simulate_earlier_install(root, draft, *locks)
+        assert store.visits[:3] == ['empty', 'empty', 'write']
+        assert sorted(store.visits[3:5]) == ['left', 'right'] and store.visits[5:] == ['both', 'special']
+        print('Win32 two hosts verified fresh profile, migration, merged writes and UTF-16 restart', flush=True)
     sys.exit(0)
 
 
