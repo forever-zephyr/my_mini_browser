@@ -223,6 +223,14 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 [共享存储实现](core/cookie_store.inc)在 `.mmb-cookies.lock` 保护下读取最新文件，按主机范围、路径和名称合并本进程的改动，再原子替换 `persistent.cookies`。文件使用明文，最大 256 KiB。目录不可用、锁超时、格式异常或内容超限时，修改可能只保留在内存中。旧版程序目录的 `cookies.dat` 不自动导入或删除。Cookie 不进入配置导出和 WebDAV 同步。尚未验证第三方分区和登录流程，请只使用可信测试网页。
 
+[跨进程回归](tests/preference_profile.py)用临时目录和回环网站检查主题和字号。测试同时检查网页脚本和服务器收到的请求，也覆盖只靠 HTTP 响应保存或删除设置的无脚本页面。
+
+| 平台 | `ac91564` 的表现 | 新包验证 |
+| --- | --- | --- |
+| Windows | [重启可读，缺少用户清理入口](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660884802) | [14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663622105)覆盖新标签、退出重开、取消和确认清理。确认后仅余一项临时设置，再重启后为空 |
+| Linux | [重启后两项偏好均丢失](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660873703) | [22 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52664237881)覆盖两个配置目录、并发写入不同键、会话覆盖、自然到期、主动清除和同名无关文件 |
+| Android 14 模拟器 | [新标签收不到已保存的两项偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52660896159) | [普通 APK 的 14 次访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663205386)覆盖新标签、关闭全部页面后重启、取消和确认清理。会话设置随页面进程结束而消失 |
+
 ### 查看或清除一个网站的本地存储
 
 Windows 打开“书签与设置 → 网站数据”，选中一行后点“清除所选”。Android 打开“菜单 → 网站数据”，点要清理的网站。两端都会显示完整来源，确认后才会删除。列表只显示来源和文件字节数，不显示键名或草稿内容。

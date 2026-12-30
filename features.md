@@ -8,7 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **第一方 Cookie · in progress**　[网站阅读偏好](README.md#网站阅读偏好)在三端通过同页更新、跨文档读取和删除。脚本写入使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)将主机范围、路径和过期时间交给 curl。跨进程共享、配置目录隔离、重启保留、用户清理及分区管理仍待处理。
+- **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
+- **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可确认清除所有网站的持久记录，Linux 使用 `--clear-persistent-cookies`。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。文件仍为明文，尚未验证跨站策略、分区和登录流程。
 
 - **网页缩放 · implemented**　Windows 启动时读取配置，Linux 使用 `--zoom`，两端均按可见视口验证 50%、75%、100%、125% 和 300%。Android 14 模拟器通过菜单验证 125%、75% 和恢复 100%。[三端数据](README.md#网页缩放)覆盖设置后的实际显示范围。
 - **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴位移，补齐单指抬起时尚未报告的移动，点按停止惯性。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证嵌套区域、反向拖动、菜单缩放、缺少移动事件和切换标签。真机流畅度和拖放待测。
@@ -62,11 +63,14 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　继续收紧 Windows 页面文件访问和 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。补充 Cookie、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　继续收紧 Windows 页面文件访问和 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试环境验证普通包的 WebDAV 同步和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　`a1f4cde` 将持久 Cookie 移到当前用户或配置目录，保留原程序目录中的旧文件。[回环阅读页](README.md#保存和清除持久-cookie)在 Linux 通过 22 次访问检查，Windows 与 Android 14 模拟器各通过 14 次。覆盖 HTTP 和脚本写入、重启和清除，Linux 另验目录隔离、并发合并和自然到期。用例使用虚构的阅读偏好，未测试真实登录。
+- 2026-12-30　[三端复核 52663964028](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663964028)核对 Windows `0109750`、Linux 和 Android `a1f4cde` 的文件及 ZIP 摘要、76 份清单、118 份文本和 41 份去重首段声明。Windows GUI 链接映射和两份 ELF 符号表均确认包含 `mmbCookieProfile`。复核材料与剩余许可工作见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
+- 2026-12-30　Windows `0109750` 以客户区尺寸创建网页控件。[首次复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663610181)及[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663819715)、[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663829621)均通过六次启动、窗口交互、进程恢复和公网访问检查。300% 下的首个视口均为 343 × 210，50% 为 2056 × 1262。
 - 2026-12-30　[三端复核 52658575852](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52658575852)确认 `ac91564` 的程序及 ZIP 摘要、76 份清单、118 份文本和 41 份去重首段声明。Windows 链接映射和两个 ELF 符号表均核对了脚本 Cookie 写入入口，详细记录见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　三端旧包在网页和服务器交替修改阅读偏好后留下重复值。`ac91564` 修正主机范围及立即过期的表示，原五次请求和翻页扩展的九次请求均通过。[下载与校验](README.md#010-dev-开发包)列出三端新构建。
 - 2026-12-30　[Android 四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652974651)开关 12 个动态标签后原页仍可操作。两次旧滚动测试记录位移 994 个 CSS 像素、末段时长为零。按手势边界计时后，[两轮复测](README.md#android-14-模拟器验证--1ef2ec6)分别测得 886 和 1,233 毫秒，保留原位移和时长下限。
