@@ -128,3 +128,5 @@ if __name__ == '__main__':
                          cwd=root, env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
                          timeout=30, stdout=-1, text=True)
             assert result.returncode == 0 and result.stdout.strip() == title, result
+    import preference_profile
+    preference_profile.cli(Path(sys.argv[1]).resolve())

@@ -897,6 +897,58 @@ def visibility_check():
         print('Android retained document, painting and animation resume verified', flush=True)
 
 
+def reopen():
+    tap(find('菜单'))
+    tap(find('退出浏览器', button=True))
+    tap(find('退出', button=True))
+    deadline = monotonic()+20
+    while any(p.startswith('page') for p in processes()):
+        if monotonic() >= deadline:
+            raise RuntimeError('Previous page still running')
+        sleep(.4)
+    start()
+    find('0.1.0-dev  ·  Mini Browser', 100)
+    assert find('标签页').get('text') == '1'
+
+
+def new_tab():
+    first = processes()
+    assert set(first) == {'host', 'page0'}
+    tap(find('标签页'))
+    tap(find('新建标签页'))
+    find('·  Mini Browser', 120)
+    now = processes()
+    assert now == dict(first, page1=now['page1'])
+    return now
+
+
+def reader_profile():
+    import preference_profile
+    with preference_profile.site() as reader:
+        adb('reverse', 'tcp:8767', f'tcp:{reader.server_port}')
+        for index, steps in enumerate(preference_profile.launches):
+            if index:
+                reopen()
+            for step in steps:
+                if step == 'new':
+                    new_tab()
+                elif step in ('cancel', 'confirm'):
+                    tap(find('菜单'))
+                    tap(find('网站数据', button=True))
+                    tap(find('清除持久 Cookie', button=True))
+                    find('清除所有网站的持久 Cookie')
+                    tap(find('取消' if step == 'cancel' else '清除数据', button=True))
+                    if step == 'confirm':
+                        find('网站数据 · 本机存储')
+                        tap(find('关闭', button=True))
+                    find('·  Layout-')
+                else:
+                    url = 'http://127.0.0.1:8767/layout/'+step
+                    visit(url)
+                    find('·  Layout-'+step, 35, stop='Layout-error-')
+                    assert find('android.widget.EditText').get('text') == url
+
+
 def storage():
     import site_data
     with site_data.site() as store:
@@ -910,29 +962,6 @@ def storage():
             find('·  Storage-'+stage, 35, stop='Storage-error-')
             assert find('android.widget.EditText').get('text') == url
             print('Android Web Storage', stage, flush=True)
-
-        def reopen():
-            tap(find('菜单'))
-            tap(find('退出浏览器', button=True))
-            tap(find('退出', button=True))
-            deadline = monotonic()+20
-            while any(p.startswith('page') for p in processes()):
-                if monotonic() >= deadline:
-                    raise RuntimeError('Previous page still running')
-                sleep(.4)
-            start()
-            find('0.1.0-dev  ·  Mini Browser', 100)
-            assert find('标签页').get('text') == '1'
-
-        def new_tab():
-            first = processes()
-            assert set(first) == {'host', 'page0'}
-            tap(find('标签页'))
-            tap(find('新建标签页'))
-            find('·  Mini Browser', 120)
-            now = processes()
-            assert now == dict(first, page1=now['page1'])
-            return now
 
         def switch_and_check(number, expected):
             tap(find('标签页'))
@@ -1523,6 +1552,7 @@ try:
                 visit('http://127.0.0.1:8767/reader/book')
                 find('·  Chapter-OK', 35, stop='Chapter-error-')
                 assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/reader/next'
+            reader_profile()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage':

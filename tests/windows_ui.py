@@ -256,6 +256,7 @@ class Page(BaseHTTPRequestHandler):
 
 if sys.argv[2:] == ['preferences']:
     import preferences
+    import preference_profile
     with page_directory() as temp, preferences.site() as server:
         app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                env=dict(os.environ, LOCALAPPDATA=temp))
@@ -279,6 +280,40 @@ if sys.argv[2:] == ['preferences']:
             if app.poll() is None:
                 app.kill()
                 app.wait(timeout=10)
+    with page_directory() as temp, preference_profile.site() as server:
+        for steps in preference_profile.launches:
+            app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
+                                   env=dict(os.environ, LOCALAPPDATA=temp))
+            try:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first renderer', visible_page)
+                for step in steps:
+                    if step == 'new':
+                        post(user.GetDlgItem(main, 111), BM_CLICK)
+                        wait('new tab', lambda: '新标签页' in text(main))
+                        assert wait('second renderer', visible_page) != first
+                    elif step in ('cancel', 'confirm'):
+                        post(main, 0x111, 250)
+                        dialog = find(None, '#32770', '网站数据 · 本机存储')
+                        post(find(dialog, 'Button', '清除持久 Cookie'), BM_CLICK)
+                        prompt = find(None, '#32770', '清除所有网站的持久 Cookie')
+                        post(user.GetDlgItem(prompt, 7 if step == 'cancel' else IDYES), BM_CLICK)
+                        wait('answer', lambda: user.IsWindowEnabled(dialog))
+                        post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
+                        wait('manager closed', lambda: user.IsWindowEnabled(main))
+                    else:
+                        url = f'http://127.0.0.1:{server.server_port}/layout/{step}'
+                        assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                        post(field, WM_KEYDOWN, 13)
+                        wait('layout '+step, lambda: 'Layout-'+step in text(main) or 'Layout-error-' in text(main))
+                        assert 'Layout-'+step in text(main) and text(field) == url, ascii(text(main))
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+            finally:
+                if app.poll() is None:
+                    app.kill()
+                    app.wait(timeout=10)
     sys.exit(0)
 
 
