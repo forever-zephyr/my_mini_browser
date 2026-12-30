@@ -10,6 +10,24 @@ permissions:
   actions: read
   contents: read
 jobs:
+  windows-client:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: bash ci/install-oci.sh client
+      - name: Check the Windows client against an isolated OCI image layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ci/inputs
+          oras push --oci-layout layout:inputs windows.tsv
+          oras pull --oci-layout -o restored layout:inputs
+          cmp windows.tsv restored/windows.tsv
   registry:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -31,7 +49,7 @@ jobs:
         run: python3 tests/kernel_store.py "$TARGET"
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main'
-    needs: registry
+    needs: [registry, windows-client]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:

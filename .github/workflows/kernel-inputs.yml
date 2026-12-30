@@ -1,6 +1,12 @@
 name: Preserve verified MiniBlink build inputs
 on:
   workflow_dispatch:
+    inputs:
+      source:
+        description: Renew from Actions, explicitly recover from the private registry, or check the original builds
+        type: choice
+        options: [auto, hub, original]
+        default: auto
 permissions:
   actions: read
   contents: read
@@ -17,12 +23,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify provenance and renew original ZIPs from a matching archive or source runs
+      - if: inputs.source == 'hub'
+        run: bash ci/install-oci.sh client
+      - name: Verify provenance and renew the original ZIPs
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
+          SOURCE: ${{ inputs.source }}
+          DOCKERHUB_USERNAME: ${{ inputs.source == 'hub' && secrets.DOCKERHUB_USERNAME || '' }}
+          DOCKERHUB_TOKEN: ${{ inputs.source == 'hub' && secrets.DOCKERHUB_TOKEN || '' }}
         run: |
-          python3 ci/kernel_store.py restore "$TARGET"
+          python3 ci/kernel_store.py restore "$TARGET" --source "$SOURCE"
           echo "key=$(python3 ci/kernel_inputs.py key "$TARGET")" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
