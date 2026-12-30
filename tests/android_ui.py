@@ -932,19 +932,31 @@ def reader_profile():
             for step in steps:
                 if step == 'new':
                     new_tab()
-                elif step in ('cancel', 'confirm'):
+                elif step in ('cancel', 'confirm', 'scope-cancel', 'scope-confirm'):
                     tap(find('菜单'))
                     tap(find('网站数据', button=True))
                     # The API 34 dialog theme uppercases Latin button text.
-                    tap(find('清除持久 COOKIE…', button=True))
-                    find('清除所有网站的持久 Cookie')
-                    tap(find('取消' if step == 'cancel' else '清除数据', button=True))
-                    if step == 'confirm':
-                        find('网站数据 · 本机存储')
+                    tap(find('持久 COOKIE', button=True))
+                    find('网站数据 · 持久 Cookie')
+                    if step.startswith('scope-'):
+                        find('localhost  ·  1 条（仅此主机）')
+                        tap(find('127.0.0.1  ·  2 条（仅此主机）'))
+                        find('清除所选范围的持久 Cookie')
+                        find('127.0.0.1（仅此主机）')
+                    else:
+                        tap(find('全部清除…', button=True))
+                        find('清除所有网站的持久 Cookie')
+                    tap(find('取消' if step.endswith('cancel') else '清除数据', button=True))
+                    if step.endswith('confirm'):
+                        find('网站数据 · 持久 Cookie')
+                        if step == 'scope-confirm':
+                            find('localhost  ·  1 条（仅此主机）', stop='127.0.0.1  ·  2 条')
+                        else:
+                            find('暂无持久 Cookie')
                         tap(find('关闭', button=True))
                     find('·  Layout-')
                 else:
-                    url = 'http://127.0.0.1:8767/layout/'+step
+                    url = f'http://{preference_profile.host(step)}:8767/layout/{step}'
                     visit(url)
                     find('·  Layout-'+step, 35, stop='Layout-error-')
                     assert find('android.widget.EditText').get('text') == url

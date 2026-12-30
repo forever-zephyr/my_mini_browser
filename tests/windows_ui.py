@@ -575,17 +575,41 @@ if sys.argv[2:] == ['preferences']:
                         post(user.GetDlgItem(main, 111), BM_CLICK)
                         wait('new tab', lambda: '新标签页' in text(main))
                         assert wait('second renderer', visible_page) != first
-                    elif step in ('cancel', 'confirm'):
+                    elif step in ('cancel', 'confirm', 'scope-cancel', 'scope-confirm'):
                         post(main, 0x111, 250)
                         dialog = find(None, '#32770', '网站数据 · 本机存储')
-                        post(find(dialog, 'Button', '清除持久 Cookie'), BM_CLICK)
-                        prompt = find(None, '#32770', '清除所有网站的持久 Cookie')
-                        post(user.GetDlgItem(prompt, 7 if step == 'cancel' else IDYES), BM_CLICK)
+                        if step.startswith('scope-'):
+                            post(find(dialog, 'Button', '查看持久 Cookie'), BM_CLICK)
+                            assert find(None, '#32770', '网站数据 · 持久 Cookie') == dialog
+                            box = find(dialog, 'ListBox', '')
+                            def scopes():
+                                buf = ct.create_unicode_buffer(1024)
+                                count = send(box, 0x18B, 0, buf)
+                                assert count <= 2
+                                labels = []
+                                for i in range(count):
+                                    assert 0 < send(box, 0x189, i, buf) < len(buf)
+                                    labels.append(buf.value)
+                                return labels
+                            expected = ['127.0.0.1  ·  2 条（仅此主机）', 'localhost  ·  1 条（仅此主机）']
+                            assert scopes() == expected
+                            post(find(dialog, 'Button', '清除所选'), BM_CLICK)
+                            prompt = find(None, '#32770', '清除所选范围的持久 Cookie')
+                            find(prompt, 'Static', '127.0.0.1（仅此主机）')
+                        else:
+                            post(find(dialog, 'Button', '清除全部持久 Cookie'), BM_CLICK)
+                            prompt = find(None, '#32770', '清除所有网站的持久 Cookie')
+                        post(user.GetDlgItem(prompt, 7 if step.endswith('cancel') else IDYES), BM_CLICK)
                         wait('answer', lambda: user.IsWindowEnabled(dialog))
+                        if step.startswith('scope-'):
+                            wait('scope list refresh', lambda: scopes() == (expected if step.endswith('cancel') else expected[1:]))
+                            jar = root/'persistent.cookies'
+                            assert low_label(jar) and website_grants(jar) == 1
+                            print('Cookie selection and restricted file permissions verified', step, flush=True)
                         post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
                         wait('manager closed', lambda: user.IsWindowEnabled(main))
                     else:
-                        url = f'http://127.0.0.1:{server.server_port}/layout/{step}'
+                        url = f'http://{preference_profile.host(step)}:{server.server_port}/layout/{step}'
                         assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
                         post(field, WM_KEYDOWN, 13)
                         wait('layout '+step, lambda: 'Layout-'+step in text(main) or 'Layout-error-' in text(main))

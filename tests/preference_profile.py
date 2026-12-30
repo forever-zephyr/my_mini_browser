@@ -15,6 +15,8 @@ theme = 'reader_theme=sand'
 font = 'reader_font=larger'
 temporary = 'reader_preview=open'
 both = sorted([theme, font])
+alternate = 'reader_theme=ink'
+changed = 'reader_theme=ocean'
 keep = '; Max-Age=600'
 remove = '; Max-Age=0'
 
@@ -38,7 +40,17 @@ steps = {
     'short': ([], [theme+'; Max-Age=3'], [], None),
     'left': ([], [], [theme+keep], [theme]),
     'right': ([], [], [font+keep], [font]),
+    'other-save': ([], [alternate+keep], [], [alternate]),
+    'other-check': ([alternate], [], [], [alternate]),
+    'other-change': ([alternate], [], [changed+keep], [changed]),
+    'other-changed': ([changed], [], [], [changed]),
+    'other-forget': ([changed], ['reader_theme='+remove], [], []),
+    'other-empty': ([], [], [], []),
 }
+
+
+def host(stage):
+    return 'localhost' if stage.startswith('other-') else '127.0.0.1'
 
 
 class Reader(BaseHTTPRequestHandler):
@@ -49,7 +61,7 @@ class Reader(BaseHTTPRequestHandler):
         expected, updates, writes, result = steps[stage]
         actual = sorted(item.strip() for header in self.headers.get_all('Cookie', [])
                         for item in header.split(';') if item.strip().startswith('reader_'))
-        valid = actual == sorted(expected)
+        valid = actual == sorted(expected) and self.headers['Host'].split(':')[0] == host(stage)
         self.server.observed.append((stage, valid))
         print('Reader profile', stage, 'request matches', valid, 'count', len(actual), flush=True)
         if stage in ('left', 'right'):
@@ -97,7 +109,9 @@ def site():
 # choices while the temporary preview belongs only to the original process.
 launches = [('save', 'new', 'check'), ('reopen', 'forget'), ('empty', 'save'),
             ('preview', 'cancel', 'kept', 'confirm', 'cleared'), ('empty', 'server'),
-            ('remaining', 'reset'), ('empty',)]
+            ('remaining', 'reset'), ('empty',), ('save', 'other-save'),
+            ('other-check', 'preview', 'scope-cancel', 'kept', 'scope-confirm', 'cleared', 'other-change'),
+            ('empty', 'other-changed', 'other-forget'), ('other-empty',)]
 
 
 def cli(binary):
@@ -109,7 +123,7 @@ def cli(binary):
             if stage == 'clear':
                 args += ['--clear-persistent-cookies']
             else:
-                args += ['--title', '--timeout', '40', f'http://127.0.0.1:{server.server_port}/layout/{stage}']
+                args += ['--title', '--timeout', '40', f'http://{host(stage)}:{server.server_port}/layout/{stage}']
             process = run(args, cwd=root, env=dict(os.environ, HOME=root, XDG_CONFIG_HOME=root),
                           timeout=55, stdout=-1, text=True)
             assert process.returncode == 0, (stage, process.returncode)
@@ -142,6 +156,25 @@ def cli(binary):
         visit('remaining')
         visit('reset')
         visit('empty')
+        def manage(*args):
+            result = run([binary, '--config', Path(root, 'first', 'profile.mmb'), *args],
+                         cwd=root, timeout=15, check=True, capture_output=True, text=True)
+            assert 'reader_' not in result.stdout+result.stderr
+            return result.stdout
+        visit('save')
+        visit('other-save')
+        assert manage('--cookie-scopes') == '127.0.0.1\t2\nlocalhost\t1\n'
+        visit('other-check')
+        visit('check')
+        assert not manage('--clear-cookie-scope', '127.0.0.1')
+        assert manage('--cookie-scopes') == 'localhost\t1\n'
+        visit('empty')
+        visit('other-change')
+        visit('other-changed')
+        visit('other-forget')
+        visit('other-empty')
+        assert not manage('--cookie-scopes')
+        print('Two-host persistent preferences independently cleared, updated and reopened', flush=True)
         # Verify natural expiry independently of explicit Max-Age=0 removal.
         assert not synthetic.exists()
         visit('short')
