@@ -226,6 +226,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 更换 MiniBlink 版本、V8 快照、公共 ABI、基础编译选项或依赖时，应全量重建受影响的基线并复核 [输入清单](ci/inputs/)。`rebuild` 只重编基线之上的适配代码。Windows 原有完整构建和单分片修复入口保留，填写 `snapshot_run` 时使用下面的运行号参数。
 
+#### 构建前检查可复用的内核
+
+在 `main` 手动运行[内核指纹与归档检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-readiness.yml)。各平台使用与构建相同的工具链计算指纹。打开运行摘要，可看到只使用 Actions 归档时能否复用链接包、是否需要从基线重编，以及各份文件的到期时间（UTC）。
+
+- `Current fingerprint` 对应当前代码和工具链可匹配的构建。`Reviewed build` 对应 Git 中选定的构建。同一指纹可能有多次构建，请按运行号区分。
+- `Inputs for first upload with pinned` 显示 `present` 时，Actions 中仍有选定构建的链接包、校验记录和对应基线。若显示 `incomplete`，可按表中缺失的项目决定需要重新生成链接包还是恢复基线。
+- 检查只读取 Actions 元数据和小型校验记录。它显示 Docker Hub 令牌是否已配置和自动发布开关状态，不连接 Docker Hub，也不下载内核。实际构建和上传仍会逐包核对摘要。需要确认远端副本时，请用下文的私有仓库只读检查。
+
+[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认提交 `46d910d` 的指纹均匹配已复核的构建。链接包在北京时间 2027-01-13 23:24 至 23:27 之间到期。[实际恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)也选用了预检列出的[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)，预计于北京时间 2027-01-29 21:00 前后到期。多份归档并存时，在查询返回的候选中优先选择到期最晚且来源核验通过的副本。
+
 #### 可选的 Docker Hub 私有仓库
 
 1. 预先创建私有仓库 `foreverzephyr/my-mini-browser-kernel`。在 [Actions Secrets](https://github.com/forever-zephyr/my_mini_browser/settings/secrets/actions) 保存新建的 `DOCKERHUB_TOKEN`，上传需要读写权限，不需要删除权限。`DOCKERHUB_USERNAME` 默认取 `foreverzephyr`。不要将令牌写入代码、日志或工作流输入。

@@ -16,6 +16,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
 - **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
+- **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，分别列出匹配构建、已复核构建和基线的保留时间。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。手动导入在选定的成功构建内核对原始记录与链接包，同一指纹后来产生新包也可复核旧包。
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。已在临时 OCI 仓库验证。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
@@ -90,6 +91,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认当前工具链和源码仍可使用已复核的三个链接包。[临时 OCI 仓库恢复和故障回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)通过，实际使用的 84 份基线 ZIP 与预检所列归档一致。未向 Docker Hub 上传。
 - 2026-12-31　Windows `5bfd6b9` 与 Android `c9d44c0` 复用已有内核，增加[导航前的草稿保护](README.md#网站数据未保存)。对照旧开发包，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52803160710) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52803162575)在用户取消或选择重试后均未额外加载文档。确认期间即使网页后退再前进，回到同一网址，原来的刷新确认也已失效。[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52802522032)通过，Android 清单和 ARM64 库摘要不变。
 - 2026-12-31　[三端内核恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)在临时 OCI 仓库校验三份链接包和 84 份基线 ZIP。回读期间禁止上传和访问 Actions 归档，另验仓库不可达时的自动回退。Docker Hub 未发布。
 - 2026-12-31　[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798093298)在仅剩约 4 MiB 时先后两次保存失败，旧稿摘要未变。释放空间后原页补写成功，重启读回完整内容。共享测试页还通过了 Android [配额](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798170490)与[关闭保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798191673)、[Windows NTFS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798174960) 和 [Linux 配额与并发](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798172553)回归。
