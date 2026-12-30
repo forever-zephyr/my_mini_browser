@@ -47,6 +47,9 @@ def verify_network(path):
     if not any("BindDomStorage@DomStorageProviderImpl" in line and "boundary-12.obj" in line for line in table):
         sys.exit(f"Missing updated website data provider in {path}")
     print("Website data provider from boundary-12.obj:", path, flush=True)
+    if not any("setCookiesFromDOM@WebCookieJarImpl" in line and "boundary-13.obj" in line for line in table):
+        sys.exit(f"Missing updated DOM cookie writer in {path}")
+    print("DOM cookie writer from boundary-13.obj:", path, flush=True)
     if path.name == "MyMiniBrowser.exe":
         if not any(" mmbPageVisible " in line and "boundary-1.obj" in line for line in table):
             sys.exit("Missing GUI page visibility bridge")
@@ -55,7 +58,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(13)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(14)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

@@ -6,6 +6,7 @@ def prepare_browser_sources(root, *, gui=True):
     from websocket_transport import prepare
     from pipe_wait import prepare as prepare_pipe_wait
     from site_data import prepare as prepare_site_data
+    from cookie_adapter import prepare as prepare_cookies
     files = remove_debug_bridge(root)
     view = root / "content/browser/MbWebview.cpp"
     # The pinned fork uses the profile factor for both layout and visual
@@ -45,7 +46,7 @@ def prepare_browser_sources(root, *, gui=True):
     body = setup.replace(marker, marker + early) + cross.removeprefix(b"    ").rstrip()
     path.write_bytes(src[:start] + body + src[end:])
     return (*files, name, prepare_history_controller(root), prepare(root), *prepare_pipe_wait(root),
-            prepare_site_data(root))
+            prepare_site_data(root), prepare_cookies(root))
 
 
 def prepare_history_controller(root):
