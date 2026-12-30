@@ -37,6 +37,7 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
+            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;": True, "requestNavigation": True, "navigationRevision": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
             "仍然关闭": True, "仍然退出": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
