@@ -309,13 +309,18 @@ API jbyteArray JNICALL NAME(siteData)(JNIEnv* env,jclass,jbyteArray folder,jbyte
 } catch (const std::exception& ex) { fail(env,ex); return nullptr; }
 
 API jbyteArray JNICALL NAME(settings)(JNIEnv* env, jclass, jbyteArray folder, jint op, jbyteArray input,
-                                               jbyteArray user, jbyteArray password) try {
+                                      jbyteArray user, jbyteArray password, jbyteArray certificate) try {
     const auto dir = from(env, folder);
     const auto path = mini::fs::path(dir) / "profile.mmb";
     const auto data = from(env, input);
     if (op == 1) mini::import_profile(path, data);
     if (op == 2 || op == 3) {
         mini::DavEndpoint remote{data, from(env, user), from(env, password), dir + "/roots.pem"};
+        if (certificate) {
+            remote.ca_pem=from(env,certificate);
+            if (remote.ca_pem.empty()) throw std::runtime_error("WebDAV: empty CA certificate");
+            remote.ca_file.clear();
+        }
         if (op == 2) mini::pull_profile(path, remote);
         else {
             if (!mini::fs::exists(path)) mini::replace_file(path, mini::Settings{}.encode());

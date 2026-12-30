@@ -29,7 +29,7 @@ public final class Browser extends Activity {
     static native byte[][] status();
     static native byte[] address(byte[] text);
     static native boolean attachment(long token,int fd);
-    private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass);
+    private static native byte[] settings(byte[] dir,int op,byte[] data,byte[] user,byte[] pass,byte[] ca);
     private static native byte[] siteData(byte[] dir,byte[] origin,boolean clearCookies);
     private static final ExecutorService files=Executors.newSingleThreadExecutor();
     private static final AtomicBoolean started=new AtomicBoolean();
@@ -37,7 +37,8 @@ public final class Browser extends Activity {
     private static volatile boolean rootsReady;
     private Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
-    private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73;
+    private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
+    private DavForm dav;
     private long dialogOffer, pickerOffer;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -221,6 +222,7 @@ public final class Browser extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        if (dav!=null) dav.dialog.dismiss();
         if (!isChangingConfigurations()) pages.close();
         super.onDestroy();
     }
@@ -753,24 +755,125 @@ public final class Browser extends Activity {
     }
     private void sync(int op) {
         if (!attached) { notice("内核正在启动"); return; }
-        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(20),dp(8),dp(20),dp(8));
-        EditText url=field("https://…/profile.mmb",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        EditText user=field("用户名",InputType.TYPE_CLASS_TEXT);
-        EditText pass=field("密码，仅本次使用",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        form.addView(url); form.addView(user); form.addView(pass);
-        new AlertDialog.Builder(this).setTitle(op==2?"拉取 WebDAV 配置":"推送 WebDAV 配置")
-            .setView(form).setNegativeButton("取消",null).setPositiveButton("同步",(d,k)->{
-                byte[] secret=utf(pass.getText().toString());
-                pass.getText().clear(); update(op,utf(url.getText().toString()),utf(user.getText().toString()),secret);
-            }).show();
+        if (dav==null) dav=new DavForm(op);
+    }
+    // This form owns the selected public CA. No saved state, persisted URI
+    // permission, page service or global root file receives it.
+    private final class DavForm {
+        final AlertDialog dialog;
+        final TextView source=new TextView(Browser.this);
+        final Button choose,submit;
+        AlertDialog preview;
+        DavCertificate selected;
+        boolean picking;
+
+        DavForm(int op) {
+            LinearLayout form=new LinearLayout(Browser.this);
+            form.setOrientation(LinearLayout.VERTICAL);
+            form.setPadding(dp(20),dp(8),dp(20),dp(8));
+            EditText url=field("https://…/profile.mmb",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+            EditText user=field("用户名",InputType.TYPE_CLASS_TEXT);
+            EditText pass=field("密码，仅本次使用",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            form.addView(url); form.addView(user); form.addView(pass);
+            source.setTextSize(14); source.setTextColor(TEAL);
+            source.setPadding(dp(4),dp(10),dp(4),dp(4));
+            form.addView(source);
+            ScrollView scroll=new ScrollView(Browser.this);
+            scroll.addView(form);
+            dialog=new AlertDialog.Builder(Browser.this).setTitle(op==2?"拉取 WebDAV 配置":"推送 WebDAV 配置")
+                .setView(scroll).setNegativeButton("取消",null).setNeutralButton("选择 CA 证书",null)
+                .setPositiveButton("同步",(d,k)->{
+                    byte[] secret=utf(pass.getText().toString());
+                    pass.getText().clear();
+                    update(op,utf(url.getText().toString()),utf(user.getText().toString()),secret,
+                           selected==null?null:selected.pem);
+                }).create();
+            dialog.setOnDismissListener(d->{
+                pass.getText().clear();
+                if(preview!=null) preview.dismiss();
+                selected=null;
+                if(dav==this) dav=null;
+            });
+            dialog.show();
+            choose=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            submit=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            choose.setOnClickListener(v->{
+                if(selected!=null) { select(null); return; }
+                Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                picking=true;
+                try { startActivityForResult(intent,DAV_CA); }
+                catch(ActivityNotFoundException e) {
+                    picking=false;
+                    notice("系统没有文件选择器");
+                }
+            });
+            select(null);
+        }
+        void select(DavCertificate ca) {
+            selected=ca;
+            choose.setText(ca==null?"选择 CA 证书":"恢复系统证书");
+            source.setText(ca==null?"使用系统证书":"仅本次使用所选 CA · "+ca.fingerprint.substring(0,8));
+        }
+        void picked(Uri uri) {
+            if(!picking) return;
+            picking=false;
+            if(uri==null) return;
+            choose.setEnabled(false); submit.setEnabled(false);
+            source.setText("正在读取证书…");
+            files.execute(()->{
+                try {
+                    if(!"content".equals(uri.getScheme())) throw new IOException();
+                    DavCertificate ca;
+                    try(InputStream input=getContentResolver().openInputStream(uri)) {
+                        ca=DavCertificate.read(input);
+                    }
+                    ui.post(()->confirmCertificate(ca));
+                } catch(Exception e) { ui.post(()->confirmCertificate(null)); }
+            });
+        }
+        void confirmCertificate(DavCertificate ca) {
+            if(isDestroyed() || isFinishing() || dav!=this || !dialog.isShowing()) return;
+            select(null);
+            choose.setEnabled(true); submit.setEnabled(true);
+            AlertDialog.Builder prompt=new AlertDialog.Builder(Browser.this);
+            if(ca==null) {
+                prompt.setTitle("无法使用此证书")
+                    .setMessage("请选择单张有效的 X.509 CA 证书，支持 PEM 或 DER 格式，最大 64 KiB。")
+                    .setPositiveButton("返回",null);
+            } else {
+                prompt.setTitle("核对 WebDAV 证书")
+                    .setMessage("请向服务管理员核对 SHA-256 指纹。\n\n"+ca.fingerprint+
+                        "\n\n本次同步只信任此 CA。网页和以后的同步仍使用系统证书。")
+                    .setNegativeButton("取消",null)
+                    .setPositiveButton("仅本次使用",(d,k)->select(ca));
+            }
+            preview=prompt.show();
+            preview.setOnDismissListener(d->preview=null);
+        }
     }
     private void update(int op,byte[] input,byte[] user,byte[] password) {
+        update(op,input,user,password,null);
+    }
+    private void update(int op,byte[] input,byte[] user,byte[] password,byte[] ca) {
         files.execute(()->{
-            try { apply(op,settings(dir,op,input,user,password)); }
-            catch(Exception e) { report(e); }
+            try { apply(op,settings(dir,op,input,user,password,ca)); }
+            catch(Exception e) {
+                if(op==2 || op==3) ui.post(()->syncError(e));
+                else report(e);
+            }
             finally { if(password!=null) Arrays.fill(password,(byte)0); }
         });
+    }
+    private void syncError(Exception e) {
+        if(isDestroyed() || isFinishing()) return;
+        String reason=e instanceof IllegalArgumentException?e.getMessage():"文件读写失败";
+        if("WebDAV: TLS certificate verification failed".equals(reason))
+            reason="服务器证书验证失败。请检查网址、服务器证书和本次选择的 CA。";
+        else if(reason!=null && reason.startsWith("WebDAV conflict"))
+            reason="远端配置已变化。请先导出本机配置，再拉取远端版本。";
+        new AlertDialog.Builder(this).setTitle("WebDAV 同步失败").setMessage(reason)
+            .setPositiveButton("关闭",null).show();
     }
     private void apply(int op,byte[] data) {
         String[] lines=new String(data,UTF_8).split("\n");
@@ -793,6 +896,10 @@ public final class Browser extends Activity {
     }
     @Override protected void onActivityResult(int op,int result,Intent intent) {
         super.onActivityResult(op,result,intent);
+        if (op==DAV_CA) {
+            if(dav!=null) dav.picked(result==RESULT_OK && intent!=null?intent.getData():null);
+            return;
+        }
         if (op==DOWNLOAD) {
             long token=pickerOffer;
             pickerOffer=0;
@@ -829,9 +936,9 @@ public final class Browser extends Activity {
                             buf.write(block,0,n);
                         }
                     }
-                    apply(1,settings(dir,1,buf.toByteArray(),null,null));
+                    apply(1,settings(dir,1,buf.toByteArray(),null,null,null));
                 } else {
-                    byte[] profile=settings(dir,0,null,null,null);
+                    byte[] profile=settings(dir,0,null,null,null,null);
                     try(OutputStream out=resolver.openOutputStream(uri,"wt")) {
                         if (out==null) throw new IOException();
                         out.write(profile);
