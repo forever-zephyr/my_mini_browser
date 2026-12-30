@@ -96,9 +96,11 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52852210682](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852210682)曾复核 [Windows `eddf407`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448)、[Linux `2fb2c0a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) 和 [Android `2779fb4`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146) 上一批开发包。登录 GitHub 后可[下载上一批复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852210682/artifacts/18282274855)，SHA-256 为 `0658882b0fae041c38f4434ac244a48497669b52e40978fc8ad52d13ba0eeadf`，预计北京时间 2027-01-30 06:24 到期。
+[运行 52858128350](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52858128350)复核了 [Windows `eddf407`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448)、[Linux `2fb2c0a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) 和 [Android `9136c3a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856266118) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52858128350/artifacts/18285447672)，SHA-256 为 `13da75f531f3d85b00005d83440bc41ba221f5d0235a331780d81b71ec0ab3b7`，预计北京时间 2027-01-30 07:04 到期。
 
 [Android 安装版本 8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857116488) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`UploadSelection`、`Pages$Selection`、`Pages$DocumentRead`、`Browser$SystemRoots` 七个类名、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile` 方法名和“选择文件上传”“取消读取”“重新提交表单？”提示、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+
+复核记录确认 Android 的重编清单包含[页面证书补丁](ci/android_page_trust.py)涉及的三个源码文件。剥离符号前的清单中各有一个 `mmbPageTrust` 和 `Browser.shareReadOnly` 定义。普通 APK 中的原生库含 `mini-readonly` 标记，未检出 `MMB_CA_FILE` 和 `roots.pem` 字符串。DEX 保留[清理旧文件](android/Browser.java)使用的两个文件名。
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
