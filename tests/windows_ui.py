@@ -796,7 +796,12 @@ with page_directory() as temp:
         dialog = find(None, '#32770', 'My Mini Browser')
         find(dialog, 'Static', 'MMB_CA_FILE')
         assert not windows(None, 'MiniBrowserHost')
-        post(user.GetDlgItem(dialog, IDOK), BM_CLICK)
+        # Unlike the file chooser, the single-button message box can expose
+        # a different button ID. Scope the lookup to this process and dialog.
+        button, = wait('certificate error button', lambda: windows(dialog, 'Button'))
+        assert user.IsWindowEnabled(button) and text(button)
+        print('Win32 certificate error button ID', user.GetDlgCtrlID(button), flush=True)
+        post(button, BM_CLICK)
         assert app.wait(timeout=10) == 10
     finally:
         if app.poll() is None:
