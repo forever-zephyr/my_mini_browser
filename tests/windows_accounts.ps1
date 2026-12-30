@@ -138,14 +138,27 @@ try {
     # The same OWNER RIGHTS entry should no longer be accepted when the
     # file belongs to the other account. Keep the grant list identical.
     $metadata = Join-Path $existing 'settings.mmb.dav'
-    $originalMetadata = (Get-Acl -LiteralPath $metadata).Sddl
+    # Compare two descriptors produced by the same owner-setting operation.
+    # Confirm the ACL itself stays identical across both owner changes.
+    icacls.exe $metadata /setowner "*$($accounts['b'].SID)" | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot initialize the test file owner' }
+    $originalMetadata = Get-Acl -LiteralPath $metadata
+    $access = [Security.AccessControl.AccessControlSections]::Access
+    $identity = [Security.Principal.SecurityIdentifier]
+    $originalAccess = $originalMetadata.GetSecurityDescriptorSddlForm($access)
     icacls.exe $metadata /setowner "*$($accounts['a'].SID)" | Out-Null
-    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $metadata).GetOwner([Security.Principal.SecurityIdentifier]) -ne $accounts['a'].SID) {
+    $foreign = Get-Acl -LiteralPath $metadata
+    if ($LASTEXITCODE -or $foreign.GetOwner($identity) -ne $accounts['a'].SID) {
         throw 'Cannot set a different owner on the disposable file'
+    }
+    if ($foreign.GetSecurityDescriptorSddlForm($access) -cne $originalAccess) {
+        throw 'Changing the owner also changed access rules'
     }
     Test-SharedProfile 'OWNER RIGHTS with a different actual owner'
     icacls.exe $metadata /setowner "*$($accounts['b'].SID)" | Out-Null
-    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $metadata).Sddl -ne $originalMetadata) {
+    $restored = Get-Acl -LiteralPath $metadata
+    Write-Host 'Metadata restore status' $LASTEXITCODE 'owner' ($restored.GetOwner($identity) -eq $accounts['b'].SID) 'group' ($restored.GetGroup($identity) -eq $originalMetadata.GetGroup($identity)) 'ACL' ($restored.GetSecurityDescriptorSddlForm($access) -ceq $originalAccess)
+    if ($LASTEXITCODE -or $restored.Sddl -cne $originalMetadata.Sddl) {
         throw 'Cannot restore the original owner on the disposable file'
     }
     $savedSettings = Get-ProfileSnapshot
