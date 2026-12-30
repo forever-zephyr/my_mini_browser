@@ -956,6 +956,12 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
                     main = find(None, 'MiniBrowserHost', '新标签页')
                     field = find(main, 'Edit', '')
                     first = wait('first renderer', visible_page)
+                    if stage == 'seed':
+                        lock = folder/'.mmb-data.lock'
+                        print('NTFS lock and directory labels and grants',
+                              [(low_label(p), website_grants(p)) for p in (lock, folder)], flush=True)
+                        subprocess.run([Path('volume-check.exe').resolve()], cwd=temp,
+                                       env=dict(os.environ, LOCALAPPDATA=temp), check=True, timeout=20)
                     if stage == 'large':
                         path, = folder.glob('*.localsto')
                         before, files = path.read_bytes(), set(folder.iterdir())
