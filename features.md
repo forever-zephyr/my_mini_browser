@@ -84,6 +84,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[复核 52776439247](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52776439247)核对当前三端开发包和文件摘要、APK 内部文件、Linux 与 Android 原生导航函数、76 份编译清单和 41 份去重文件头声明。[跨提交复用](README.md#内核缓存实测)在 Windows、Linux、Android 各节省 5 分 29 秒、1 分 57 秒、3 分 31 秒。本次使用 Actions 归档。
+- 2026-12-30　`462416a` 在[导航回归](README.md#顶层导航和-samesite)中增加临时记录的策略切换，并核对仅改变 SameSite 后重启读到的结果。三端各通过 25 次请求，Linux 另通过 25 次使用隔离 DNS 和临时证书的请求。
 - 2026-12-30　`d8e9db3` 更新[三端链接包记录](ci/inputs/)。[临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775275201)核对每个指定运行的独立记录，验证禁用归档读取后的恢复。私有 Docker Hub 上传未执行。
 - 2026-12-30　`930f876` 实现[顶层导航的 SameSite 规则](README.md#顶层导航和-samesite)，`d730c91` 修正新版文件测试中三个主机范围的预期数量。三端均通过 21 次导航和 35 次嵌入请求，Linux 另验证 HTTPS、子域和旧文件迁移。
 - 2026-12-30　提交 `0505a46` 固定了 `0e558ec` 三端成功构建的链接包记录。[按记录导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769699531)逐项比对了原构建记录，三端均在临时仓库恢复成功。另三次 [Actions 归档复用](README.md#内核缓存实测)跳过适配代码编译，重链及平台验证均通过。尚未向 Docker Hub 发布。
