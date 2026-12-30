@@ -41,7 +41,7 @@ void check_ip_rules() {
     std::puts("IPv4, IPv6, mapped address, partial prefix and worker rule checks passed");
 }
 
-void check_sockets() {
+void check_sockets(int expected) {
     auto listener=[](int type,sockaddr_in& address) {
         int fd=socket(AF_INET,type,0);
         address.sin_family=AF_INET;
@@ -63,8 +63,8 @@ void check_sockets() {
         assert(before>=0 && sendto(before,"u",1,0,reinterpret_cast<sockaddr*>(&datagram),sizeof(datagram))==1);
         close(before);
         mini::TcpPorts ports;
-        ports.set(ntohs(stream.sin_port));
-        assert(worker::restrict_page(ports)>=4);
+        if (expected>=4) ports.set(ntohs(stream.sin_port));
+        assert(worker::restrict_page(ports)==expected);
         worker::tcp_only();
         auto denied=[] {
             for (int domain:{AF_INET,AF_INET6}) {
@@ -103,7 +103,7 @@ void check_sockets() {
     std::puts("TCP-only page and new thread denied IPv4 and IPv6 datagrams, TCP and local socket pair verified");
 }
 
-void check_scope() {
+void check_scope(int expected) {
     sockaddr_un addr{};
     addr.sun_family=AF_UNIX;
     std::snprintf(addr.sun_path+1,sizeof(addr.sun_path)-1,"mmb-test-%d",getpid());
@@ -116,34 +116,48 @@ void check_scope() {
         int status=0;
         assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
         close(listener);
-        std::puts("TCP bind, abstract Unix connect and signal scope verified before and after Landlock");
+        std::printf("Verified TCP bind restriction=%d, Unix and signal scope=%d\n",expected>=4,expected>=6);
         return;
     }
     close(listener);
     for (bool restricted:{false,true}) {
-        if (restricted) assert(worker::restrict_page({})>=6);
+        if (restricted) assert(worker::restrict_page({})==expected);
         int stream=socket(AF_INET,SOCK_STREAM,0);
         sockaddr_in local{};
         local.sin_family=AF_INET;
         local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
         assert(stream>=0);
         int rc=bind(stream,reinterpret_cast<sockaddr*>(&local),sizeof(local));
-        assert(restricted ? rc<0 && errno==EACCES : rc==0);
+        assert(restricted && expected>=4 ? rc<0 && errno==EACCES : rc==0);
         close(stream);
         int client=socket(AF_UNIX,SOCK_STREAM,0);
         assert(client>=0);
         rc=connect(client,reinterpret_cast<sockaddr*>(&addr),sizeof(addr));
-        assert(restricted ? rc<0 && errno==EPERM : rc==0);
+        assert(restricted && expected>=6 ? rc<0 && errno==EPERM : rc==0);
         close(client);
         // Signal zero checks permission without sending a signal.
         assert(!kill(getpid(),0));
         rc=kill(parent,0);
-        assert(restricted ? rc<0 && errno==EPERM : rc==0);
+        assert(restricted && expected>=6 ? rc<0 && errno==EPERM : rc==0);
     }
     _exit(0);
 }
 
-int main() {
+int main(int argc,char** argv) {
+    // Keep the native build gate at ABI 6+. The separate VM matrix names
+    // the exact expected syscall result, including both absence cases.
+    const int raw=syscall(SYS_landlock_create_ruleset,nullptr,0,LANDLOCK_CREATE_RULESET_VERSION);
+    const int error=raw<0 ? errno : 0;
+    if (argc==1) assert(raw>=6);
+    else {
+        assert(argc==2);
+        std::string wanted=argv[1];
+        if (wanted=="absent") assert(raw<0 && error==ENOSYS);
+        else if (wanted=="disabled") assert(raw<0 && error==EOPNOTSUPP);
+        else assert(raw>0 && std::to_string(raw)==wanted);
+    }
+    std::printf("Landlock syscall ABI=%d errno=%d\n",raw,error);
+    const int expected=raw>=3 ? raw : 0;
     check_ip_rules();
     assert(!mkdir("pages",0700) && !mkdir("fonts",0700));
     for (auto name:{"settings.mmb","output.bin","fonts/test.ttf","trust.pem"}) {
@@ -152,10 +166,16 @@ int main() {
     }
     assert(!setenv("MMB_STORAGE_DIR","pages",1) && !setenv("MMB_FONT_DIR","fonts",1));
     assert(!setenv("MMB_CA_FILE","trust.pem",1));
-    check_scope();
-    check_sockets();
+    check_scope(expected);
+    check_sockets(expected);
     int abi=worker::restrict_page({});
-    assert(abi>=3 && prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)==1);
+    assert(abi==expected && prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)==1);
+    if (!abi) {
+        int fd=open("settings.mmb",O_RDONLY);
+        assert(fd>=0 && !close(fd));
+        std::puts("Synthetic profile still readable in compatibility mode, no_new_privs set");
+        return 0;
+    }
     for (auto name:{"fonts/test.ttf","trust.pem"}) {
         char buf[6];
         int fd=open(name,O_RDONLY);

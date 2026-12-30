@@ -1,0 +1,40 @@
+name: Linux CLI on older kernels
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  guest:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: focal,    series: '5.4',  abi: absent }
+          - { suite: jammy,    series: '5.15', abi: '1' }
+          - { suite: bookworm, series: '6.1',  abi: '3' }
+          - { suite: noble,    series: '6.8',  abi: '4' }
+          - { suite: trixie,   series: '6.12', abi: '6' }
+          - { suite: noble,    series: '6.8',  abi: disabled }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch the reviewed compressed CLI and verify both digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tests/linux_guest/fetch.py
+      - name: Install the test VM tools on the disposable runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 cpio fonts-dejavu-core debian-archive-keyring
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - name: Boot the selected distribution kernel with only a loopback interface
+        env:
+          SUITE: ${{ matrix.suite }}
+          SERIES: ${{ matrix.series }}
+          EXPECTED: ${{ matrix.abi }}
+        run: bash tests/linux_guest/boot.sh
