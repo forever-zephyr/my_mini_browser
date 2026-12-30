@@ -1085,8 +1085,23 @@ def socket_exchange(tls=None):
 
 
 def dav_round_trip(root, endpoint, remote, port):
-    install_test_copy(root)
+    import hashlib
+    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
+    print('Android WebDAV installed unmodified development APK', flush=True)
     adb('reverse', 'tcp:8768', f'tcp:{port}')
+    pem = (root/'root.pem').read_bytes()
+    der = ssl.PEM_cert_to_DER_cert(pem.decode('ascii'))
+    fingerprint = hashlib.sha256(der).hexdigest().upper()
+    # Never copy either private key to the emulator.
+    documents = {'issuer.pem': pem, 'issuer.der': der, 'leaf.pem': (root/'server.pem').read_bytes(),
+                 'multiple.pem': pem+pem, 'large.pem': pem.ljust(65537, b' ')}
+    for name, data in documents.items():
+        local = root/name
+        local.write_bytes(data)
+        target = '/sdcard/Download/'+name
+        adb('push', str(local), target)
+        adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+            '-d', 'file://'+target)
     start()
     find('·  Mini Browser', 100)
     log = root / 'requests.log'
@@ -1100,19 +1115,56 @@ def dav_round_trip(root, endpoint, remote, port):
             tap(level)
             tap(find(str(new)))
 
-    def sync(status, pull=False):
-        before = len(log.read_text().splitlines())
+    def form(pull=False):
         tap(find('菜单'))
         tap(find('从 WebDAV 拉取' if pull else '推送到 WebDAV'))
         if pull:
             tap(find('继续', button=True))
         find('拉取 WebDAV 配置' if pull else '推送 WebDAV 配置')
-        for i, value in enumerate((url, endpoint['MMB_DAV_USER'], endpoint['MMB_DAV_PASSWORD'])):
+        find('使用系统证书', 15)
+
+    def select(name, action='accept'):
+        tap(find('选择 CA 证书', button=True))
+        try:
+            document = find(name, 6, picker=True)
+        except RuntimeError:
+            tap(find('Show roots', 10, picker=True))
+            tap(find('Downloads', 10, picker=True))
+            document = find(name, 20, picker=True)
+        tap(document)
+        if action == 'reject':
+            find('无法使用此证书', 15)
+            tap(find('返回', button=True))
+            find('使用系统证书')
+            print('Android WebDAV rejected certificate input', name, flush=True)
+            return
+        find('核对 WebDAV 证书', 20)
+        message = find('SHA-256', 10).get('text')
+        assert fingerprint in ''.join(message.split()), 'Displayed certificate fingerprint differs'
+        if action == 'cancel':
+            tap(find('取消', button=True))
+            find('使用系统证书')
+            return
+        tap(find('仅本次使用', button=True))
+        find('仅本次使用所选 CA · '+fingerprint[:8], 15)
+
+    def sync(status, pull=False, ca='issuer.pem', target=url):
+        before = len(log.read_text().splitlines())
+        form(pull)
+        if ca:
+            select(ca)
+        for i, value in enumerate((target, endpoint['MMB_DAV_USER'], endpoint['MMB_DAV_PASSWORD'])):
             tap(find('WebDAV form', 15, field=i))
             adb('shell', 'input', 'text', value)
             if i < 2:
                 assert find('WebDAV form', 15, field=i).get('text') == value
         tap(find('同步', button=True))
+        if status is None:
+            find('服务器证书验证失败', 35)
+            tap(find('关闭', button=True))
+            assert not any('/settings.mmb' in entry for entry in log.read_text().splitlines()[before:])
+            print('Android WebDAV rejected', 'wrong hostname' if ca else 'untrusted CA', flush=True)
+            return
         method = 'GET' if pull else 'PUT'
         expected = f'{method} /settings.mmb {status}'
         deadline = monotonic()+35
@@ -1120,17 +1172,42 @@ def dav_round_trip(root, endpoint, remote, port):
             requests = log.read_text().splitlines()[before:]
             if expected in requests:
                 print('Android WebDAV', expected, flush=True)
+                if status == 412:
+                    find('远端配置已变化', 15)
+                    tap(find('关闭', button=True))
                 # Apache can issue a weak ETag for a file younger than 1 s.
                 sleep(2)
                 return
             sleep(.3)
         raise RuntimeError((expected, requests))
 
+    form()
+    for name in ('leaf.pem', 'multiple.pem', 'large.pem'):
+        select(name, 'reject')
+    select('issuer.pem', 'cancel')
+    select('issuer.der')
+    tap(find('恢复系统证书', button=True))
+    find('使用系统证书')
+    tap(find('取消', button=True))
+    assert not remote.exists()
+    print('Android WebDAV checked fingerprint, cancel and restore defaults', flush=True)
     zoom(100, 125)
+    sync(None, target=url.replace('127.0.0.1', 'localhost'))
+    assert not remote.exists()
     sync(201)
     assert remote.read_bytes() == b'MMB/1\nhome=\nzoom=125\n'
+    # Each form starts with system trust. Page services must also continue
+    # rejecting this private test site after a successful custom-CA request.
+    sync(None, ca=None)
+    before = len(log.read_text().splitlines())
+    visit(url)
+    find('证书验证失败', 30)
+    assert not any('/settings.mmb' in entry for entry in log.read_text().splitlines()[before:])
+    tap(find('主页'))
+    find('·  Mini Browser', 30)
+    print('Android WebDAV CA did not change subsequent sync or page trust', flush=True)
     zoom(125, 150)
-    sync(204)
+    sync(204, ca='issuer.der')
     assert remote.read_bytes() == b'MMB/1\nhome=\nzoom=150\n'
     updated = b'MMB/1\nhome=\nzoom=90\nbookmark=https://example.org/docs\n'
     remote.write_bytes(updated)

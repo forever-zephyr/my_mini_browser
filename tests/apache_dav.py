@@ -16,9 +16,20 @@ def apache(root):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "key.pem",
-         "-out", "root.pem", "-days", "1", "-subj", "/CN=localhost",
-         "-addext", "subjectAltName=IP:127.0.0.1"], cwd=root, check=True, capture_output=True)
+    # Export only the disposable CA's public certificate to clients. The
+    # server's end-entity certificate covers the IPv4 address, not localhost.
+    def openssl(*args):
+        run(["openssl", *args], cwd=root, check=True, capture_output=True)
+    openssl("req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", "ca-key.pem",
+            "-out", "root.pem", "-days", "1", "-subj", "/CN=Temporary WebDAV CA",
+            "-addext", "basicConstraints=critical,CA:TRUE",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    openssl("req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", "key.pem",
+            "-out", "server.csr", "-subj", "/CN=127.0.0.1")
+    (root / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
+                                     "subjectAltName=IP:127.0.0.1\n")
+    openssl("x509", "-req", "-in", "server.csr", "-CA", "root.pem", "-CAkey", "ca-key.pem",
+            "-set_serial", "42", "-days", "1", "-extfile", "extensions", "-out", "server.pem")
     password = secrets.token_hex(20)
     digest = run(["openssl", "passwd", "-apr1", "-stdin"], input=password + "\n",
                  text=True, capture_output=True, check=True).stdout.strip()
@@ -36,7 +47,7 @@ CustomLog requests.log "%m %U %>s"
 DavLockDB "{root}/dav"
 DocumentRoot "{share}"
 SSLEngine on
-SSLCertificateFile "{root}/root.pem"
+SSLCertificateFile "{root}/server.pem"
 SSLCertificateKeyFile "{root}/key.pem"
 <Directory "{share}">
     Dav On

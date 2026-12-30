@@ -4,7 +4,7 @@
 set -euo pipefail
 test "$GITHUB_ACTIONS" = true
 test "$ANDROID_SERIAL" = emulator-5554
-[[ "$MMB_UI_SUITE" == dav || "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit ]]
+[[ "$MMB_UI_SUITE" == wss || "$MMB_UI_SUITE" == startup || "$MMB_UI_SUITE" == slowexit ]]
 test "$(adb -s "$ANDROID_SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 sdk="$ANDROID_HOME/platforms/android-35/android.jar"
 bt="$ANDROID_HOME/build-tools/35.0.0"
@@ -59,7 +59,7 @@ assert manifest.count("<application ") == 1
 (root / "AndroidManifest.xml").write_text(manifest.replace(
     "<application ", '<application android:testOnly="true" '))
 PY
-javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work"/{Browser,PageService}.java android/Pages.java
+javac --release 17 -encoding UTF-8 -classpath "$sdk" -d "$work/classes" "$work"/{Browser,PageService}.java android/{DavCertificate,Pages}.java
 "$bt/d8" --lib "$sdk" --min-api 26 --output "$work/dex" "$work"/classes/org/minibrowser/mmb/dev/*.class
 "$bt/aapt2" link -I "$sdk" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 so=lib/arm64-v8a/libmmb.so
