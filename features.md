@@ -9,11 +9,11 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 最近的兼容性验证
 
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
-- **系统选择文件上传 · in progress**　[内核适配](ci/file_picker.py)把顶层 HTTP(S) 页面的文件选择交给宿主。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 只向原标签传递文件名和数据，每次至多 16 个文件，合计 16 MiB。[Windows 系统选择器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)已验证单选、取消、超限、多选和控件替换。Android 继续验证系统多选与页面变化。
+- **系统选择文件上传 · implemented**　[内核适配](ci/file_picker.py)只接受用户在顶层 HTTP(S) 页面发起的选择。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 向原标签传递文件名和数据，上限为 16 个文件、合计 16 MiB。[两端回归](README.md#从系统选择文件上传)验证了单选、多选、取消、超限、控件被替换和页面跳转。暂不支持目录、拍照和按 `accept` 筛选。
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824909364) 和[版本 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824893445) 覆盖安装版本 4，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833899798) 和[版本 4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833888446) 覆盖安装版本 5，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
@@ -26,7 +26,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。已在临时 OCI 仓库验证。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
-- **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。`MMBC2` 明文保存策略，`MMBC1` 的有效记录按 Strict 迁移。分区 Cookie、POST 重提、复杂历史恢复和完整登录流程仍待验证。
+- **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。`MMBC2` 明文保存策略，`MMBC1` 的有效记录按 Strict 迁移。已验证顶层表单重提。分区 Cookie、子框架表单、复杂历史恢复和完整登录流程仍待验证。
 - **按范围清理持久 Cookie · implemented**　[共享管理接口](core/site_files.cpp)按主机和是否包含子域分组，仅返回范围及有效条数。确认清理时持锁重读最新文件，保留其他组的有效记录。[Windows 窗口](windows/site_files.inc)、[Android 原生界面](android/Browser.java)和 [Linux CLI](linux/command.cpp) 已通过[双主机读写](tests/preference_profile.py)。[父域与子域](tests/cookie_scopes.py)跨端口验证在 Linux 完成。
 
 - **网页缩放 · implemented**　Windows 启动时读取配置，Linux 使用 `--zoom`，两端均按可见视口验证 50%、75%、100%、125% 和 300%。Android 14 模拟器通过菜单验证 125%、75% 和恢复 100%。[三端数据](README.md#网页缩放)覆盖设置后的实际显示范围。
@@ -91,11 +91,13 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证系统选择文件上传、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证慢速存储和 Android 真机文档提供方的文件读取、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834345798)分别完成 8 次系统文件选择和 6 次表单正文校验。选择时更换控件或跳转页面，两端均丢弃旧结果，重新选择后才交给网页。
+- 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)通过。Android 14 模拟器从版本 1 和 4 分别[升级到版本 5](README.md#android-覆盖安装与数据保留)。三端[缓存复用](README.md#内核缓存实测)比从固定基线重编分别节省 Windows 3 分 51 秒、Linux 2 分 47 秒和 Android 2 分 35 秒。
 - 2026-12-31　[开发包表](README.md#010-dev-开发包)更新至 Windows 和 Linux `2fb2c0a`、Android `ec80d11`。Android 安装版本升至 5，增加对文件选择器 Java 类、JNI 和 Blink 入口的复核。
 - 2026-12-31　[临时 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)通过后，固定了 `2fb2c0a` 的三份[内核链接包](ci/inputs/)。Windows 新增第 21 个适配对象。Android 修改宿主后[复用同一内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)，重新生成了 APK。
 - 2026-12-31　开始接入[系统文件选择器](README.md#从系统选择文件上传)。Windows 使用只读匿名映射，Android 使用只读共享内存，页面进程不接收本机路径或文档 URI。

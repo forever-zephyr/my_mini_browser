@@ -32,8 +32,13 @@ for target, package in evidence["packages"].items():
         print("Matched approved Android upgrade source and versionCode", code)
         apk = package["apk"]
         assert set(apk) == {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}
-        for part in apk.values():
+        documented = Path("DEPENDENCIES.md").read_text(encoding="utf-8").splitlines()
+        for member, part in apk.items():
             assert part["size"] > 0 and len(bytes.fromhex(part["sha256"])) == 32
+            rows = [line for line in documented if line.startswith(f'| `{member}` |')]
+            expected = f'| `{member}` | {part["size"]:,} | `{part["sha256"]}` |'
+            assert rows == [expected], (member, rows, expected)
+        print("Verified manifest, DEX and native library against DEPENDENCIES.md")
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,

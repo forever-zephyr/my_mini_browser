@@ -40,7 +40,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 - Windows 从 71,899,136 字节压到 28,603,392 字节。压缩后通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833114038)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830628167)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830647309)和[窗口、附件与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830664422)。
 - Linux 从 90,353,960 字节压到 34,073,352 字节。压缩后的文件与上一批逐字节相同。通过[网页上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830835262)、[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830846806)和[公网 HTTPS、附件、模块与 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830861225)。
-- Android 在[原生 ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831526792)验证画面传递和选取文件的数据格式。[开发 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `2fb2c0a` 的内核，修正了打开系统选择器时 Activity 暂停可能误发取消的问题。Android 14 模拟器通过[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832783132)。
+- Android 在[原生 ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831526792)验证画面传递和选取文件的数据格式。[开发 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `2fb2c0a` 的内核，修正了打开系统选择器时 Activity 暂停可能误发取消的问题。Android 14 模拟器通过[系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832772959)、[网页生成文件上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832783132)、[42 次表单请求](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832795789)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832811676)、[浏览、配置、生命周期与输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832826010)以及[两条升级路径](#android-覆盖安装与数据保留)。
+- [三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833877028)核对了下载表、76 份编译清单和 118 份文本。APK 内的清单、DEX 和 ARM64 库摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### 网页上传开发包 `e427c86` 的验证记录
 
@@ -284,7 +285,13 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 系统文件选择器改动了 Blink 适配和共享头文件。[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829619239)在每个平台核对 40 项文件编辑、一个新增补丁、三份独立基线及编译器变化。提交 `2fb2c0a` 未命中旧指纹，三端从固定基线重编。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52830929162)校验了 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679) 的链接包，分别为 277,512,669、168,186,159、185,897,962 字节。Windows 包含 21 个直接链接的适配对象。三份[校验记录](ci/inputs/)对应这批构建。
 
-随后只改 Android 宿主和测试。[重新链接](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `52829519679` 的链接包，跳过内核编译，重新生成 APK 并运行 ARM64 检查。开发包 SHA-256 与上次不同。以上运行未向 Docker Hub 发布。
+Android 的宿主和测试变更后，[重新链接](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)复用了 `52829519679` 的链接包，生成了摘要不同的 APK。随后 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833965380) 和 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833977854) 也复用了各自的链接包。三端都跳过内核编译，按当前提交重新链接应用并运行平台检查。以下每项各计一次，从首个作业开始计至最后一个实际作业结束，未连接 Docker Hub。
+
+| 平台 | 从固定基线重编 | 命中缓存后重链 | 节省时间 | 重链后的单独回归 |
+| --- | ---: | ---: | ---: | --- |
+| Windows x64 | [6 分 13 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829531789) | [2 分 22 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833965380) | 3 分 51 秒 | [系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) |
+| Linux x64 | [7 分 12 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) | [4 分 25 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833977854) | 2 分 47 秒 | [网页上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834795995) |
+| Android arm64 | [4 分 7 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829519679) | [1 分 32 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478) | 2 分 35 秒 | [系统文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52832772959) |
 
 上传适配 `e427c86` 改动了 [ci/form_upload.py](ci/form_upload.py) 和 [ci/view_defaults.py](ci/view_defaults.py)。三端使用 `cache_mode=archive`，从固定基线重编适配代码。[回环 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824089574)按构建号导入 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822783069)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822751974)、[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822767160) 的链接包，分别为 277,458,311、168,186,159、185,887,335 字节。禁用恢复流程对 Actions 归档的访问后，三个包都能从临时仓库恢复。错误摘要被拒绝，发布作业跳过。[Git 中的校验记录](ci/inputs/)已更新至这批构建。
 
@@ -561,6 +568,10 @@ Windows 在系统对话框标题中显示请求文件的网站，Android 先显�
 [Windows 宿主](windows/upload.inc)和 [Android 宿主](android/UploadSelection.java)读取所选内容，把文件名和字节装入[有长度限制的数据包](core/picked_files.hpp)。[页面进程](ci/file-picker.inc)按请求编号核对原文档、文件控件和选择模式，再构造内存文件。传递中不包含系统路径或 Android 文档 URI。Linux 命令行不弹出选择器。
 
 取消或超限会保留控件上次选中的文件。要更换文件，请重新选择，提交前请再核对文件名。此版本不会按页面的 `accept` 提示筛选文件，不会调用相机，也不会把原文件的修改时间传给网页。Windows 同步读取文件，慢速存储可能让窗口短暂无响应。
+
+在 [Windows 兼容性工作流](.github/workflows/compatibility.yml) 选择 `platform=windows`，或在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 关闭 `public_sites`。两者都选择 `suite=picker` 并填写对应平台的开发包构建号。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834345798)各用系统选择器完成 8 次交互。[回环服务器](tests/file_picker.py)逐字节核对 6 次表单正文，包括 65,539 字节的 `读本.bin`、取消和超限后继续使用原文件，以及同时选取零字节文件。测试还核对了事件顺序和网页可见的文件名。
+
+没有用户手势时，脚本不能打开选择器。选择期间若网页替换文件控件或跳转到新文档，原选择失效，两种情况下都要重新选择。两端均验证新控件和新文档能正常上传。[数据格式边界测试](tests/picked_files.cpp)还在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52834433300) 和 [ARM64](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831526792) 验证了恰好 16 个文件、合计 16 MiB 的数据可读，拒绝截断、名称异常和超出限制的数据。
 
 ### 重新提交表单
 
@@ -889,6 +900,8 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52831550478`，关闭 `public_sites` 和 `sign_update`。默认 `upgrade_from=previous` 从[版本 4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52822767160) 升级，`upgrade_from=legacy` 从使用旧版 Cookie 格式的[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 升级。目标均为[版本 5](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52831550478)。每次只用同一把临时密钥重签本次测试的两个副本。所选旧包和新版都需要在 Actions 保留期内。版本 1 和 4 的下载分别预计在北京时间 2027-01-06 21:47 和 2027-01-07 03:27 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
+
+Android 14 模拟器通过了[版本 1 升到 5](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833899798)和[版本 4 升到 5](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52833888446)。每轮用[阅读页](tests/android_upgrade.py)核对 8 次请求。系统拒绝签名不一致的新版和降级安装。同一临时证书覆盖安装后，应用 UID 和首次安装时间不变。重开仍保留主页、125% 缩放、书签、修改后的中文草稿和持久偏好，页面会话已清除。跨站返回时，版本 1 的旧颜色偏好按 Strict 迁移，只发送新增字号。版本 4 保留 Lax，同时发送颜色和字号。两轮均关闭长期签名，未上传重签副本。
 
 Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824909364)和[版本 3 升到 4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824893445)。两条路径各核对 8 次请求。系统拒绝不同签名的新版和低版本覆盖，沿用同一临时证书时成功升级，保留应用 UID、首次安装时间、主页、缩放、书签、中文草稿和持久偏好。版本 1 的旧颜色偏好按 Strict 迁移，跨站返回时只携带新增的字号。版本 3 保留 Lax，跨站返回同时携带颜色和字号。没有用长期密钥签名，未上传重签副本。
 
