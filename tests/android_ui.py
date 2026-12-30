@@ -169,7 +169,13 @@ class Page(BaseHTTPRequestHandler):
                 window.onpopstate=moved;
                 report();
               </script>'''
-        elif self.path == '/scroll':
+        elif self.path.startswith('/motion?'):
+            samples = tuple(map(int, self.path.split('?', 1)[1].split(',')))
+            self.server.motion[len(samples)] = samples
+            self.send_response(204)
+            self.end_headers()
+            return
+        elif self.path in ('/scroll', '/scroll?second'):
             self.server.scroll_visits += 1
             body = b'''<!doctype html><meta charset=utf-8>
               <style>
@@ -180,16 +186,17 @@ class Page(BaseHTTPRequestHandler):
               </style><div id="mark"></div><div id="box"><div></div></div>
               <script>
                 const pane=document.querySelector('#box'), view=window.visualViewport;
-                let timer, start=0, span=0, hits=0, count=0;
+                const samples=[];
+                let timer, hits=0;
                 function report(){
+                  if(!location.search && samples.length) fetch('/motion?'+samples.join(','));
                   document.title=['Still',view.width,view.height,view.pageTop,pane.scrollLeft,
-                    pane.scrollTop,hits,count,span].map(v=>typeof v==="number"?Math.round(v):v).join('-');
+                    pane.scrollTop,hits,samples.length].map(v=>typeof v==="number"?Math.round(v):v).join('-');
                 }
                 function moved(){
-                  const now=performance.now();
-                  if(!start){start=now;document.title='Moving'}
-                  span=now-start; ++count;
-                  clearTimeout(timer);timer=setTimeout(()=>{start=0;report()},300);
+                  samples.push(Math.round(performance.now()));
+                  if(!timer) document.title='Moving';
+                  clearTimeout(timer);timer=setTimeout(()=>{timer=null;report()},300);
                 }
                 window.onscroll=pane.onscroll=view.onscroll=moved;
                 document.onclick=()=>{++hits;report()};
@@ -495,13 +502,36 @@ def pinch_page(server):
 def scroll_page(server):
     assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
     server.scroll_visits = 0
+    server.motion = {}
     url = 'http://127.0.0.1:8765/scroll'
     visit(url)
 
     def read(label):
         text = find('·  Still-', 35).get('text').split('Still-', 1)[1]
         state = tuple(map(int, text.split('-')))
-        print(label, 'viewport width/height, page Y, pane X/Y, clicks, events, ms:', state, flush=True)
+        print(label, 'viewport width/height, page Y, pane X/Y, clicks, events:', state, flush=True)
+        return state
+
+    def read_fling(label, before):
+        # A slow frame may outlast the title's idle timer. Compare successive
+        # snapshots, then use the event counts at the two gesture boundaries.
+        state = read(label)
+        for _ in range(4):
+            latest = read(label + ' settled')
+            if latest == state and state[6] > before[6]:
+                break
+            state = latest
+        else:
+            raise RuntimeError(('Fling did not settle', before, state))
+        deadline = monotonic() + 10
+        while state[6] not in server.motion and monotonic() < deadline:
+            sleep(.1)
+        if state[6] not in server.motion:
+            raise RuntimeError(('Missing scroll samples', state, sorted(server.motion)))
+        samples = server.motion[state[6]][before[6]:]
+        elapsed = samples[-1] - samples[0]
+        print(label, 'event times in ms', samples, 'elapsed', elapsed, flush=True)
+        assert elapsed > 200, (state, samples)
         return state
 
     initial = read('Initial')
@@ -542,8 +572,8 @@ def scroll_page(server):
     # command uses wall-clock time between synchronous dispatches and can
     # take longer than requested when the emulator is under load.
     timed_swipe('coast')
-    coast = read('Uninterrupted fling')
-    assert coast[2]-slow[2] > 1.35*drag and coast[7] > 200, coast
+    coast = read_fling('Uninterrupted fling', across)
+    assert coast[2]-slow[2] > 1.35*drag, coast
     assert coast[3:6] == across[3:6]
     timed_swipe('stop')
     stopped = read('Fling stopped by touch')
@@ -557,7 +587,7 @@ def scroll_page(server):
     tap(tabs)
     tap(find('新建标签页'))
     find('·  Mini Browser')
-    visit(url)
+    visit(url+'?second')
     assert read('Second tab')[:7] == initial[:7]
     tx, ty = center(tabs)
     adb('shell', swipe(right, y0, y1, 95)+f'; input tap {tx} {ty}')
@@ -586,8 +616,8 @@ def scroll_page(server):
     sparse = read('Down and up without intermediate moves')
     assert sparse[2]-shifted[2] >= .9*target and sparse[3:6] == shifted[3:6], sparse
     timed_swipe('sparse')
-    flick = read('95 ms swipe without intermediate moves')
-    assert flick[2]-sparse[2] > 1.35*target and flick[7] > 200, flick
+    flick = read_fling('95 ms swipe without intermediate moves', sparse)
+    assert flick[2]-sparse[2] > 1.35*target, flick
     assert flick[3:6] == sparse[3:6], flick
     for old, new in ((125, 75), (75, 100)):
         tap(find('菜单'))
