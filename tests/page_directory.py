@@ -30,7 +30,16 @@ if __name__ == "__main__":
     def check(root):
         sample = Path(root) / "trust-test.txt"
         sample.write_bytes(b"sample")
-        result = subprocess.run([probe], env=dict(os.environ, MMB_CA_FILE=str(sample)), timeout=45)
+        profile = Path(root) / 'settings.mmb'
+        download = Path(root) / 'attachment.bin'
+        for path in (profile, download):
+            path.write_bytes(b'host')
+        result = subprocess.run([probe], env=dict(os.environ, LOCALAPPDATA=root,
+                                                  MMB_CA_FILE=str(sample)), timeout=45)
+        assert not (Path(root)/'outside.tmp').exists()
+        for path in (profile, download):
+            assert path.read_bytes() == b'host'
+            path.write_bytes(b'still writable by host')
         return result.returncode
 
     with TemporaryDirectory() as temp:

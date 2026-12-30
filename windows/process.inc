@@ -17,11 +17,12 @@ bool pageToken(PageHandle& token) {
     SID_AND_ATTRIBUTES disabled{admin,0};
     // CreateRestrictedToken preserves the handle access mask. The host must
     // be able to assign the copy as the primary token in CreateProcessAsUserW.
-    constexpr DWORD access=TOKEN_DUPLICATE|TOKEN_QUERY|TOKEN_ASSIGN_PRIMARY;
+    constexpr DWORD access=TOKEN_DUPLICATE|TOKEN_QUERY|TOKEN_ASSIGN_PRIMARY|TOKEN_ADJUST_DEFAULT;
     return OpenProcessToken(GetCurrentProcess(),access,&current.value)
         && CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)
         && CreateRestrictedToken(current.value,DISABLE_MAX_PRIVILEGE,1,&disabled,
-                                  0,nullptr,0,nullptr,&token.value);
+                                  0,nullptr,0,nullptr,&token.value)
+        && page_integrity::lower(token.value);
 }
 
 std::vector<wchar_t> pageEnvironment() {

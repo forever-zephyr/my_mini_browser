@@ -16,4 +16,7 @@ void erase(const fs::path& directory, const std::string& origin);
 using CookieSync = void (*)(void*);
 CookieSync cookieStore(const fs::path& directory);
 void erasePersistentCookies(const fs::path& directory);
+#ifdef _WIN32
+void preparePageStorage(const fs::path& profile);
+#endif
 }

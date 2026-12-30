@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <vector>
 #include "../windows/channel.hpp"
+#include "../windows/page_integrity.hpp"
 constexpr bool checking=true;
 #include "../windows/process.inc"
 
@@ -51,6 +52,12 @@ int checkPage(const wchar_t* number) {
         if ((item.Attributes&SE_PRIVILEGE_ENABLED) &&
             (item.Luid.HighPart!=traverse.HighPart || item.Luid.LowPart!=traverse.LowPart)) return 15;
     }
+    size=0;
+    GetTokenInformation(token.value,TokenIntegrityLevel,nullptr,0,&size);
+    buffer.resize(size);
+    if (!GetTokenInformation(token.value,TokenIntegrityLevel,buffer.data(),size,&size) ||
+        !IsWellKnownSid(reinterpret_cast<TOKEN_MANDATORY_LABEL*>(buffer.data())->Label.Sid,
+                        WinLowLabelSid)) return 18;
     const DWORD denied=startControl();
     if (denied!=ERROR_ACCESS_DENIED && denied!=ERROR_NOT_ENOUGH_QUOTA) return 16;
     const auto* sample=_wgetenv(L"MMB_CA_FILE");
@@ -61,6 +68,20 @@ int checkPage(const wchar_t* number) {
     DWORD got=0;
     if (!ReadFile(file,content,6,&got,nullptr) || std::string_view(content,got)!="sample") return 33;
     CloseHandle(file);
+    const std::wstring root=_wgetenv(L"LOCALAPPDATA");
+    for (auto name:{L"settings.mmb",L"attachment.bin"}) {
+        auto path=root+L"\\"+name;
+        file=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+        if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return 34;
+    }
+    file=CreateFileW((root+L"\\outside.tmp").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,0,nullptr);
+    if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return 35;
+    auto data=root+L"\\website\\"+std::to_wstring(GetCurrentProcessId());
+    file=CreateFileW(data.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,0,nullptr);
+    if (file==INVALID_HANDLE_VALUE || !WriteFile(file,"ok",2,&got,nullptr) || got!=2) return 36;
+    CloseHandle(file);
+    if (!MoveFileExW(data.c_str(),(data+L".saved").c_str(),MOVEFILE_WRITE_THROUGH) ||
+            !DeleteFileW((data+L".saved").c_str())) return 37;
     if (!shared->events.push(ipc::Op::ready,{},LONG(denied))) return 17;
     while (!ipc::read(shared->stopping)) Sleep(10);
     UnmapViewOfFile(shared);
@@ -71,6 +92,18 @@ int wmain(int argc,wchar_t** argv) {
     if (argc==2 && std::wstring_view(argv[1])==L"--control") return 42;
     if (argc==3 && std::wstring_view(argv[1])==L"--renderer") return checkPage(argv[2]);
     assert(argc==1 && startControl()==ERROR_SUCCESS);
+    const std::wstring root=_wgetenv(L"LOCALAPPDATA");
+    auto dir=root+L"\\website";
+    assert(CreateDirectoryW(dir.c_str(),nullptr));
+    HANDLE storage=CreateFileW(dir.c_str(),READ_CONTROL|FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+    assert(storage!=INVALID_HANDLE_VALUE);
+    if (!page_integrity::allowStorageWrites(storage) || !page_integrity::allowStorageWrites(storage)) {
+        std::fprintf(stderr,"Failed to prepare test website directory: %lu\n",GetLastError());
+        return 38;
+    }
+    CloseHandle(storage);
     PageProcess first,second;
     for (auto* page:{&first,&second}) {
         assert(page->start(nullptr));
@@ -105,5 +138,6 @@ int wmain(int argc,wchar_t** argv) {
     assert(WaitForSingleObject(second.process,5000)==WAIT_OBJECT_0 &&
            GetExitCodeProcess(second.process,&status) && !status);
     assert(startControl()==ERROR_SUCCESS);
+    std::puts("Low integrity verified: page writes confined in fixture, host settings and attachment unchanged");
     std::puts("Host launches retained, two independent single-process jobs and cleanup verified");
 }

@@ -152,12 +152,20 @@ def check_page_rights(handle, pid):
         for group in entries(2, Group):  # TokenGroups, WinBuiltinAdministratorsSid
             if api.IsWellKnownSid(group.sid, 26):
                 assert group.attributes & 0x10 and not group.attributes & 4  # deny-only
+        # TOKEN_MANDATORY_LABEL starts with SID_AND_ATTRIBUTES. Keep its
+        # backing buffer alive while checking the mandatory SID.
+        length = wt.DWORD()
+        api.GetTokenInformation(token, 25, None, 0, ct.byref(length))  # TokenIntegrityLevel
+        assert length.value >= ct.sizeof(Group)
+        raw = ct.create_string_buffer(length.value)
+        assert api.GetTokenInformation(token, 25, raw, len(raw), ct.byref(length))
+        assert api.IsWellKnownSid(Group.from_buffer(raw).sid, 66), 'Expected WinLowLabelSid'
         traverse = Luid()
         assert api.LookupPrivilegeValueW(None, "SeChangeNotifyPrivilege", ct.byref(traverse))
         for priv in entries(3, Privilege):  # TokenPrivileges
             if priv.attributes & 2:
                 assert (priv.luid.low, priv.luid.high) == (traverse.low, traverse.high)
-        print("Packaged renderer token restrictions verified", pid, flush=True)
+        print("Packaged renderer token restrictions verified, including low integrity", pid, flush=True)
     finally:
         kernel.CloseHandle(token)
 

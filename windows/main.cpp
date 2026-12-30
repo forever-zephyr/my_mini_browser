@@ -14,6 +14,7 @@
 #include "../core/navigation.hpp"
 #include "../core/attachment.hpp"
 #include "channel.hpp"
+#include "page_integrity.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
@@ -423,6 +424,18 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!InitCommonControlsEx(&controls)) return 6;
     constexpr std::wstring_view prefix=L"--renderer ";
     if (parameters.starts_with(prefix)) return renderer::run(parameters.substr(prefix.size()));
+    try {
+        auto folder=mini::fs::path(environment(L"LOCALAPPDATA"));
+        if (!folder.is_absolute()) throw std::runtime_error("LOCALAPPDATA unavailable");
+        auto profile=folder/L"MyMiniBrowser";
+        mini::sites::preparePageStorage(profile);
+        config=profile/L"settings.mmb";
+    } catch (const std::exception& error) {
+        if (checking) std::fprintf(stderr,"Cannot prepare page storage: %s (%lu)\n",error.what(),GetLastError());
+        else MessageBoxW(nullptr,L"无法为网页准备本机存储。请检查本地应用数据目录的权限和文件类型。",
+                         L"My Mini Browser",MB_OK|MB_ICONERROR);
+        return 16;
+    }
     WNDCLASSW c{};
     c.hInstance=instance; c.lpszClassName=L"MiniBrowserHost"; c.lpfnWndProc=proc;
     c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -487,9 +500,6 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         } catch (const std::exception& e) { std::fprintf(stderr,"%s\n",e.what()); return 14; }
     } else {
         try {
-            auto folder=environment(L"LOCALAPPDATA");
-            if (folder.empty()) throw std::runtime_error("LOCALAPPDATA unavailable");
-            config=mini::fs::path(folder)/L"MyMiniBrowser"/L"settings.mmb";
             applySettings();
         } catch (const std::exception& e) { report(e.what()); }
         home();

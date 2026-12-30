@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "../windows/page_integrity.hpp"
 #else
 #include <dirent.h>
 #include <fcntl.h>
@@ -66,9 +67,9 @@ struct Handle {
 struct Directory {
     fs::path root;
     Handle dir, lock;
-    bool open(const fs::path& path,bool writing,bool cookies=false) {
+    bool open(const fs::path& path,bool writing,bool cookies=false,bool prepare=false) {
         root=path;
-        dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE,
+        dir.value=CreateFileW(root.c_str(),FILE_READ_ATTRIBUTES|(prepare?READ_CONTROL:0),FILE_SHARE_READ|FILE_SHARE_WRITE,
                 nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
         if (dir.value==INVALID_HANDLE_VALUE) {
             auto error=GetLastError();
@@ -99,7 +100,7 @@ struct Directory {
                 fn(std::string(raw.begin(),raw.end()));
         }
     }
-    std::uint64_t inspect(const std::string& name,bool remove,std::string* cookies=nullptr) {
+    std::uint64_t inspect(const std::string& name,bool remove,std::string* cookies=nullptr,bool prepare=false) {
         // CreateFileW can deny a directory open before we get a handle.
         // Filter those entries first, then recheck the actual opened file.
         const auto path=root/name;
@@ -132,13 +133,16 @@ struct Directory {
                 std::string_view(buf,got)==marker;
         };
         auto size=info.nFileSizeLow;
-        if (cookies) {
+        if (prepare && name==cookieName) {
+            if (!match(0,cookieMagic)) return 0;
+        } else if (cookies) {
             DWORD got=0;
             if (size>max_profile_size) throw std::runtime_error(busy);
             cookies->resize(size);
             if (!ReadFile(file.value,cookies->data(),size,&got,nullptr) || got!=size ||
                     !cookies->starts_with(cookieMagic)) throw std::runtime_error(busy);
         } else if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
+        if (prepare && !page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
         if (remove) {
             FILE_DISPOSITION_INFO disposition{TRUE};
             if (!SetFileInformationByHandle(file.value,FileDispositionInfo,&disposition,sizeof(disposition)))
@@ -236,6 +240,38 @@ struct Directory {
 #endif
 #include "cookie_store.inc"
 }
+
+#ifdef _WIN32
+// The host prepares only its website directory. Never lower the integrity of
+// the profile itself, a linked file or an unrecognized pre-existing object.
+void preparePageStorage(const fs::path& profile) {
+    Directory parent,storage;
+    if (!profile.is_absolute()) throw std::runtime_error(busy);
+    fs::create_directory(profile);
+    if (!parent.open(profile,false)) throw std::runtime_error(busy);
+    const auto root=profile/L"LocalStorage";
+    fs::create_directory(root);
+    if (!storage.open(root,false,false,true)) throw std::runtime_error(busy);
+    // Create the two stable locks before the page starts. Files created
+    // subsequently by a low-integrity page receive its own level by default.
+    for (auto name:{cookieLock,".mmb-data.lock"}) {
+        Handle file{CreateFileW((root/name).c_str(),READ_CONTROL|FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,nullptr)};
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (file.value==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value,&info) ||
+            info.nNumberOfLinks!=1 || info.nFileSizeHigh || info.nFileSizeLow ||
+            (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)) ||
+            !page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
+    }
+    // Older browser versions created medium-integrity files. Use the same
+    // file type, link count and format checks as the site data manager.
+    storage.each([&](const std::string& name) {
+        if (name==cookieName || !file_origin(name).empty())
+            storage.inspect(name,false,nullptr,true);
+    });
+    if (!page_integrity::allowStorageWrites(storage.dir.value)) throw std::runtime_error(busy);
+}
+#endif
 
 CookieSync cookieStore(const fs::path& directory) {
     if (!directory.is_absolute()) return nullptr;
