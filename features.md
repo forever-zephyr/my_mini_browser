@@ -69,6 +69,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52681506970](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52681506970)再次核对 Windows `7ce6871`、Linux 和 Android `a1f4cde` 的 ZIP 与单文件校验值、APK 的三个成员和两个 ELF 的符号。76 份清单、118 份文本和 41 份去重声明的复核结果见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows [`7ce6871`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52679968374) 通过额外的受限 SID 检查隔离仅授权给账户的文件。网页使用宿主传入的公开证书，站点数据按目录、新文件和旧记录分别授权。[压缩包验证](README.md#windows-验证记录)覆盖私人目录启动、证书错误提示、存储迁移和原有交互。Windows 的共享组读取权限、网络及多账户行为仍待核对。
 - 2026-12-30　[三端复核 52676401859](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676401859)再次核对 Windows `c0327d6`、Linux 和 Android `a1f4cde` 的 ZIP 与单文件校验值、APK 的三个成员和两个 ELF 的符号。76 份清单、118 份文本和 41 份去重声明的复核结果见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows [`c0327d6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675163018) 保留右键菜单并修正预加载失焦，内核单独验证按键和输入事件。压缩后的开发包通过[键盘回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52675995058)和[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52676184157)，另通过窗口交互与公网、网站偏好、存储、WS/WSS 和页面可见性验证。
