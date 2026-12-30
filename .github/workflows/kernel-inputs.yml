@@ -1,0 +1,33 @@
+name: Preserve verified MiniBlink build inputs
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify provenance and the original ZIP digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 ci/kernel_inputs.py fetch "$TARGET"
+          echo "key=$(python3 ci/kernel_inputs.py key "$TARGET")" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kernel-inputs-${{ env.key }}
+          path: kernel-inputs/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
