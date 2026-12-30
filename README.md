@@ -37,7 +37,7 @@ Windows 和 Android 来自 `341cbe6`，在关闭标签和退出时会提醒用�
 #### 开发包 `341cbe6` 的验证记录
 
 - Windows x64 的 GUI 由 71,878,656 字节压至 28,582,400 字节。压缩后通过[关闭和退出保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52792838335)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791053411)、[配额与重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791012650)、[NTFS 空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358)、[多标签争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791032739)、[窗口交互与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791121580)。
-- Android 的[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790482039)和[ARM64 独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844/job/163403038073)通过检查。Android 14 模拟器通过[关闭和退出保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791039343)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790968293)、[配额与重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790930991)、[多标签争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790949977)、[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791101224)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791139968)、[页面进程恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791163254)、[覆盖安装](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791710292)。进程恢复测试首次运行在安装前遇到模拟器内存不足，同一 APK 在新模拟器通过。真机仍待验证。
+- Android 的[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790482039)和[ARM64 独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844/job/163403038073)通过检查。Android 14 模拟器通过[关闭和退出保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791039343)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790968293)、[配额与重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790930991)、[存储空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798093298)、[多标签争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790949977)、[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791101224)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791139968)、[页面进程恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791163254)、[覆盖安装](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791710292)。进程恢复测试首次运行在安装前遇到模拟器内存不足，同一 APK 在新模拟器通过。真机仍待验证。
 - [开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791692607)检查了上表的 ZIP、可执行文件和 APK 摘要。Android 的原生库与 `7533281` 相同，DEX 新增了关闭和退出选项。详见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### Android 开发包 `7533281` 的验证记录
@@ -228,6 +228,10 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 4. 若需自动保存后续新编译的链接输入，把仓库变量 `DOCKERHUB_PUBLISH` 设为 `true`。手动构建产生了新缓存且平台检查通过后才会执行[发布工作流](.github/workflows/publish-kernel.yml)。`archive` 只限制读取来源，关闭自动上传需移除该变量或将它设为 `false`。缓存不包含临时证书私钥、APK 签名密钥或用户配置。
 5. 更新长期保留的版本时，用新运行号执行第 2 步。从成功的验证任务下载 `candidate-receipt-平台`，核对提交、运行号、指纹、基线和 ZIP 摘要，将其中的 JSON 放入 `ci/inputs/` 并提交。再以 `pinned` 验证。工作流不会自行修改 Git 文件，更新记录本身也不会让构建指纹失效。
 
+要单独检查私有仓库能否在 Actions 归档到期后继续使用，可以在 `main` 手动运行[私有仓库只读检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/verify-kernel-hub.yml)。工作流只需 Docker Hub 读取权限。它按 Git 中的三份校验记录在空目录恢复链接包，再逐个核对 84 份基线 ZIP。即使链接包命中，也会检查下一次重编要用的基线。缺少记录、令牌或文件都会失败，不会改用 Actions 归档，也不会推送任何内容。每个平台的作业摘要列出原构建号、链接包指纹、ZIP 摘要和基线标识。
+
+[三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
+
 #### 内核缓存实测
 
 `341cbe6` 修改了 Windows 窗口和 Android 界面。用 `cache_mode=auto` 构建时，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790494298) 从运行 `52779595049` 复用链接包，用时 2 分 10 秒。[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844) 从运行 `52779576443` 复用链接包，用时 1 分 49 秒。两次均使用 Actions 归档，重新编译应用并执行平台检查。计时包含作业间隔，不含首次排队。
@@ -400,7 +404,11 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 Windows 桌面兼容性工作流另可选择 `suite=diskfull`。[Windows 实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358)在 128 MiB 的[一次性 NTFS 虚拟盘](tests/windows_diskfull.ps1)上只留 4,034,560 字节，尝试用 6,291,476 字节的新文件替换旧稿。首次保存和从退出对话框重试都失败，旧文件逐字节不变，目录没有残留临时文件。释放空间后原页面补写成功，重新启动再读回全部内容。
 
-[挂载时的设备权限](https://learn.microsoft.com/windows-server/administration/windows-commands/attach-vdisk)与 NTFS 文件权限分别生效。测试卷只向系统、管理员和当前登录会话开放。测试在预留空间前先用[浏览器页面启动器](tests/windows_volume.cpp)在普通目录和挂载目录分别验证锁定、写入、改名和删除。测试不会更改浏览器的权限。Android 实际空间不足、断电及长时间并发编辑仍待验证。
+[挂载时的设备权限](https://learn.microsoft.com/windows-server/administration/windows-commands/attach-vdisk)与 NTFS 文件权限分别生效。测试卷只向系统、管理员和当前登录会话开放。测试在预留空间前先用[浏览器页面启动器](tests/windows_volume.cpp)在普通目录和挂载目录分别验证锁定、写入、改名和删除。测试不会更改浏览器的权限。
+
+Android 模拟器工作流也可选择 `suite=diskfull`。[Android 14 实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52798093298)使用上表的普通开发 APK。首次保存和在退出对话框中重试前分别剩余 4,128,768 和 4,194,304 字节。写入 6,291,476 字节均失败，30 字节旧稿的 SHA-256 保持不变，没有残留临时文件。释放空间后，原页面重试成功。重启应用后，[测试网页](tests/storage_limits.py)读回了完整内容，磁盘文件的长度和摘要也与预期一致。
+
+[测试工具](tests/android_reserve.c)只在 Actions 的一次性 Android 14 模拟器中使用。系统可能在打开对话框时回收缓存，因此[测试](tests/android_diskfull.py)在点击重试前复查一次可用空间。预留空间由已取消目录链接的临时文件占用，关闭、断开连接或达到 75 秒上限时释放。真机空间不足、断电及长时间并发编辑仍待验证。
 
 ### 网站阅读偏好
 
