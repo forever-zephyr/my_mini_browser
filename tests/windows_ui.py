@@ -585,8 +585,11 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 point = wt.POINT(120, 120)
                 assert user.ClientToScreen(control, ct.byref(point)) and user.SetCursorPos(point.x, point.y)
                 wait('cursor over the renderer', lambda: user.WindowFromPoint(point) == control)
-                focus = wait('browser focus', keyboard.focus)
-                keyboard.send(focus, [Input(0, Payload(mouse=Mouse(flags=flag))) for flag in (2, 4)])
+                # Explorer can return without a focused child. Mouse input is
+                # routed by hit testing, so verify the actual target at delivery.
+                clicks = (Input * 2)(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)])
+                assert user.WindowFromPoint(point) == control and user.IsWindowEnabled(main)
+                assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
                 try:
                     dialog = find(None, '#32770', '选择文件上传到 '+site)
                 finally:
