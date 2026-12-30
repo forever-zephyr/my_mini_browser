@@ -17,7 +17,7 @@ function Set-FixtureAccess([string]$Path, [string[]]$Grants) {
     if ($LASTEXITCODE) { throw 'Cannot prepare the test directory permissions' }
 }
 
-function Start-FixtureProcess([string]$Label, [string]$Name, [string]$Arguments) {
+function Start-FixtureProcess([string]$Label, [string]$Name, [string]$Arguments, [switch]$LoadProfile) {
     $dir = Join-Path $root $Label
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.UseShellExecute = $false
@@ -27,7 +27,12 @@ function Start-FixtureProcess([string]$Label, [string]$Name, [string]$Arguments)
     $info.Domain = $env:COMPUTERNAME
     $info.UserName = $accounts[$Label].Name
     $info.Password = $passwords[$Label]
-    $info.LoadUserProfile = $false
+    $info.LoadUserProfile = $LoadProfile.IsPresent
+    if ($LoadProfile) {
+        # Leave Environment untouched. Windows must supply the new user's
+        # environment instead of copying the runner's or overriding AppData.
+        return [Diagnostics.Process]::Start($info)
+    }
     $info.Environment.Clear()
     foreach ($key in 'SystemRoot','WINDIR','SystemDrive','ProgramData','ProgramFiles','CommonProgramFiles','COMPUTERNAME') {
         $info.Environment[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -90,6 +95,61 @@ function Test-PrivateDirectory([string]$Directory) {
                        $_.AccessControlType -eq 'Allow' -and ([int]$_.FileSystemRights -band 1) })
     Write-Host "New directory $(Split-Path -Leaf $Directory) protected=$($access.AreAccessRulesProtected) shared read grants=$($shared.Count)"
     return $access.AreAccessRulesProtected -and !$shared.Count
+}
+
+function Get-FixtureProfile($Account) {
+    $sid = $Account.SID.Value
+    $record = Get-CimInstance -ClassName Win32_UserProfile -Filter "SID = '$sid'"
+    if ($record -and ($record.Special -or $record.SID -ne $sid -or
+                      (Split-Path -Leaf $record.LocalPath) -ne $Account.Name)) {
+        throw 'Unexpected profile for the temporary account'
+    }
+    return $record
+}
+
+function Test-FixtureGui([string]$Label, [switch]$LoadProfile) {
+    $children.Add((Start-FixtureProcess $Label 'MyMiniBrowser.exe' "--check-http http://127.0.0.1:$Port/page" -LoadProfile:$LoadProfile))
+    Wait-FixtureProcess $children[-1] $Label 'gui-check.log'
+    $report = Get-Content -Raw -LiteralPath (Join-Path $root "$Label\gui-check.log")
+    if ($report -notmatch 'owns the web control' -or $report -notmatch 'Exiting GUI') {
+        throw 'The GUI did not complete a page lifecycle'
+    }
+}
+
+function Test-LoadedProfiles {
+    foreach ($label in 'a','b') {
+        if (Get-FixtureProfile $accounts[$label]) { throw 'Expected a first profile load' }
+        Test-FixtureGui $label -LoadProfile
+    }
+    $cookies = @{}
+    foreach ($label in 'a','b') {
+        $record = Get-FixtureProfile $accounts[$label]
+        if (!$record -or ($record.Status -band 9)) { throw 'Missing, temporary or corrupt Windows profile' }
+        $dir = Join-Path $record.LocalPath 'AppData\Local\MyMiniBrowser'
+        $storage = Join-Path $dir 'LocalStorage'
+        if (!(Test-PrivateDirectory $dir) -or !(Test-PrivateDirectory $storage)) {
+            throw 'Unprotected browser directory under the Windows profile'
+        }
+        $cookies[$label] = Join-Path $storage 'persistent.cookies'
+        $drafts = @(Get-ChildItem -LiteralPath $storage -Filter '*.localsto')
+        if ($drafts.Count -ne 1) { throw 'Expected one draft under the Windows profile' }
+        foreach ($item in $dir,$storage,$cookies[$label],$drafts[0].FullName) {
+            if ((Get-Acl -LiteralPath $item).GetOwner([Security.Principal.SecurityIdentifier]) -ne $accounts[$label].SID) {
+                throw 'Unexpected owner in the Windows profile'
+            }
+        }
+    }
+    foreach ($label in 'a','b') {
+        $peer = if ($label -eq 'a') { 'b' } else { 'a' }
+        $arguments = '--loaded-profile "' + $cookies[$peer] + '"'
+        $children.Add((Start-FixtureProcess $label 'accounts-check.exe' $arguments -LoadProfile))
+        Wait-FixtureProcess $children[-1] $label 'loaded.log'
+    }
+    Write-Host 'Verified both account hives, Windows profile paths, file owners and cross-account isolation'
+    for ($i = 2; $i -lt $Sequence.Length; $i++) {
+        Test-FixtureGui $Sequence.Substring($i,1) -LoadProfile
+    }
+    Write-Host 'Verified nine GUI launches with Windows-managed user profiles'
 }
 
 try {
@@ -198,23 +258,38 @@ try {
         }
         $label = $Sequence.Substring($i,1)
         Write-Host "Starting GUI $i account $label"
-        $children.Add((Start-FixtureProcess $label 'MyMiniBrowser.exe' "--check-http http://127.0.0.1:$Port/page"))
-        Wait-FixtureProcess $children[-1] $label 'gui-check.log'
-        $report = Get-Content -Raw -LiteralPath (Join-Path $root "$label\gui-check.log")
-        if ($report -notmatch 'owns the web control' -or $report -notmatch 'Exiting GUI') {
-            throw 'The GUI did not complete a page lifecycle'
-        }
+        Test-FixtureGui $label
     }
     if (Compare-Object $savedSettings (Get-ProfileSnapshot) -CaseSensitive | Where-Object SideIndicator -eq '<=') {
         throw 'Original settings or grants changed after correcting sharing'
     }
     Write-Host 'Verified nine fresh GUI launches under two distinct non-administrator accounts'
+    Test-LoadedProfiles
 } finally {
     foreach ($child in $children) {
         if (!$child.HasExited) { $child.Kill($true); $child.WaitForExit(10000) | Out-Null }
         $child.Dispose()
     }
+    $cleanupFailed = $false
     foreach ($account in $accounts.Values) {
+        try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            $record = Get-FixtureProfile $account
+            while ($record.Loaded -and [DateTime]::UtcNow -lt $deadline) {
+                Start-Sleep -Milliseconds 500
+                $record = Get-FixtureProfile $account
+            }
+            if ($record.Loaded) { throw 'Temporary user profile still loaded' }
+            if ($record) {
+                Remove-CimInstance -InputObject $record
+                if ((Get-FixtureProfile $account) -or (Test-Path -LiteralPath $record.LocalPath)) {
+                    throw 'Temporary user profile still exists'
+                }
+            }
+        } catch {
+            Write-Warning 'Could not remove a temporary Windows profile'
+            $cleanupFailed = $true
+        }
         Remove-LocalUser -SID $account.SID -ErrorAction Continue
     }
     foreach ($item in $passwords.Values) { $item.Dispose() }
@@ -222,5 +297,6 @@ try {
     foreach ($account in $accounts.Values) {
         if (Get-LocalUser -SID $account.SID -ErrorAction SilentlyContinue) { throw 'Test account remains' }
     }
-    Write-Host 'Removed temporary test accounts and data'
+    if ($cleanupFailed) { throw 'Temporary profile cleanup failed' }
+    Write-Host 'Removed temporary test accounts and data including Windows-managed profiles'
 }

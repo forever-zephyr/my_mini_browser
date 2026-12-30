@@ -6,9 +6,11 @@ import os
 import subprocess
 
 
+# Repeat the same checks in Windows-managed profiles on the same origin.
 # Each launch starts a new process. Check B again after A clears.
-plan = [('a', 'save'), ('b', 'save'), ('a', 'read'), ('b', 'read'),
-        ('a', 'clear'), ('b', 'read'), ('a', 'empty'), ('b', 'clear'), ('b', 'empty')]
+sequence = [('a', 'save'), ('b', 'save'), ('a', 'read'), ('b', 'read'),
+            ('a', 'clear'), ('b', 'read'), ('a', 'empty'), ('b', 'clear'), ('b', 'empty')]
+plan = sequence * 2
 
 
 class Reader(BaseHTTPRequestHandler):
@@ -86,7 +88,7 @@ if __name__ == '__main__':
         thread.start()
         try:
             subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-File', Path(__file__).with_suffix('.ps1'),
-                            '-Port', str(server.server_port), '-Sequence', ''.join(who for who, _ in plan)], check=True)
+                            '-Port', str(server.server_port), '-Sequence', ''.join(who for who, _ in sequence)], check=True)
         finally:
             server.shutdown()
             thread.join()

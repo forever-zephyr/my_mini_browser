@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <sddl.h>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -183,9 +184,25 @@ int wmain(int argc,wchar_t** argv) {
     wchar_t folder[MAX_PATH]{};
     DWORD count=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,MAX_PATH);
     if (argc<2 || !count || count>=MAX_PATH) return 1;
+    const std::wstring_view mode=argv[1];
+    if (argc==3 && mode==L"--loaded-profile") {
+        // Verify the account hive while the process is alive. Do not read
+        // any registry values. The test server has already seen both saves.
+        LPWSTR sid{};
+        CHECK(page_access::accountSid() && ConvertSidToStringSidW(page_access::accountSid(),&sid));
+        HKEY hive{};
+        auto result=RegOpenKeyExW(HKEY_USERS,sid,0,KEY_QUERY_VALUE,&hive);
+        LocalFree(sid);
+        CHECK(result==ERROR_SUCCESS);
+        RegCloseKey(hive);
+        CHECK(Path(folder).is_absolute() && Path(folder)!=std::filesystem::current_path());
+        CHECK(reads(Path(folder)/"MyMiniBrowser/LocalStorage/persistent.cookies",'M'));
+        CHECK(denied(argv[2],FILE_READ_DATA));
+        CHECK(create("loaded.log",'M'));
+        return 0;
+    }
     const Fixture fixture{Path(folder)};
     if ((fixture.id!="a" && fixture.id!="b") || fixture.profile!=std::filesystem::current_path()) return 2;
-    const std::wstring_view mode=argv[1];
     // Create the old profile as the actual standard user, including its
     // normal owner and inherited grants. Use only synthetic settings.
     if (argc==2 && mode==L"--legacy") {
