@@ -69,12 +69,21 @@ struct Directory {
     Handle dir, lock;
     bool open(const fs::path& path,bool writing,bool cookies=false,bool prepare=false) {
         root=path;
-        dir.value=CreateFileW(root.c_str(),prepare?MAXIMUM_ALLOWED:FILE_READ_ATTRIBUTES,FILE_SHARE_READ|FILE_SHARE_WRITE,
-                nullptr,OPEN_EXISTING,FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
-        if (dir.value==INVALID_HANDLE_VALUE) {
+        // Preparing permissions can obtain DELETE through MAXIMUM_ALLOWED.
+        // Keep the directory pinned against rename while inspecting its
+        // children. Wait for another host to release its short-lived handle.
+        const auto deadline=GetTickCount64()+(prepare?2000:200);
+        for (;;) {
+            dir.value=CreateFileW(root.c_str(),prepare?MAXIMUM_ALLOWED:FILE_READ_ATTRIBUTES,
+                    FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
+                    FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
+            if (dir.value!=INVALID_HANDLE_VALUE) break;
             auto error=GetLastError();
             if (error==ERROR_FILE_NOT_FOUND || error==ERROR_PATH_NOT_FOUND) return false;
-            throw std::runtime_error(busy);
+            if (error!=ERROR_SHARING_VIOLATION) throw std::runtime_error(busy);
+            if (GetTickCount64()>=deadline)
+                throw std::runtime_error("Website directory sharing conflict timed out");
+            Sleep(5);
         }
         BY_HANDLE_FILE_INFORMATION info{};
         if (!GetFileInformationByHandle(dir.value,&info) ||
