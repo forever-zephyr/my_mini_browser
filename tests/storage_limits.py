@@ -9,8 +9,49 @@ import sys
 from threading import Event, Thread
 
 warning = '网站数据未保存'
-html = r'''<!doctype html><meta charset=utf-8><script>
+embedded = r'''<!doctype html><meta charset=utf-8><script>
+const host = "http://127.0.0.1:PEERPORT";
+function report(value) {
+  setTimeout(() => parent.postMessage(value, host), 100);
+}
+try {
+  const local = localStorage;
+  if (location.pathname === "/frame-read") {
+    report(local.length === 2 && local.getItem("草稿") === "child" &&
+           local.getItem("after") === "child-retry" ? "verified" : "bad-restart");
+  } else {
+    if (local.length) throw Error("not-empty");
+    local.setItem("草稿", "child");
+    addEventListener("message", event => {
+      if (event.origin !== host || event.source !== parent || event.data !== "retry") return;
+      local.setItem("after", "child-retry");
+      report(local.getItem("草稿") === "child" ? "retried" : "lost-edit");
+    });
+    report("waiting");
+  }
+} catch (e) { report(e.name); }
+</script>'''
+
+html = r'''<!doctype html><meta charset=utf-8><body><script>
 const stage = "STAGE";
+const peer = "http://127.0.0.1:PEERPORT";
+const frame = document.createElement("iframe");
+function exchange(expected, action) {
+  return new Promise((resolve, reject) => {
+    function listen(event) {
+      if (event.origin !== peer || event.source !== frame.contentWindow) return;
+      removeEventListener("message", listen);
+      if (event.data === expected) resolve();
+      else reject(Error("frame-"+event.data));
+    }
+    addEventListener("message", listen);
+    action();
+  });
+}
+function openFrame(path) {
+  frame.src = peer+path;
+  document.body.appendChild(frame);
+}
 function check(ok, reason) { if (!ok) throw Error(reason); }
 function quota(action) {
   try { action(); } catch(e) {
@@ -49,19 +90,25 @@ async function exercise() {
   } else if (stage === "verified") {
     check(local.length === 2 && local.getItem(key) === "pending" &&
           local.getItem("after") === "retry", "retry-restart");
+    await exchange("verified", () => openFrame("/frame-read"));
   } else {
     check(local.length === 1 && local.getItem(key) === "saved", "previous");
     if (stage === "blocked") {
       local.setItem(key, "pending");
       check(local.getItem(key) === "pending", "cache");
-      // Start a new task after Blink's checkpoint. Wait for the test host
-      // to restore disk access, then make a separate edit in this document.
-      await new Promise(resolve => setTimeout(resolve, 100));
+      // Both origins use the same key names and share the page process.
+      // Let both checkpoints fail before releasing the profile lock.
+      await exchange("waiting", () => openFrame("/frame-edit"));
       document.title = "Limit-blocked";
       const response = await fetch("/continue");
       check(response.status === 204, "retry-gate");
       local.setItem("after", "retry");
       check(local.getItem(key) === "pending", "lost-edit");
+      await new Promise(resolve => setTimeout(resolve, 100));
+      document.title = "Limit-partial";
+      const next = await fetch("/continue-frame");
+      check(next.status === 204, "frame-gate");
+      await exchange("retried", () => frame.contentWindow.postMessage("retry", peer));
       return "retried";
     }
     if (stage === "large") {
@@ -79,16 +126,19 @@ exercise().then(result => document.title = "Limit-"+result,
 
 class Limits(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == '/continue':
+        if self.path in ('/continue', '/continue-frame'):
+            gate = self.server.resume if self.path == '/continue' else self.server.finish
             self.server.waiting.set()
-            self.send_response(204 if self.server.resume.wait(150) else 408)
+            self.send_response(204 if gate.wait(150) else 408)
             self.end_headers()
             return
-        if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large', '/read-large'):
+        if self.path not in ('/fill', '/shrink', '/blocked', '/verified', '/saved', '/large',
+                             '/read-large', '/frame-edit', '/frame-read'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)
-        body = html.replace('STAGE', stage).encode()
+        source = embedded if stage.startswith('frame-') else html
+        body = source.replace('STAGE', stage).replace('PEERPORT', str(self.server.peer_port)).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
@@ -101,14 +151,24 @@ class Limits(BaseHTTPRequestHandler):
 def site():
     with ThreadingHTTPServer(('127.0.0.1', 0), Limits) as server:
         server.visits = []
-        server.waiting, server.resume = Event(), Event()
+        server.peer_port = server.server_port
+        server.waiting, server.resume, server.finish = Event(), Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield server
         finally:
             server.resume.set()
+            server.finish.set()
             server.shutdown()
             print('Storage limit documents', server.visits, flush=True)
+
+
+@contextmanager
+def paired(ports=None):
+    with site() as store, site() as frame:
+        frame.peer_port, store.peer_port = ports or (store.server_port, frame.server_port)
+        yield store, frame
+        assert frame.visits == ['frame-edit', 'frame-read'], frame.visits
 
 
 def linux(exe, root):

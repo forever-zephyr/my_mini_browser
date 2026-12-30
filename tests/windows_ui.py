@@ -671,7 +671,7 @@ if sys.argv[2:] == ['limits']:
     import msvcrt
     import storage_limits
     from windows_startup import running
-    with page_directory() as temp, storage_limits.site() as store:
+    with page_directory() as temp, storage_limits.paired() as (store, frame):
         def show(stage):
             url = f'http://127.0.0.1:{store.server_port}/{stage}'
             assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
@@ -698,8 +698,13 @@ if sys.argv[2:] == ['limits']:
                         sleep(.5)
                         warned = storage_limits.warning in text(main)
                     store.resume.set()
+                    wait('parent committed', lambda: 'Limit-partial' in text(main) and path.read_bytes() != old)
+                    assert storage_limits.warning in text(main)
+                    assert list(folder.glob('*.localsto')) == [path]
+                    print('Win32 warning retained while only the frame was unsaved', flush=True)
+                    store.finish.set()
                     wait('retried', lambda: 'Limit-retried' in text(main) and
-                         storage_limits.warning not in text(main) and path.read_bytes() != old)
+                         storage_limits.warning not in text(main) and len(list(folder.glob('*.localsto'))) == 2)
                     print('Win32 locked commit, warning, same-page retry', warned, flush=True)
                 else:
                     show(stage)

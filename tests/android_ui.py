@@ -1136,8 +1136,9 @@ def reader_profile():
 
 def storage_limits_check():
     import storage_limits
-    with storage_limits.site() as store:
+    with storage_limits.paired((8767, 8766)) as (store, frame):
         adb('reverse', 'tcp:8767', f'tcp:{store.server_port}')
+        adb('reverse', 'tcp:8766', f'tcp:{frame.server_port}')
 
         def load(stage):
             url = 'http://127.0.0.1:8767/'+stage
@@ -1175,6 +1176,9 @@ def storage_limits_check():
         tap(pending)
         find('Limit-blocked')
         store.resume.set()
+        assert storage_limits.warning in find('Limit-partial', 25, stop='Limit-error-').get('text')
+        print('Android warning retained while only the frame was unsaved', flush=True)
+        store.finish.set()
         find('0.1.0-dev  ·  Limit-retried', 25, stop='Limit-error-')
         tap(find('标签页'))
         tap(find('2  ·  Mini Browser'))
