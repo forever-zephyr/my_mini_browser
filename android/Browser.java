@@ -40,7 +40,7 @@ public final class Browser extends Activity {
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
     private DavForm dav;
-    private AlertDialog downloadDialog,leaveDialog;
+    private AlertDialog downloadDialog,leaveDialog,formDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -217,6 +217,7 @@ public final class Browser extends Activity {
     }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
     @Override protected void onPause() {
+        if (formDialog!=null) formDialog.cancel();
         page.stopScroll();
         visible=attached=false;
         ui.removeCallbacks(pump);
@@ -287,7 +288,26 @@ public final class Browser extends Activity {
         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
         page.setKeyboardMode(failed || loading?0:tab.keyboard);
         if (!tab.download.isEmpty()) offerDownload(tab);
+        if (tab.formRequest>0 && tab.answeredForm!=tab.formRequest) confirmForm(tab);
     }
+    private void confirmForm(Pages.Tab tab) {
+        int request=tab.formRequest;
+        if (failed || loading || !visible || formDialog!=null || leaveDialog!=null || downloadDialog!=null) {
+            if (formDialog==null || request!=displayedForm) tab.answerForm(request,false);
+            return;
+        }
+        Pages.LeavePlan before=pages.planLeave(false);
+        displayedForm=request;
+        formDialog=new AlertDialog.Builder(this).setTitle("重新提交表单？")
+            .setMessage(tab.formOrigin+"\n再次发送表单可能会重复下单或重复发布。取消会保留当前页面。")
+            .setNegativeButton("取消",(d,k)->tab.answerForm(request,false))
+            .setOnCancelListener(d->tab.answerForm(request,false))
+            .setOnDismissListener(d->formDialog=null)
+            .setPositiveButton("重新提交",(d,k)->tab.answerForm(request,
+                visible && !isFinishing() && !isDestroyed() && !failed && !loading && before.current()))
+            .show();
+    }
+    private int displayedForm;
     private void showTabs() {
         if (tabTitles.length==0) { notice("内核正在启动"); return; }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("标签页")

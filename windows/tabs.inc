@@ -153,6 +153,44 @@ void pageExited(DesktopTab* tab) {
     if (checking) PostMessageW(window,WM_CLOSE,0,0);
 }
 
+void confirmForm(DesktopTab* tab,LONG number,const std::string& origin) {
+    if (number<=0) return;
+    auto* link=tab->worker.link;
+    if (tab!=selected || confirmingLeave || !IsWindowEnabled(window) || IsIconic(window) ||
+        tab->nav.loading || !tab->nav.error.empty() || origin.empty() || origin.size()>=512 ||
+        mini::address(origin)!=origin || origin.find_first_of("/?#",origin.find("://")+3)!=origin.npos) {
+        link->commands.push(ipc::Op::form,{},-number);
+        return;
+    }
+    const auto revision=tab->navigationRevision;
+    const auto unsaved=tab->canRetryStorage();
+    const DWORD process=GetProcessId(tab->worker.process);
+    const auto description=wide(origin.c_str())+
+        L"\n再次发送表单可能会重复下单或重复发布。取消会保留当前页面。";
+    constexpr int submit=101;
+    const TASKDIALOG_BUTTON buttons[]={{IDCANCEL,L"取消"},{submit,L"重新提交"}};
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize=sizeof(dialog);
+    dialog.hwndParent=window;
+    dialog.dwFlags=TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle=L"重新提交表单？";
+    dialog.pszMainIcon=TD_WARNING_ICON;
+    dialog.pszMainInstruction=L"要再次向这个网站发送表单吗？";
+    dialog.pszContent=description.c_str();
+    dialog.cButtons=2;
+    dialog.pButtons=buttons;
+    dialog.nDefaultButton=IDCANCEL;
+    int choice=IDCANCEL;
+    confirmingLeave=true;
+    const auto result=TaskDialogIndirect(&dialog,&choice,nullptr,nullptr);
+    confirmingLeave=false;
+    if (selected!=tab || !tab->worker.process || GetProcessId(tab->worker.process)!=process ||
+        tab->worker.link!=link) return;
+    const bool accept=SUCCEEDED(result) && choice==submit && revision==tab->navigationRevision &&
+        !tab->nav.loading && tab->nav.error.empty() && unsaved==tab->canRetryStorage();
+    if (!link->commands.push(ipc::Op::form,{},accept?number:-number)) MessageBeep(MB_ICONWARNING);
+}
+
 void pollPages() {
     std::erase_if(retiring,[](const auto& tab) {
         if (!tab->worker.exited()) return false;
@@ -214,6 +252,9 @@ void pollPages() {
             case ipc::Op::storage:
                 localStorageChanged(data,tab);
                 break;
+            case ipc::Op::form:
+                confirmForm(tab,p.argument,data);
+                return; // The modal dialog dispatches host timers.
             case ipc::Op::fileError:
             case ipc::Op::file: {
                 mini::Attachment file;

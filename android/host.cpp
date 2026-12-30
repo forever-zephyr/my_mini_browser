@@ -33,6 +33,7 @@ struct Tab {
     std::string title;
     int keyboardMode=0;
     int storageStatus=0;
+    int formRequest=0;
     mini::PageFrame frames;
 } page;
 mini::Attachments downloads;
@@ -133,6 +134,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         pinching=false;
     }
     switch (kind) {
+    case 28: if (x>0) mmbAnswerForm(x,y==1); break;
     case 27: mmbRetryStorage(); break;
     case 21:
         if (detached) mmbTrimHiddenHeap(view,x!=0,value?reportHeap:nullptr);
@@ -279,18 +281,22 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     if (!running.load()) return nullptr;
     auto change=mini::sites::take();
     const int storageStatus=mmbStorageStatus();
-    if (!dirty && change.empty() && storageStatus==page.storageStatus) return nullptr;
+    char origin[512]{};
+    const int request=mmbPendingForm(origin,sizeof(origin));
+    if (!dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request) return nullptr;
+    page.formRequest=request;
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(9+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(11+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
     auto keyboard=std::to_string(page.keyboardMode);
     auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
+    const std::string form=std::to_string(request), destination=origin;
     const std::string* fields[]={&page.title,&nav.display(),&flags,&nav.error,&keyboard,
-                                 &offered.url,&token,&length,&change};
+                                 &offered.url,&token,&length,&change,&form,&destination};
     int index=0;
     auto put=[&](const std::string& value) {
         auto item=bytes(env,value);

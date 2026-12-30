@@ -56,6 +56,8 @@ final class Pages {
         String title="",url="",error="",pending;
         long navigationRevision;
         int flags=4,keyboard;
+        int formRequest,answeredForm;
+        String formOrigin="";
         String download="",size="";
         long offer,answeredOffer;
 
@@ -225,10 +227,10 @@ final class Pages {
         }
         private boolean receive(Message msg) {
             if (msg.sendingUid!=android.os.Process.myUid() || !bound || msg.what!=STATE ||
-                    msg.arg1<9 || msg.arg1>41) return true;
+                    msg.arg1<STATE_FIELDS || msg.arg1>STATE_FIELDS+32) return true;
             String[] values=new String[msg.arg1];
             for (int i=0;i<values.length;i++) values[i]=new String(msg.getData().getByteArray("s"+i),UTF_8);
-            for (int i=9;i<values.length;i++) {
+            for (int i=STATE_FIELDS;i<values.length;i++) {
                 recent.remove(values[i]);
                 recent.add(0,values[i]);
                 if (recent.size()>32) recent.remove(32);
@@ -251,7 +253,7 @@ final class Pages {
             title=values[0];
             // The service includes fresh history entries even if a page
             // navigates away and returns to the same URL between updates.
-            if (values.length>9 || !url.equals(values[1])) ++navigationRevision;
+            if (values.length>STATE_FIELDS || !url.equals(values[1])) ++navigationRevision;
             url=values[1];
             if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
@@ -261,8 +263,17 @@ final class Pages {
             offer=(id<<32)|(Long.parseLong(values[6])&0xffffffffL);
             size=values[7];
             storageUpdate(values[8]);
+            formRequest=Integer.parseInt(values[9]);
+            formOrigin=values[10];
+            if (formRequest>0 && (this!=selected || !visible || formOrigin.isEmpty() ||
+                !formOrigin.equals(origin(formOrigin)))) answerForm(formRequest,false);
             dirty=true;
             return true;
+        }
+        void answerForm(int request,boolean accept) {
+            if (!ready || dead || request!=formRequest || request==answeredForm) return;
+            answeredForm=request;
+            command(ANSWER_FORM,request,accept && this==selected && visible?1:0,0,null);
         }
         private void storageUpdate(String update) {
             if (update.length()<2 || update.length()>8192) return;

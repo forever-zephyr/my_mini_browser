@@ -47,6 +47,11 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     const LONG status=mmbStorageStatus();
     if (ipc::read(channel->storageStatus)!=status)
         InterlockedExchange(&channel->storageStatus,status);
+    static int shownForm=0;
+    char origin[512]{};
+    const int pending=mmbPendingForm(origin,sizeof(origin));
+    if (pending && pending!=shownForm) notify(ipc::Op::form,origin,pending);
+    shownForm=pending;
     auto update=mini::sites::take();
     if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);
@@ -62,6 +67,10 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         case ipc::Op::visibility: mmbPageVisible(view,p.argument!=0); break;
         case ipc::Op::storage: mini::sites::receive(value); break;
         case ipc::Op::retryStorage: mmbRetryStorage(); break;
+        case ipc::Op::form:
+            if (pending && (p.argument==pending || p.argument==-pending))
+                mmbAnswerForm(pending,p.argument>0);
+            break;
         case ipc::Op::load:
             if (!value.empty() && value==mini::address(value)) mbLoadURL(view,value.c_str());
             break;

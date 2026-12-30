@@ -14,6 +14,7 @@ public class PageService extends Service {
     public static final class Fourth extends PageService {}
     static final int DELETE_CODE_POINTS=18, PINCH=19;
     static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26, RETRY_STORAGE=27;
+    static final int ANSWER_FORM=28, STATE_FIELDS=11;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
@@ -115,6 +116,9 @@ public class PageService extends Service {
             break;
         case RETRY_STORAGE:
             Browser.dispatch(RETRY_STORAGE,0,0,0,null);
+            break;
+        case ANSWER_FORM:
+            Browser.dispatch(ANSWER_FORM,msg.arg1,foreground?msg.arg2:0,0,null);
             break;
         case HIDE:
             foreground=false;
