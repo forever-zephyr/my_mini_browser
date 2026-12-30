@@ -14,6 +14,7 @@ assert os.geteuid() != 0
 app = Path(sys.argv[1]).resolve()
 queries = []
 visits = []
+addresses = (1,)
 
 
 def reply(packet, transport):
@@ -25,10 +26,9 @@ def reply(packet, transport):
     kind, cls = unpack("!HH", packet[end:end+4])
     assert cls == 1 and kind in (1, 28), kind
     queries.append((transport, kind))
-    answer = b""
-    if kind == 1:
-        answer = pack("!HHHIH4B", 0xc00c, 1, 1, 0, 4, 127, 0, 0, 1)
-    return (packet[:2] + pack("!HHHHH", 0x8180, 1, bool(answer), 0, 0)
+    records = addresses if kind == 1 else ()
+    answer = b"".join(pack("!HHHIH4B", 0xc00c, 1, 1, 0, 4, 127, 0, 0, last) for last in records)
+    return (packet[:2] + pack("!HHHHH", 0x8180, 1, len(records), 0, 0)
             + packet[12:end+4] + answer)
 
 
@@ -64,14 +64,17 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
         stack.callback(server.shutdown)
     host = f"page.mmb.test:{page.server_port}"
 
-    def lookup(expected, *flags):
+    def lookup(expected, *flags, denied=False):
         queries.clear()
         visits.clear()
         result = run([app, "-d", "--timeout", "8", "--title", "--allow-tcp-port",
                       str(page.server_port), *flags, "http://" + host + "/"], cwd=folder,
                      env=dict(HOME=folder, LANG="C.UTF-8"), capture_output=True, timeout=12)
         print("Page DNS", flags, "queries", queries, "HTTP", visits, flush=True)
-        if expected is None:
+        if denied:
+            assert result.returncode == 2 and not result.stdout and not visits, result
+            assert (expected, 1) in queries and b"Page --allow-ip rejected connection attempts:" in result.stderr, result
+        elif expected is None:
             assert result.returncode == 2 and not result.stdout and b"Network error" in result.stderr, result
             assert not queries and not visits
         else:
@@ -83,3 +86,9 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
     lookup(None, "--tcp-only")
     lookup("tcp", "--tcp-only", "--allow-tcp-port", "53")
     print("DNS transport and explicit TCP port 53 verified with no external network")
+    lookup("udp", "--allow-ip", "127.0.0.2", denied=True)
+    lookup("tcp", "--tcp-only", "--allow-tcp-port", "53", "--allow-ip", "127.0.0.2", denied=True)
+    lookup("udp", "--allow-ip", "127.0.0.1")
+    addresses = (2, 1)
+    lookup("tcp", "--tcp-only", "--allow-tcp-port", "53", "--allow-ip", "127.0.0.1")
+    print("Page IP filtering verified after DNS resolution with single and multiple A records")
