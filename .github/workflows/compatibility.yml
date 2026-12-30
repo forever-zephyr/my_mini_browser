@@ -14,7 +14,7 @@ on:
         type: choice
         description: Browsing, WebSocket, forms, storage or preferences. Embeds, contention, closeguard, navguard, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, diskfull, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -48,10 +48,10 @@ jobs:
               .head_branch=="main" and .head_repository.full_name==$repo and
               .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -n linux-x64-development
-          if [[ "${{ matrix.suite }}" == public || "${{ matrix.suite }}" == websocket || "${{ matrix.suite }}" == formhistory ]]; then
+          if [[ "${{ matrix.suite }}" =~ ^(public|websocket|formhistory|uploads)$ ]]; then
             gh run download "$BUILD" -n cli-symbols
           fi
-          if [[ "${{ matrix.suite }}" == websocket || "${{ matrix.suite }}" == formhistory ]]; then
+          if [[ "${{ matrix.suite }}" =~ ^(websocket|formhistory|uploads)$ ]]; then
             # The pre-UPX executable retains unwind information for GDB.
             source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .path)
             artifact=page-linux
@@ -96,7 +96,7 @@ jobs:
         if: matrix.suite == 'cookiehistory'
         run: python3 tests/cookie_history.py ./mmb
       - name: Prepare page worker diagnostics
-        if: matrix.suite == 'formhistory' || matrix.suite == 'websocket'
+        if: matrix.suite == 'formhistory' || matrix.suite == 'websocket' || matrix.suite == 'uploads'
         run: |
           if ! command -v gdb >/dev/null; then
             sudo apt-get update -qq
@@ -105,6 +105,9 @@ jobs:
       - name: Keep the first receipt when a form result script requests a reload
         if: matrix.suite == 'formhistory'
         run: python3 tests/form_history.py ./mmb
+      - name: Check binary File and multipart uploads through a real HTTP receiver
+        if: matrix.suite == 'uploads'
+        run: python3 tests/uploads.py ./mmb
       - name: Check top-level navigation across hosts, HTTP methods and schemes
         if: matrix.suite == 'samesite'
         run: |
@@ -192,6 +195,9 @@ jobs:
       - name: Verify cancellation and explicit form resubmission during reload and history traversal
         if: inputs.suite == 'formhistory'
         run: python tests/windows_ui.py MyMiniBrowser.exe formhistory
+      - name: Check binary File, multipart upload and native replay decisions
+        if: inputs.suite == 'uploads'
+        run: python tests/windows_ui.py MyMiniBrowser.exe uploads
       - name: Verify toolbar refresh, cross-document history and explicit page recovery
         if: inputs.suite == 'cookiehistory'
         run: python tests/windows_ui.py MyMiniBrowser.exe cookiehistory

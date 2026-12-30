@@ -529,8 +529,11 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
-if sys.argv[2:] == ['formhistory']:
-    from form_history import exercise
+if sys.argv[2:] in (['formhistory'], ['uploads']):
+    if sys.argv[2] == 'uploads':
+        from uploads import exercise
+    else:
+        from form_history import exercise
     from windows_startup import running
     with page_directory() as temp, running(Path(sys.argv[1]).resolve(), temp, temp) as app:
         main = find(None, 'MiniBrowserHost', '新标签页')

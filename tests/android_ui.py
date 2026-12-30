@@ -1100,7 +1100,10 @@ def new_tab():
 
 
 def form_history_check():
-    from form_history import exercise
+    if os.environ['MMB_UI_SUITE'] == 'uploads':
+        from uploads import exercise
+    else:
+        from form_history import exercise
     first = processes()
 
     def action(name):
@@ -2408,7 +2411,7 @@ try:
             visibility_check()
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'formhistory':
+        if os.getenv('MMB_UI_SUITE') in ('formhistory', 'uploads'):
             form_history_check()
             server.shutdown()
             sys.exit(0)
