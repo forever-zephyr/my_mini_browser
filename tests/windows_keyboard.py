@@ -3,6 +3,7 @@ import ctypes as ct
 from ctypes import wintypes as wt
 from http.server import BaseHTTPRequestHandler
 import os
+from time import monotonic, sleep
 
 
 colors = {'one': (202, 230, 244), 'two': (238, 218, 195), 'slow': (196, 240, 209)}
@@ -128,7 +129,14 @@ class Keyboard:
               bool(self.user.SetForegroundWindow(self.main)), flush=True)
 
     def send(self, target, sequence):
+        if self.user.GetForegroundWindow() != self.main:
+            self.activate()
+            deadline = monotonic() + 3
+            while self.focus() != target and monotonic() < deadline:
+                sleep(.05)
         if not target or self.focus() != target:
+            print('Win32 focus before input: foreground', self.user.GetForegroundWindow() == self.main,
+                  'host', self.focus() == self.main, flush=True)
             raise RuntimeError('Browser control lost focus before input')
         events = (Input * len(sequence))(*sequence)
         if self.user.SendInput(len(events), events, ct.sizeof(Input)) != len(events):
