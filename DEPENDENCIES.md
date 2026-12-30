@@ -80,6 +80,8 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 按 [Docker Hub OCI 说明](https://docs.docker.com/docker-hub/repos/manage/hub-images/oci-artifacts/)保存 ZIP。[传输程序](ci/kernel_store.py)将清单中的文件名和层摘要逐项与 Git 清单或独立的 Actions 校验记录比较，再按已读清单的摘要拉取并逐文件复查。访问私有仓库的令牌使用 [Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)，ORAS 通过标准输入登录，配置只在运行器临时目录中保留。临时仓库测试不使用 Docker Hub 令牌。
 
+[临时仓库的认证测试](tests/kernel_tls.py)采用 [Distribution 的 TLS 和 htpasswd 配置](https://github.com/distribution/distribution/blob/f38ddef084a9ce6fe1060d51cd45ad3d3cbceb61/docs/content/about/configuration.md#htpasswd)。在 Ubuntu 24.04 运行器上使用系统 [OpenSSL](https://github.com/openssl/openssl/blob/openssl-3.0/LICENSE.txt) 命令生成只供本次运行的证书，通过 [Apache HTTP Server 的 htpasswd](https://httpd.apache.org/docs/2.4/programs/htpasswd.html) 从标准输入生成临时用户记录。两个工具均采用 Apache-2.0，只用于测试，不进入浏览内核、链接包或开发包。
+
 ## 三端开发构建的复核材料
 
 [运行 52843939199](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52843939199)复核了 [Windows `f5b7a2a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129)、[Linux `2fb2c0a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) 和 [Android `2779fb4`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52843939199/artifacts/18279831623)，SHA-256 为 `83021138bbdc821978ee66f76decd73c59119c5ad5673295d60048ab168cd36a`，预计北京时间 2027-01-30 05:32 到期。

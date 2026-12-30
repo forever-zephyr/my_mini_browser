@@ -309,6 +309,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 [三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认提交 `46d910d` 的指纹均匹配已复核的构建。链接包在北京时间 2027-01-13 23:24 至 23:27 之间到期。[实际恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)也选用了预检列出的[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)，预计于北京时间 2027-01-29 21:00 前后到期。多份归档并存时，在查询返回的候选中优先选择到期最晚且来源核验通过的副本。
 
+#### 在 Actions 内验证私有仓库传输
+
+在 `main` 运行 [OCI 验证与发布](.github/workflows/kernel-registry.yml)，保持 `publish` 关闭。只核对基线时留空三个构建号。要验证当前已复核的浏览内核，将 `windows_build`、`linux_build`、`android_build` 都设为 `pinned`。这两种测试都无需配置 Docker Hub 令牌。
+
+[临时 HTTPS 仓库](tests/kernel_tls.py)仅在运行器回环地址监听，使用本次生成的证书和口令。匿名访问应返回 401。ORAS 登录、上传、查询清单及按摘要回读均通过实际 TLS 连接。只有 Docker Hub 特有的管理接口使用离线响应，线上账号权限和仓库可见性仍需单独确认。
+
+- [已复核的三端内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52847562353)在禁用 Actions 归档读取后，从临时仓库独立恢复了三个链接包和 84 份基线 ZIP。错误摘要、缺少清单项的包被拒绝。故意让回环端口拒绝连接时，`auto` 从 Actions 恢复，`hub` 对已固定的包停止读取。
+- [构建号留空](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52847764521)时，三端各验证完整基线，并用其中一个分片检查单层传输。两轮均确认每次登录使用的临时配置已清理，发布作业均跳过。
+- 以上三端仓库传输都在 Linux 运行器上执行。Windows 运行器另用本地 OCI 布局核对客户端和文件内容。[再次预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52847548222)确认传输代码的修改保留了原有三端构建指纹。
+
 #### 可选的 Docker Hub 私有仓库
 
 1. 预先创建私有仓库 `foreverzephyr/my-mini-browser-kernel`。在 [Actions Secrets](https://github.com/forever-zephyr/my_mini_browser/settings/secrets/actions) 保存新建的 `DOCKERHUB_TOKEN`，上传需要读写权限，不需要删除权限。`DOCKERHUB_USERNAME` 默认取 `foreverzephyr`。不要将令牌写入代码、日志或工作流输入。
