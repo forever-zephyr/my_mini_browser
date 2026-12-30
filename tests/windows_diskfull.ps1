@@ -7,12 +7,22 @@ $directory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([gu
 $image = Join-Path $directory.FullName 'profile.vhdx'
 $script = Join-Path $directory.FullName 'create.txt'
 try {
-    Set-Content -LiteralPath $script -Encoding ascii -Value "create vdisk file=`"$image`" maximum=128 type=expandable"
+    # The attached image has its own access check, independent of NTFS.
+    # Restrict the test device to the system, administrators and this logon.
+    # This does not change the backing file or the browser's storage ACLs.
+    $logon = (whoami.exe /logonid | Out-String).Trim()
+    if ($logon -notmatch '^S-1-5-5-\d+-\d+$') { throw 'Expected the current logon group' }
+    $access = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;$logon)S:(ML;;NW;;;LW)"
+    Set-Content -LiteralPath $script -Encoding ascii -Value @(
+        "create vdisk file=`"$image`" maximum=128 type=expandable",
+        "select vdisk file=`"$image`"",
+        "attach vdisk sd=$access"
+    )
     diskpart.exe /s $script
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $image -PathType Leaf)) {
         throw 'Failed to create the empty image'
     }
-    $mounted = Mount-DiskImage -ImagePath $image -PassThru
+    $mounted = Get-DiskImage -ImagePath $image
     $disk = $mounted | Get-Disk
     if ($mounted.ImagePath -ne $image -or !$mounted.Attached -or @($disk).Count -ne 1 -or
         $disk.Size -ne 128MB -or $disk.IsBoot -or $disk.IsSystem -or $disk.PartitionStyle -ne 'RAW') {
