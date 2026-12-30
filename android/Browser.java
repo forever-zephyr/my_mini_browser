@@ -345,7 +345,7 @@ public final class Browser extends Activity {
                 pages.choosing=request;
                 Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request.multiple);
-                try { startActivityForResult(picker,PICK_FILES); }
+                try { chooseDocument(picker,PICK_FILES); }
                 catch (ActivityNotFoundException e) {
                     pages.choosing=null;
                     request.finish(null);
@@ -912,9 +912,128 @@ public final class Browser extends Activity {
             .addCategory(Intent.CATEGORY_OPENABLE).setType(op==IMPORT?"*/*":"application/octet-stream");
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
         if (op==DOWNLOAD) intent.putExtra(Intent.EXTRA_TITLE,"download.bin");
-        try { startActivityForResult(intent,op); } catch(ActivityNotFoundException e) {
+        try { chooseDocument(intent,op); } catch(ActivityNotFoundException e) {
             if (op==DOWNLOAD) { pages.discard(pages.pickerOffer); pages.pickerOffer=0; }
             notice("系统没有文件选择器");
+        }
+    }
+    // DocumentsUI grants access to the receiving Activity until it finishes.
+    // Give that role to a short-lived Activity, never the browser window.
+    private void chooseDocument(Intent picker,int op) {
+        startActivityForResult(new Intent(this,DocumentPicker.class)
+            .putExtra("picker",picker).putExtra("op",op),op);
+    }
+    public static final class DocumentPicker extends Activity {
+        private String pending;
+        private final Handler main=new Handler(Looper.getMainLooper());
+        private final Runnable abort=this::finish;
+        @Override protected void onCreate(Bundle saved) {
+            super.onCreate(saved);
+            if (saved!=null) {
+                if (saved.getBoolean("delivering")) finish();
+                return;
+            }
+            Intent picker=getIntent().getParcelableExtra("picker");
+            try { startActivityForResult(picker,1); }
+            catch (ActivityNotFoundException e) {
+                Toast.makeText(this,"系统没有文件选择器",Toast.LENGTH_LONG).show();
+                finish();
+            }
+        }
+        @Override protected void onSaveInstanceState(Bundle state) {
+            state.putBoolean("delivering",pending!=null);
+            super.onSaveInstanceState(state);
+        }
+        @Override protected void onDestroy() {
+            main.removeCallbacks(abort);
+            if (pending!=null) DocumentAccess.waiting.remove(pending);
+            super.onDestroy();
+        }
+        @Override protected void onActivityResult(int request,int result,Intent data) {
+            super.onActivityResult(request,result,data);
+            if (request!=1 || result!=RESULT_OK || data==null) { finish(); return; }
+            int op=getIntent().getIntExtra("op",0);
+            boolean writing=op==DOWNLOAD || op==EXPORT;
+            ClipData selection=op==PICK_FILES?data.getClipData():null;
+            int count=selection==null?1:selection.getItemCount();
+            if (count<1 || count>16) { finish(); return; }
+            // Copy just the selected URIs. Do not propagate flags, embedded
+            // intents, persistable access or the provider's other extras.
+            ClipData documents=null;
+            for (int i=0;i<count;i++) {
+                Uri uri=selection==null?data.getData():selection.getItemAt(i).getUri();
+                if (uri==null || !"content".equals(uri.getScheme())) { finish(); return; }
+                if (documents==null) documents=ClipData.newRawUri("",uri);
+                else documents.addItem(new ClipData.Item(uri));
+            }
+            pending=UUID.randomUUID().toString();
+            DocumentAccess.waiting.put(pending,this);
+            Intent work=new Intent(this,DocumentAccess.class).putExtra("id",pending)
+                .addFlags(writing?Intent.FLAG_GRANT_WRITE_URI_PERMISSION:Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            work.setClipData(documents);
+            main.postDelayed(abort,10000);
+            try { if (startService(work)==null) finish(); }
+            catch (IllegalStateException | SecurityException e) { finish(); }
+        }
+        void deliver() {
+            // No Uri or grant-bearing ClipData goes into the Activity result.
+            setResult(RESULT_OK,new Intent().putExtra("id",pending));
+            finish();
+        }
+    }
+    static final class DocumentGrant implements AutoCloseable {
+        private final DocumentAccess owner;
+        private final String id;
+        private final int start;
+        private boolean closed;
+        final ClipData documents;
+        private final Runnable timeout=this::close;
+        DocumentGrant(DocumentAccess service,String key,int number,ClipData files) {
+            owner=service; id=key; start=number; documents=files;
+        }
+        Uri first() { return documents.getItemAt(0).getUri(); }
+        @Override public void close() {
+            if (Looper.myLooper()!=Looper.getMainLooper()) { owner.main.post(this::close); return; }
+            if (closed) return;
+            closed=true;
+            owner.main.removeCallbacks(timeout);
+            DocumentAccess.ready.remove(id,this);
+            owner.release();
+        }
+    }
+    // The system ties the narrower grant to a specific service start.
+    // Keep the start only until its operation ends. Never replay an old
+    // selection after process loss, even if Android redelivers its intent.
+    public static final class DocumentAccess extends Service {
+        private static final Map<String,DocumentPicker> waiting=new HashMap<>();
+        private static final Map<String,DocumentGrant> ready=new HashMap<>();
+        private final ArrayDeque<DocumentGrant> grants=new ArrayDeque<>();
+        private final Handler main=new Handler(Looper.getMainLooper());
+        @Override public IBinder onBind(Intent intent) { return null; }
+        @Override public int onStartCommand(Intent intent,int flags,int startId) {
+            String id=intent==null?null:intent.getStringExtra("id");
+            DocumentPicker picker=waiting.remove(id);
+            DocumentGrant grant=new DocumentGrant(this,id,startId,intent==null?null:intent.getClipData());
+            grants.add(grant);
+            if (picker==null || picker.isFinishing() || picker.isDestroyed() || flags!=0 || grant.documents==null) {
+                grant.close();
+            } else {
+                ready.put(id,grant);
+                main.postDelayed(grant.timeout,90000);
+                picker.deliver();
+            }
+            // Retain the start ID for explicit stopSelfResult and revocation.
+            return START_REDELIVER_INTENT;
+        }
+        private void release() {
+            // stopSelfResult also releases earlier start IDs. Do not remove
+            // a slower operation's access when a later one finishes first.
+            while (!grants.isEmpty() && grants.peek().closed)
+                stopSelfResult(grants.remove().start);
+        }
+        @Override public void onDestroy() {
+            while (!grants.isEmpty()) grants.peek().close();
+            super.onDestroy();
         }
     }
     private void sync(int op) {
@@ -966,7 +1085,7 @@ public final class Browser extends Activity {
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
                 picking=true;
-                try { startActivityForResult(intent,DAV_CA); }
+                try { chooseDocument(intent,DAV_CA); }
                 catch(ActivityNotFoundException e) {
                     picking=false;
                     notice("系统没有文件选择器");
@@ -979,17 +1098,16 @@ public final class Browser extends Activity {
             choose.setText(ca==null?"选择 CA 证书":"恢复系统证书");
             source.setText(ca==null?"使用系统证书":"仅本次使用所选 CA · "+ca.fingerprint.substring(0,8));
         }
-        void picked(Uri uri) {
-            if(!picking) return;
+        void picked(DocumentGrant grant) {
+            if(!picking) { if (grant!=null) grant.close(); return; }
             picking=false;
-            if(uri==null) return;
+            if(grant==null) return;
             choose.setEnabled(false); submit.setEnabled(false);
             source.setText("正在读取证书…");
             files.execute(()->{
-                try {
-                    if(!"content".equals(uri.getScheme())) throw new IOException();
+                try(grant) {
                     DavCertificate ca;
-                    try(InputStream input=getContentResolver().openInputStream(uri)) {
+                    try(InputStream input=getContentResolver().openInputStream(grant.first())) {
                         ca=DavCertificate.read(input);
                     }
                     ui.post(()->confirmCertificate(ca));
@@ -1067,20 +1185,23 @@ public final class Browser extends Activity {
     }
     @Override protected void onActivityResult(int op,int result,Intent intent) {
         super.onActivityResult(op,result,intent);
+        DocumentGrant grant=result==RESULT_OK && intent!=null ?
+            DocumentAccess.ready.remove(intent.getStringExtra("id")):null;
         if (op==PICK_FILES) {
             Pages.Selection selection=pages.choosing;
             pages.choosing=null;
-            if (selection==null) return;
-            if (result!=RESULT_OK || intent==null || !selection.current()) {
+            if (selection==null || grant==null || !selection.current()) {
                 if (result==RESULT_OK) android.util.Log.w("MiniBrowser","Discarded stale document result");
-                selection.finish(null);
+                if (grant!=null) grant.close();
+                if (selection!=null) selection.finish(null);
                 return;
             }
-            pages.readDocuments(selection,intent);
+            pages.readDocuments(selection,grant);
             return;
         }
         if (op==DAV_CA) {
-            if(dav!=null) dav.picked(result==RESULT_OK && intent!=null?intent.getData():null);
+            if(dav!=null) dav.picked(grant);
+            else if (grant!=null) grant.close();
             return;
         }
         if (op==DOWNLOAD) {
@@ -1088,16 +1209,16 @@ public final class Browser extends Activity {
             int expected=pages.pickerBytes;
             pages.pickerOffer=0;
             if (token==0) {
+                if (grant!=null) grant.close();
                 if (result==RESULT_OK) notice("附件保存失败，原页面已关闭");
                 return;
             }
-            Uri target=intent==null?null:intent.getData();
-            if (result!=RESULT_OK || target==null || !"content".equals(target.getScheme())) {
+            if (grant==null) {
                 pages.discard(token); return;
             }
             files.execute(()->{
-                try {
-                    AttachmentTransfer.save(getApplicationContext(),pages,token,expected,target);
+                try(grant) {
+                    AttachmentTransfer.save(getApplicationContext(),pages,token,expected,grant.first());
                     ui.post(()->{ if(!isDestroyed()) notice("附件已保存"); });
                 } catch (Exception e) {
                     pages.discard(token);
@@ -1106,12 +1227,12 @@ public final class Browser extends Activity {
             });
             return;
         }
-        if ((op!=IMPORT && op!=EXPORT) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
-        Uri uri=intent.getData();
-        if (!"content".equals(uri.getScheme())) { notice("请选择系统文件"); return; }
+        if (grant==null) return;
+        if (op!=IMPORT && op!=EXPORT) { grant.close(); return; }
         files.execute(()->{
             ContentResolver resolver=getContentResolver();
-            try {
+            try(grant) {
+                Uri uri=grant.first();
                 if (op==IMPORT) {
                     ByteArrayOutputStream buf=new ByteArrayOutputStream();
                     try(InputStream in=resolver.openInputStream(uri)) {

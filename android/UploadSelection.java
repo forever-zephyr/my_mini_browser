@@ -10,7 +10,6 @@ import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.system.*;
 import java.io.*;
-import java.util.ArrayList;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 // The Activity process never forwards a URI, path, grant or provider handle.
@@ -94,15 +93,9 @@ final class UploadSelection extends ByteArrayOutputStream {
         length(header,label.length);
         length(header+4,count-start);
     }
-    ParcelFileDescriptor read(ContentResolver resolver,Intent result,boolean multiple) throws IOException {
-        ArrayList<Uri> files=new ArrayList<>();
-        ClipData clip=result.getClipData();
-        if (clip!=null) {
-            if (clip.getItemCount()>(multiple?MAX_FILES:1)) throw new IOException();
-            for (int i=0;i<clip.getItemCount();i++) files.add(clip.getItemAt(i).getUri());
-        } else files.add(result.getData());
-        if (files.isEmpty()) throw new IOException();
-        for (Uri file:files) append(resolver,file);
+    ParcelFileDescriptor read(ContentResolver resolver,ClipData clip,boolean multiple) throws IOException {
+        if (clip.getItemCount()<1 || clip.getItemCount()>(multiple?MAX_FILES:1)) throw new IOException();
+        for (int i=0;i<clip.getItemCount();i++) append(resolver,clip.getItemAt(i).getUri());
         check();
         int fd=Browser.shareReadOnly(buf,count);
         if (fd<0) throw new IOException();

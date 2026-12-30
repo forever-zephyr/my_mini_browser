@@ -541,20 +541,22 @@ final class Pages {
     }
     boolean showingRead() { return reading!=null && reading.show; }
     void cancelRead() { if (reading!=null) reading.stop(true); }
-    void readDocuments(Selection request,Intent result) {
+    void readDocuments(Selection request,Browser.DocumentGrant grant) {
         if (readerBusy) {
+            grant.close();
             request.finish(null);
             notice("上次文件读取尚未结束，请稍后重试");
             return;
         }
         readerBusy=true;
-        reading=new DocumentRead(request);
-        reading.start(result);
+        reading=new DocumentRead(request,grant);
+        reading.start();
     }
     // Owned by the retained session, never by the Activity that launched
     // DocumentsUI. Only the reader touches the packet contents.
     private final class DocumentRead {
         final Selection request;
+        final Browser.DocumentGrant grant;
         final UploadSelection packet=new UploadSelection();
         boolean show;
         final Runnable reveal=()->{ show=true; dirty=true; };
@@ -565,13 +567,13 @@ final class Pages {
                 notice("读取文件超时，已取消本次选择");
             }
         };
-        DocumentRead(Selection selection) { request=selection; }
-        void start(Intent result) {
+        DocumentRead(Selection selection,Browser.DocumentGrant access) { request=selection; grant=access; }
+        void start() {
             ui.postDelayed(reveal,300);
             ui.postDelayed(timeout,30000);
             reader.execute(()->{
                 try {
-                    ParcelFileDescriptor file=packet.read(context.getContentResolver(),result,request.multiple);
+                    ParcelFileDescriptor file=packet.read(context.getContentResolver(),grant.documents,request.multiple);
                     ui.post(()->complete(file));
                 } catch (Exception e) {
                     if (!packet.signal.isCanceled())
@@ -583,6 +585,7 @@ final class Pages {
         void detach() {
             ui.removeCallbacks(reveal);
             ui.removeCallbacks(timeout);
+            grant.close();
             reading=null;
             dirty=true;
         }
