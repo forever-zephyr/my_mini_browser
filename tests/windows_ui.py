@@ -529,6 +529,42 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['cookiehistory']:
+    from cookie_history import scenario
+    from windows_startup import running
+    with page_directory() as temp, scenario() as (steps, seen), ExitStack() as handles, \
+            running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+        main = find(None, 'MiniBrowserHost', '新标签页')
+        field = find(main, 'Edit', '')
+        first = wait('first renderer', visible_page)
+        for action, url, title, final, count in steps:
+            if action == 'visit':
+                assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                post(field, WM_KEYDOWN, 13)
+            elif action == 'recover':
+                worker = page_handle(handles, first, terminate=True)
+                assert kernel.TerminateProcess(worker, 71)
+                assert kernel.WaitForSingleObject(worker, 5000) == 0
+                wait('exited page', lambda: '页面已退出' in text(main))
+                retry = find(main, 'Button', '重新访问')
+                assert text(field) == final and len(seen) == count-1 and not visible_page()
+                post(retry, BM_CLICK)
+            else:
+                control = user.GetDlgItem(main, {'back': 100, 'forward': 101, 'refresh': 102}[action])
+                wait(action, lambda: control and user.IsWindowEnabled(control))
+                post(control, BM_CLICK)
+            try:
+                wait(title, lambda: (title in text(main) and text(field) == final) or 'Read-error-' in text(main))
+            finally:
+                print('Windows history', action, ascii(text(main)), text(field), len(seen), flush=True)
+            assert title in text(main) and text(field) == final and len(seen) == count
+            renderer = wait('visible document', visible_page)
+            assert (renderer != first) == (action == 'recover')
+        post(main, WM_CLOSE)
+        assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] in (['cookiecontext'], ['samesite']):
     if sys.argv[2] == 'samesite':
         from cookie_navigation import scenario

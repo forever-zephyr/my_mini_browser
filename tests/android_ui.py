@@ -1094,6 +1094,43 @@ def new_tab():
     return now
 
 
+def reader_history():
+    from cookie_history import scenario
+    with scenario(reverse=adb) as (steps, seen):
+        first = processes()
+        for action, url, title, final, count in steps:
+            if action == 'visit':
+                visit(url)
+            elif action == 'recover':
+                both = new_tab()
+                tap(find('标签页'))
+                tap(find('释放内存', button=True))
+                find('休眠 1 个后台标签')
+                tap(find('休眠', button=True))
+                expected = dict(host=both['host'], page1=both['page1'])
+                deadline = monotonic()+20
+                while processes() != expected:
+                    assert monotonic() < deadline, 'Reader process still running'
+                    sleep(.4)
+                tap(find('标签页'))
+                tap(find('1  ·  已休眠 · Read-typed-refresh'))
+                find('此标签已释放内存')
+                assert find('android.widget.EditText').get('text') == final
+                assert len(seen) == count-1 and processes() == expected
+                tap(find('重新访问', button=True))
+            else:
+                tap(find({'back': '后退', 'forward': '前进', 'refresh': '刷新'}[action], button=True))
+            find('·  '+title, 100 if action == 'recover' else 35, stop='Read-error-')
+            address = find('android.widget.EditText').get('text')
+            print('Android history', action, title, address, len(seen), flush=True)
+            assert address == final and len(seen) == count
+            current = processes()
+            if action == 'recover':
+                assert current == dict(expected, page0=current['page0']) and current['page0'] != first['page0']
+            else:
+                assert current == first
+
+
 def reader_profile():
     import preference_profile
     with preference_profile.site() as reader:
@@ -2218,6 +2255,10 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
             visibility_check()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'cookiehistory':
+            reader_history()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('cookiecontext', 'samesite'):

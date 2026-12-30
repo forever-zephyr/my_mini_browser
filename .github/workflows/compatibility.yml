@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, storage, limits or preferences. History, embeds, contention, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, contention, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,9 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention' || matrix.suite == 'embeds'
+      - if: matrix.suite == 'visibility' || matrix.suite == 'keyboard' || matrix.suite == 'contention' || matrix.suite == 'embeds' || matrix.suite == 'cookiehistory'
         run: |
-          echo 'Select Windows for embeds, contention, visibility and keyboard checks. Linux quota races run under limits.'
+          echo 'Select Windows for cookie history, embeds, contention, visibility and keyboard checks. Linux quota races run under limits.'
           exit 1
       - uses: actions/checkout@v4
         with:
@@ -165,6 +165,9 @@ jobs:
       - name: Check cookie access across frame trees, credential modes and redirects
         if: inputs.suite == 'cookiecontext'
         run: python tests/windows_ui.py MyMiniBrowser.exe cookiecontext
+      - name: Verify toolbar refresh, cross-document history and explicit page recovery
+        if: inputs.suite == 'cookiehistory'
+        run: python tests/windows_ui.py MyMiniBrowser.exe cookiehistory
       - name: Check top-level navigation through the native address bar, links and forms
         if: inputs.suite == 'samesite'
         run: python tests/windows_ui.py MyMiniBrowser.exe samesite
