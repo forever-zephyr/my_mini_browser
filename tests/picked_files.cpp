@@ -14,6 +14,11 @@ static std::string record(std::string_view name, std::string_view contents) {
 }
 
 int main() {
+#ifdef __ANDROID__
+    // Bionic requires a 64-byte TLS alignment for static ARM64 executables.
+    alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
+    assert(tls_alignment == 1);
+#endif
     using namespace mini::picked;
     auto accept=[](std::string_view,std::string_view) { return true; };
     const auto one=record("读本.bin",std::string_view("\0\xff\0",3));
