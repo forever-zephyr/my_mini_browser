@@ -176,7 +176,12 @@ async function exercise() {
       await exchange("retried", () => frame.contentWindow.postMessage("retry", peer));
       return "retried";
     }
-    if (stage === "large") {
+    if (stage === "disk") {
+      document.title = "Limit-ready";
+      const response = await fetch("/continue");
+      check(response.status === 204, "disk-gate");
+    }
+    if (stage === "large" || stage === "disk") {
       const value = "a".repeat(3 * 1024 * 1024);
       local.setItem(key, value);
       check(local.getItem(key) === value, "large-cache");
@@ -215,7 +220,7 @@ class Limits(BaseHTTPRequestHandler):
                              '/read-large', '/frame-edit', '/frame-read', '/claim-left', '/claim-right',
                              '/winner-left', '/winner-right', '/both', '/idle', '/idle-read',
                              '/frame-idle', '/frame-idle-read', '/guard', '/draft', '/guard-read',
-                             '/discard', '/quit', '/seed'):
+                             '/discard', '/quit', '/seed', '/disk'):
             return self.send_error(404)
         stage = self.path[1:]
         self.server.visits.append(stage)

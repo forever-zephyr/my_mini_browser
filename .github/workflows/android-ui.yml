@@ -13,7 +13,7 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, closeguard, preferences, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
+        options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, closeguard, diskfull, preferences, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
       sign_update:
         description: After the upgrade suite passes, separately sign only the reviewed current development APK with the configured key
@@ -143,6 +143,11 @@ jobs:
       - name: Build the separate input test APK on the disposable runner
         if: matrix.suite == 'ime' || matrix.suite == 'scroll' || matrix.suite == 'pinch'
         run: bash ci/android-ime.sh
+      - name: Build the temporary space reservation tool for the clean x86_64 AVD
+        if: matrix.suite == 'diskfull'
+        run: |
+          cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android34-clang"
+          "$cc" -Wall -Wextra -Werror -O2 tests/android_reserve.c -o "$RUNNER_TEMP/mmb-reserve"
       - name: Install, open the start page and run the selected browsing checks
         env:
           MMB_PUBLIC_SITES: ${{ inputs.public_sites }}

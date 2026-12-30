@@ -2246,8 +2246,8 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard'):
-        # Stop a test renderer or change the test profile's lock mode only here.
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'diskfull'):
+        # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
         adb('root')
@@ -2312,6 +2312,11 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'closeguard':
             storage_close_check()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'diskfull':
+            import android_diskfull
+            android_diskfull.exercise(sys.modules[__name__])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'limits':
