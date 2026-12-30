@@ -145,6 +145,7 @@ final class Pages {
             failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
         }
         String storageWarning() {
+            if ((flags&24)==24) return "网站数据未保存，重试失败  ·  ";
             if ((flags&8)!=0) return "网站数据未保存  ·  ";
             return (flags&16)!=0 ? "曾有网站数据未保存  ·  " : "";
         }
@@ -356,6 +357,10 @@ final class Pages {
         return selected;
     }
     int index() { return tabs.indexOf(selected); }
+    boolean canRetryStorage(long owner) {
+        return selected!=null && selected.id==owner && selected.ready && !selected.dead &&
+               (selected.flags&8)!=0;
+    }
     // Snapshot the individual generations and addresses shown to the user.
     // A page can change while the confirmation dialog is open.
     final class SleepPlan {

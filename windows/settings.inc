@@ -7,7 +7,7 @@ std::string transferError;
 bool downloading;
 enum Action : UINT { saveHome = 200, resetHome, bookmark, zoomIn, zoomOut, zoomReset,
                      importFile, exportFile, pull, push, clearBookmarks, clearRecent,
-                     manageSites = 250, firstLink = 1000, firstRecent = 2000 };
+                     manageSites = 250, retryStorage, firstLink = 1000, firstRecent = 2000 };
 #include "site_files.inc"
 
 std::wstring environment(const wchar_t* name) {
@@ -127,6 +127,8 @@ void action(UINT id) {
 
 void showMenu() {
     HMENU menu=CreatePopupMenu(), links=CreatePopupMenu();
+    const DWORD retryOwner=selected->canRetryStorage() ? GetProcessId(selected->worker.process) : 0;
+    if (retryOwner) AppendMenuW(menu,MF_STRING,retryStorage,L"重试保存网站数据");
     AppendMenuW(menu,MF_STRING,bookmark,L"添加当前页到书签");
     for (UINT i=0; i<settings.favorites.size(); ++i) {
         auto label=wide(settings.favorites[i].c_str()).substr(0,72);
@@ -162,7 +164,14 @@ void showMenu() {
     GetWindowRect(buttons[5],&rect);
     UINT id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN|TPM_RIGHTBUTTON,rect.right,rect.bottom,0,window,nullptr);
     DestroyMenu(menu);
-    if (id>=firstRecent && id-firstRecent<recent.size()) visit(recent[id-firstRecent]);
+    if (id==retryStorage) {
+        // A modal menu runs a nested message loop. Never retry another tab
+        // or stop a renderer with unsaved data when its command queue is full.
+        if (!selected || !selected->canRetryStorage() || GetProcessId(selected->worker.process)!=retryOwner ||
+            !selected->worker.link->commands.push(ipc::Op::retryStorage))
+            MessageBeep(MB_ICONWARNING);
+    }
+    else if (id>=firstRecent && id-firstRecent<recent.size()) visit(recent[id-firstRecent]);
     else if (id==manageSites) PostMessageW(window,WM_COMMAND,manageSites,0);
     else action(id);
 }

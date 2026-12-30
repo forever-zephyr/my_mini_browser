@@ -61,6 +61,7 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         switch (p.op) {
         case ipc::Op::visibility: mmbPageVisible(view,p.argument!=0); break;
         case ipc::Op::storage: mini::sites::receive(value); break;
+        case ipc::Op::retryStorage: mmbRetryStorage(); break;
         case ipc::Op::load:
             if (!value.empty() && value==mini::address(value)) mbLoadURL(view,value.c_str());
             break;

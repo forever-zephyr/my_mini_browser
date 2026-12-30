@@ -8,10 +8,10 @@ extern "C" void mmbWatchStorage(SiteSignal fn) { siteSignal = fn; }
 
 // Blink owns the areas. A page process can have more than one, so a
 // successful write in another frame must not dismiss the pending warning.
-static std::atomic<unsigned> unsavedAreas{0};
+static std::atomic<int> pendingStatus{0};
 static std::atomic<bool> droppedEdits{false};
 extern "C" int mmbStorageStatus() {
-    if (unsavedAreas.load()) return 1;
+    if (int status = pendingStatus.load()) return status;
     return droppedEdits.load() ? 2 : 0;
 }
 
@@ -28,7 +28,6 @@ class StorageAreaImpl {
     bool cleared = false;
     bool nonempty = false;
     bool beforeClear = false;
-    bool unsaved = false;
     std::map<Text, std::optional<Text>> pending;
     // Only the live GUI backend holds a mirror. No URL is saved in the file.
     std::string origin, writer;
@@ -37,6 +36,17 @@ class StorageAreaImpl {
     static auto& live() {
         static auto* areas = new std::set<StorageAreaImpl*>;
         return *areas;
+    }
+    // Unlike first-party storage observers, retries include embedded areas.
+    // Only the Blink sequence touches these pointers. Hosts see a status code.
+    static auto& failed() {
+        static auto* areas = new std::set<StorageAreaImpl*>;
+        return *areas;
+    }
+    void forgetFailure(bool dropped) {
+        if (!failed().erase(this)) return;
+        if (dropped) droppedEdits.store(true);
+        if (failed().empty()) pendingStatus.store(0);
     }
     base::WeakPtrFactory<StorageAreaImpl> weak{this};
 
@@ -152,11 +162,7 @@ public:
     ~StorageAreaImpl() {
         if (!origin.empty()) live().erase(this);
         flush();
-        if (unsaved) {
-            // The final retry failed. Only this process retains the warning.
-            droppedEdits.store(true);
-            --unsavedAreas;
-        }
+        forgetFailure(true);
     }
     bool isLocal() const { return local; }
     bool wasNonempty() const { return beforeClear; }
@@ -198,16 +204,10 @@ public:
     void flush() {
         if (!cleared && pending.empty()) return;
         if (!commit()) {
-            if (!unsaved) {
-                unsaved = true;
-                ++unsavedAreas;
-            }
+            if (failed().insert(this).second && failed().size() == 1) pendingStatus.store(1);
             return;
         }
-        if (unsaved) {
-            unsaved = false;
-            --unsavedAreas;
-        }
+        forgetFailure(false);
         if (!origin.empty()) {
             if (cleared) known.clear();
             for (const auto& [key,value] : pending) {
@@ -247,6 +247,13 @@ public:
             }
         }
     }
+    static void retry() {
+        std::vector<base::WeakPtr<StorageAreaImpl>> targets;
+        for (auto* area : failed()) targets.push_back(area->weak.GetWeakPtr());
+        for (auto& area : targets)
+            if (area && failed().contains(area.get())) area->flush();
+        if (!failed().empty()) pendingStatus.store(3);
+    }
     static void refresh(const std::string& url, bool clearEvent) {
         // Bindings, their observers and all storage calls stay on Blink.
         std::vector<base::WeakPtr<StorageAreaImpl>> targets;
@@ -256,6 +263,10 @@ public:
             if (area) area->reconcile(url, clearEvent);
     }
 };
+
+extern "C" void mmbRetryStorage() {
+    ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [] { StorageAreaImpl::retry(); });
+}
 
 extern "C" void mmbRefreshStorage(const char* url, bool cleared) {
     ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [source=std::string(url), cleared] {

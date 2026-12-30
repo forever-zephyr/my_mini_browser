@@ -69,6 +69,9 @@ def verify_network(path):
         if not any(" mmbStorageStatus " in line and "boundary-12.obj" in line for line in table):
             sys.exit(f"Missing website storage status in {path}")
         print("Website storage status from boundary-12.obj:", path, flush=True)
+        if not any(" mmbRetryStorage " in line and "boundary-12.obj" in line for line in table):
+            sys.exit(f"Missing website storage retry in {path}")
+        print("Website storage retry from boundary-12.obj:", path, flush=True)
         if not any(" mmbPageVisible " in line and "boundary-1.obj" in line for line in table):
             sys.exit("Missing GUI page visibility bridge")
         print("Page visibility from boundary-1.obj:", path, flush=True)

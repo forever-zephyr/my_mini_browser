@@ -624,7 +624,8 @@ public final class Browser extends Activity {
     private void menu() {
         String[] entries={"添加当前页到书签","打开或删除书签","最近访问","缩放 · "+zoom+"%",
             "从文件导入配置","导出配置到文件","从 WebDAV 拉取","推送到 WebDAV","打开网页键盘","将当前页设为主页"};
-        new AlertDialog.Builder(this).setTitle(brand).setItems(entries,(dialog,i)->{
+        long owner=activeTab;
+        AlertDialog.Builder menu=new AlertDialog.Builder(this).setTitle(brand).setItems(entries,(dialog,i)->{
             switch (i) {
             case 0: case 9:
                 if (current.isEmpty() || failed || loading) notice("请先打开网页");
@@ -670,7 +671,13 @@ public final class Browser extends Activity {
                     ui.removeCallbacks(pump);
                     pages.close();
                     finishAndRemoveTask();
-                }).show()).show();
+                }).show());
+        if (pages.canRetryStorage(owner))
+            menu.setPositiveButton("重试保存",(dialog,i)->{
+                if (!pages.canRetryStorage(owner) || !pages.command(owner,PageService.RETRY_STORAGE,0,0,0,null))
+                    notice("当前标签已变化，请重新查看保存状态");
+            });
+        menu.show();
     }
     private void confirmCookieCleanup(String scope) {
         String target=scope==null?"所有网站":scope+(scope.startsWith(".")?"（含子域）":"（仅此主机）");

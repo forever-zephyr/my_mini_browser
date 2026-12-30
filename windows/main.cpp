@@ -45,8 +45,12 @@ struct DesktopTab {
     std::string caption;
     std::string pendingStorage;
     LONG storageStatus{};
+    bool canRetryStorage() const {
+        return worker.process && worker.ready && (storageStatus==1 || storageStatus==3);
+    }
     const char* storageWarning() const {
         if (!worker.process) return "";
+        if (storageStatus==3) return "网站数据未保存，重试失败";
         if (storageStatus==1) return "网站数据未保存";
         return storageStatus==2 ? "曾有网站数据未保存" : "";
     }

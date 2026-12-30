@@ -12,7 +12,7 @@ namespace ipc {
 enum class Op : LONG {
     load, html, back, forward, reload, zoom, focus, click,
     ready, title, address, failure, file, fileError, storage, visibility,
-    addressKey, newTabKey, closeTabKey, nextTabKey
+    addressKey, newTabKey, closeTabKey, nextTabKey, retryStorage
 };
 struct Packet {
     Op op;

@@ -133,6 +133,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         pinching=false;
     }
     switch (kind) {
+    case 27: mmbRetryStorage(); break;
     case 21:
         if (detached) mmbTrimHiddenHeap(view,x!=0,value?reportHeap:nullptr);
         break;
