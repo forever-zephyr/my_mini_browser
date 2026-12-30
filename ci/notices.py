@@ -125,13 +125,19 @@ def symbol_evidence(platform, run):
                         ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
                         ("mbnet::attachCookieTransfer", b"_ZN5mbnet20attachCookieTransferE"),
                         ("RestrictedCookieManagerImpl::GetCookiesString", b"_ZN7content27RestrictedCookieManagerImpl16GetCookiesStringE"),
-                        ("WebSocketHandshake::clientHandshakeMessage", b"_ZNK5mbnet18WebSocketHandshake22clientHandshakeMessageE"),
                         ("WebSocketChannelCurl::BlobLoader::DidFinishLoading",
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),
                         ("BlobEntry::read", b"_ZN7content9BlobEntry4readE"),
                         ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
+    # The return type is std::string. libstdc++ marks this method with
+    # [abi:cxx11], whereas the NDK's libc++ does not. Check the full const
+    # no-argument signature for each toolchain and keep the observed name.
+    handshake = re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] (_ZNK5mbnet18WebSocketHandshake22clientHandshakeMessage(?:B5cxx11)?Ev)$",
+                           listing)
+    counts["WebSocketHandshake::clientHandshakeMessage"] = len(handshake)
+    print("WebSocket handshake definition", platform, handshake, flush=True)
     print("Linked ELF symbol matches", platform, counts, flush=True)
     return dict(item, member=member, sha256=sha256(listing).hexdigest(), matches=counts)
 

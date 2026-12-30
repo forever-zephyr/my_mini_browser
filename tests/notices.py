@@ -43,9 +43,9 @@ for target, package in evidence["packages"].items():
         for function in ("mini::sites::cookieScopes", "mini::sites::eraseCookieScope"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
-        for name in ("mbnet::attachCookieTransfer", "RestrictedCookieManagerImpl::GetCookiesString",
-                     "WebSocketHandshake::clientHandshakeMessage"):
-            assert symbols["matches"][name] > 0, (target, name, symbols["matches"])
+        assert symbols["matches"]["mbnet::attachCookieTransfer"] == 1
+        assert symbols["matches"]["RestrictedCookieManagerImpl::GetCookiesString"] == 2
+        assert symbols["matches"]["WebSocketHandshake::clientHandshakeMessage"] == 1
         assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
         for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
             assert symbols["matches"][function] > 0, (target, function)
