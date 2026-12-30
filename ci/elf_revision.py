@@ -77,6 +77,8 @@ def revise(root, target, units, *, android):
     from elf_system import services
     services(root, target, units, changed, patch, gui=android)
     if not android:
+        import linux_page_ip
+        linux_page_ip.apply(patch)
         # The Linux CLI sets TMPDIR to its page storage directory. Chromium
         # unlinks each sharing file immediately after opening both handles.
         patch("base/files/file_util_posix.cc", lambda s: s.replace(

@@ -1,5 +1,6 @@
 #pragma once
 #include "../core/webdav.hpp"
+#include "ip_rules.hpp"
 #include <bitset>
 
 namespace mini {
@@ -15,6 +16,7 @@ struct Request {
     bool tcp_only = false;
     fs::path download;
     TcpPorts tcp_ports;
+    IpRules page_ips;
 };
 // Empty URL indicates a completed, non-navigation command.
 Request command(int argc, char** argv);

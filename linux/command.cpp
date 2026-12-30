@@ -45,6 +45,9 @@ constexpr auto usage=R"(用法  mmb [选项] [网址]
                               默认不限，指定后要求 Landlock ABI 4，不限制地址、UDP 或宿主同步
   --tcp-only                  页面只新建 TCP 网络套接字，默认关闭，要求 Linux x64 seccomp
                               DNS 也走 TCP，限定端口时需另允许 53，宿主同步不受影响
+  --allow-ip 地址或网段       只允许网页与 WebSocket 连接指定的 IPv4、IPv6 或 CIDR 网段
+                              默认不限，可重复，最多 64 个不同规则，网段主机位须为零
+                              按解析出的 IP 判断，不限制 DNS 查询和宿主 WebDAV
   --wait-ms 毫秒              主文档就绪后等待脚本更新，默认 0，范围 0 到 60000
                               等待时间计入加载时限
   --config 文件               默认 $XDG_CONFIG_HOME/my-mini-browser/settings.mmb
@@ -74,6 +77,7 @@ WebDAV 使用 MMB_DAV_URL 指定 HTTPS 文件地址，MMB_DAV_USER 和 MMB_DAV_P
             --zoom 120 --bookmark example.org/docs --export ./new.mmb --push --timeout 45 --wait-ms 800 --require-landlock --allow-tcp-port 443 --title --open-home
 端口示例  mmb --allow-tcp-port 80 --allow-tcp-port 443 example.org
 协议示例  mmb --tcp-only --allow-tcp-port 53 --allow-tcp-port 443 --title example.org
+地址示例  mmb --allow-ip 127.0.0.1 --allow-ip ::1 --allow-tcp-port 8080 http://localhost:8080/
 同步示例  mmb --pull --list
 附件示例  mmb --timeout 60 --download ./report.bin https://example.org/report.bin
 查看示例  mmb --config ./settings.mmb --site-data
@@ -135,6 +139,7 @@ Request command(int argc,char** argv) {
         if (opt=="--title") req.title=true;
         else if (opt=="--require-landlock") req.require_landlock=true;
         else if (opt=="--tcp-only") req.tcp_only=true;
+        else if (opt=="--allow-ip") req.page_ips.add(value());
         else if (opt=="--allow-tcp-port") req.tcp_ports.set(number(value(),1,65535));
         else if (opt=="--download") {
             req.download=value();
@@ -177,6 +182,8 @@ Request command(int argc,char** argv) {
         throw std::runtime_error("--require-landlock needs a URL or --open-home");
     if (req.tcp_only && req.url.empty() && !open)
         throw std::runtime_error("--tcp-only needs a URL or --open-home");
+    if (req.page_ips.count && req.url.empty() && !open)
+        throw std::runtime_error("--allow-ip needs a URL or --open-home");
     if (req.tcp_ports.any() && req.url.empty() && !open)
         throw std::runtime_error("--allow-tcp-port needs a URL or --open-home");
     if (!req.download.empty() && ((req.url.empty() && !open) || req.title || req.wait_ms ||

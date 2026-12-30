@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert help_text == call().stdout.decode() == call("--help").stdout.decode()
     for item in ["默认示例", "完整示例", "--verison", "--version", "--timeout", "--require-landlock", "--import", "--export",
                  "--bookmark", "--list", "--open-home", "--zoom", "--title", "--pull", "--push", "-color", "--wait-ms", "--download",
-                 "--site-data", "--clear-site-data", "--clear-persistent-cookies", "--allow-tcp-port", "--tcp-only"]:
+                 "--site-data", "--clear-site-data", "--clear-persistent-cookies", "--allow-tcp-port", "--tcp-only", "--allow-ip"]:
         assert item in help_text
     for flag in ["-d", "-debug", "--debug", "-v"]:
         assert b"[debug]" in call(flag, "-color", "--list").stderr
@@ -124,6 +124,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert invalid.read_bytes() == b'unrelated' and alternate.read_bytes() == backup.read_bytes()
     print('Persistent cookie cleanup respects profile, writer lock, marker, links and neighboring files')
     for args in [["--zoom", "99x"], ["--timeout", "0"], ["--unknown"], ["--home"], ["--pull", "--push"],
+                 ["--allow-ip"], ["--allow-ip", "127.0.0.1", "--list"], ["--site-data", "--allow-ip", "::1"],
+                 *[["--allow-ip", ip, "example.org"] for ip in (
+                     "example.org", "*", "127.1", "127.0.0.1:80", "127.0.0.1/24", "1.2.3.4/", "0.0.0.0/33",
+                     "0.0.0.0/-1", "10.0.0.0/8/9", "::1/64", "::/129", "[::1]", "fe80::1%eth0")],
                  ["--tcp-only"], ["--tcp-only", "--list"], ["--site-data", "--tcp-only"],
                  ["--allow-tcp-port"], ["--allow-tcp-port","443","--list"],
                  ["--allow-tcp-port","443","--site-data"],
@@ -137,4 +141,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert call("--open-home", "--timeout", "9", "--title").stdout == b"https://example.org 115 9 1\n"
         call("--allow-tcp-port", "1", "--allow-tcp-port", "65535", "--open-home")
         call("--tcp-only", "--open-home")
+        call("--allow-ip", "192.0.2.0/24", "--allow-ip", "2001:db8::/32", "--open-home")
+        full = [arg for i in range(64) for arg in ("--allow-ip", f"192.0.2.{i}")]
+        call(*full, "--allow-ip", "::ffff:192.0.2.1", "--open-home")
+        call(*full, "--allow-ip", "192.0.2.64", "--open-home", success=False)
     print("CLI version aliases, help, timestamps, terminal colors, validation and file operations passed")

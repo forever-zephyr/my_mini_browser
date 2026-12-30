@@ -11,6 +11,36 @@
 #include <sys/wait.h>
 #include <thread>
 
+void check_ip_rules() {
+    mini::IpRules rules;
+    auto permits=[&](const char* text) {
+        sockaddr_in v4{};
+        v4.sin_family=AF_INET;
+        if (inet_pton(AF_INET,text,&v4.sin_addr)==1)
+            return rules.permits(reinterpret_cast<sockaddr*>(&v4),sizeof(v4));
+        sockaddr_in6 v6{};
+        v6.sin6_family=AF_INET6;
+        assert(inet_pton(AF_INET6,text,&v6.sin6_addr)==1);
+        return rules.permits(reinterpret_cast<sockaddr*>(&v6),sizeof(v6));
+    };
+    assert(permits("::1") && permits("127.0.0.1"));
+    rules.add("192.0.2.128/25");
+    rules.add("::ffff:192.0.2.128/121");
+    assert(rules.valid() && rules.count==1);
+    assert(!permits("192.0.2.127") && permits("192.0.2.128") && permits("192.0.2.255"));
+    assert(!permits("::ffff:192.0.2.127") && permits("::ffff:192.0.2.128") && !permits("::1"));
+    rules.add("2001:db8:0:0:8000::/65");
+    assert(permits("2001:db8::8000:0:0:1") && !permits("2001:db8::7fff:ffff:ffff:ffff"));
+    rules.add("::/0");
+    assert(permits("::1") && !permits("::ffff:127.0.0.1"));
+    rules.add("0.0.0.0/0");
+    assert(permits("127.0.0.1") && rules.valid());
+    assert(!rules.permits(nullptr,0));
+    rules.entries[0].prefix=33;
+    assert(!rules.valid());
+    std::puts("IPv4, IPv6, mapped address, partial prefix and worker rule checks passed");
+}
+
 void check_sockets() {
     auto listener=[](int type,sockaddr_in& address) {
         int fd=socket(AF_INET,type,0);
@@ -114,6 +144,7 @@ void check_scope() {
 }
 
 int main() {
+    check_ip_rules();
     assert(!mkdir("pages",0700) && !mkdir("fonts",0700));
     for (auto name:{"settings.mmb","output.bin","fonts/test.ttf","trust.pem"}) {
         int fd=open(name,O_CREAT|O_EXCL|O_WRONLY,0600);

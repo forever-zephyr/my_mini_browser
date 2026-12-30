@@ -2,6 +2,7 @@
 #include "worker.hpp"
 #include "page_files.hpp"
 #include "page_sockets.hpp"
+#include "page_ip.hpp"
 #include "mbvip/core/mb.h"
 #include <atomic>
 #include <cstdio>
@@ -110,6 +111,7 @@ int render() {
         worker::tcp_only();
         mini::log_line("Page network sockets restricted to TCP, DNS over TCP requested",true);
     }
+    if (page.request.page_ips.count) worker::restrict_addresses(page.request.page_ips);
     if (auto storage=std::getenv("MMB_STORAGE_DIR"))
         mmbCookieProfile(mini::sites::cookieStore(storage));
     mbInit(nullptr);
@@ -143,6 +145,8 @@ int render() {
     mbRunMessageLoop();
     mbDestroyWebView(view);
     mbUninit();
+    if (auto denied=worker::denied_addresses.load(std::memory_order_relaxed))
+        mini::log_line("Page --allow-ip rejected connection attempts: "+std::to_string(denied),!page.network_failed);
     if (page.network_failed) return 2;
     if (!page.done) throw std::runtime_error("Page timed out or extraction failed");
     if (!page.request.download.empty()) {
