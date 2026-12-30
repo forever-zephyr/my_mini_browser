@@ -21,6 +21,12 @@ public class PageService extends Service {
     // MiniBlink can be started only once there, even if the host restarts.
     private static boolean engineStarted;
     private boolean foreground,stopping;
+    // Ignore brief detaches during rotation or fast tab switches. The
+    // compression itself runs on the engine queue, away from both loopers.
+    private final Runnable compact=()->{
+        if (!stopping && !foreground)
+            Browser.dispatch(20,0,0,android.util.Log.isLoggable("MiniBrowserFrames",android.util.Log.DEBUG)?1:0,null);
+    };
 
     @Override public IBinder onBind(Intent intent) { return inbox.getBinder(); }
 
@@ -33,6 +39,7 @@ public class PageService extends Service {
         // kill from such a service could terminate its successor.
         if (host!=null) {
             ui.removeCallbacks(pump);
+            ui.removeCallbacks(compact);
             Browser.dispatch(15,0,0,0,null);
             ui.postDelayed(this::terminate,1500);
         }
@@ -75,6 +82,7 @@ public class PageService extends Service {
             ui.post(pump);
             break;
         case FRAME:
+            ui.removeCallbacks(compact);
             try (ParcelFileDescriptor fd=data.getParcelable("fd")) {
                 if (fd==null || Browser.frame(fd.getFd(),msg.arg1,msg.arg2)<0) { terminate(); break; }
                 foreground=true;
@@ -88,6 +96,8 @@ public class PageService extends Service {
             foreground=false;
             Browser.frame(-2,0,0);
             Browser.dispatch(14,0,0,0,null);
+            ui.removeCallbacks(compact);
+            ui.postDelayed(compact,1000);
             break;
         case SAVE: {
             long id=data.getLong("offer");

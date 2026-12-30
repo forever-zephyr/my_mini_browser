@@ -43,7 +43,7 @@ API jboolean JNICALL NAME(copy)(JNIEnv* env,jclass,jobject bitmap) {
     const size_t stride=size_t(w)*4;
     if (!bitmap) {
         if (__atomic_load_n(ready,__ATOMIC_ACQUIRE)!=0 ||
-            !page.frames.copy_to(pixels,w,h,stride,surface.full)) return false;
+            !page.frames.copy_to(pixels,w,h,surface.full)) return false;
         surface.full=false;
         __atomic_store_n(ready,1,__ATOMIC_RELEASE);
         return true;

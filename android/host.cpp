@@ -1,9 +1,10 @@
 #include <jni.h>
 #include <android/bitmap.h>
+#include <android/log.h>
 #include <android/sharedmem.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include "../core/frame.hpp"
+#include "page-frame.hpp"
 #include "../core/navigation.hpp"
 #include "../core/site_updates.hpp"
 #include "../core/site_files.hpp"
@@ -29,7 +30,7 @@ struct Tab {
     mini::Navigation nav{visits};
     std::string title;
     int keyboardMode=0;
-    mini::Frames frames;
+    mini::PageFrame frames;
 } page;
 mini::Attachments downloads;
 mini::Attachment offered;
@@ -109,6 +110,7 @@ struct Command { int kind, x, y, value; std::string text; };
 void MB_CALL_TYPE execute(void* ptr, void*) {
     // Only this page's MiniBlink UI thread owns the current scroll sequence.
     static bool scrolling=false,pinching=false;
+    static bool detached=true;
     static int focusX,focusY;
     std::unique_ptr<Command> cmd(static_cast<Command*>(ptr));
     const auto& [kind,x,y,value,text]=*cmd;
@@ -122,10 +124,19 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         pinching=false;
     }
     switch (kind) {
+    case 20:
+        if (detached) {
+            auto sizes=page.frames.compact();
+            if (value && sizes.raw)
+                __android_log_print(ANDROID_LOG_INFO,"MiniBrowser","Hidden frame bytes %lu packed %lu",
+                                    sizes.raw,sizes.packed);
+        }
+        break;
     case 17: mmbPageVisible(view,x!=0); break;
     case 16: mini::sites::receive(text); break;
     case 0:
         if (x > 0 && y > 0 && x <= 4096 && y <= 4096) {
+            detached=false;
             mbResize(view,x,y);
         }
         break;
@@ -179,7 +190,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         mbFireKeyUpEvent(view, value, 0, FALSE);
         break;
     case 9: mbSetZoomFactor(view,std::clamp(value,50,300)/100.0f); break;
-    case 14: mbKillFocus(view); break;
+    case 14: detached=true; mbKillFocus(view); break;
     case 15: mbExitMessageLoop(); break;
     case 10:
         // An initial about:blank and the built-in start page can have the

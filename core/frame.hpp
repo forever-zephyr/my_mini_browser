@@ -66,6 +66,14 @@ public:
         dirty_ = resized_ = false;
         return std::move(pending_);
     }
+    // Move an entire retained image out even after its last damage was sent.
+    // A returned backing store always requires a complete refresh.
+    Frame exchange(Frame next) {
+        std::lock_guard guard(mutex_);
+        std::swap(pending_, next);
+        dirty_ = resized_ = bool(pending_.pixels);
+        return next;
+    }
     bool has_update() {
         std::lock_guard guard(mutex_);
         return dirty_;
