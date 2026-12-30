@@ -20,7 +20,7 @@ page = """<!doctype html><meta charset="utf-8"><title>Connecting</title>
 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const ws = new WebSocket(protocol + '//' + location.host + '/messages');
 ws.binaryType = 'arraybuffer';
-let reply = false, binary = false;
+let reply = false, binary = false, delivered = false;
 ws.onopen = () => { document.title = 'Opened'; ws.send('合计 42 元'); };
 ws.onmessage = event => {
   if (!reply && event.data === '已收到 42') {
@@ -34,14 +34,32 @@ ws.onmessage = event => {
     ws.send(view);
     return;
   }
-  binary = event.data instanceof ArrayBuffer && event.data.byteLength === 256 &&
-           new Uint8Array(event.data).every((b, i) => b === 255-i);
-  document.title = binary ? 'Binary OK' : 'Unexpected reply';
+  if (reply && !binary && event.data instanceof ArrayBuffer && event.data.byteLength === 256 &&
+      new Uint8Array(event.data).every((b, i) => b === 255-i)) {
+    binary = true;
+    document.title = 'Binary OK';
+    const bytes = new Uint8Array(event.data);
+    const source = new Blob([bytes]);
+    const part = new Blob(['片', source.slice(1, 255), new Uint8Array([0, 255])]);
+    ws.send(source);
+    ws.send('next');
+    ws.send(part);
+    ws.send(new Blob());
+    ws.send(new ArrayBuffer(0));
+    ws.send(bytes.subarray(bytes.length));
+    ws.send('end');
+    document.title = ws.bufferedAmount === source.size + part.size + 7 ? 'Queued' : 'Wrong size';
+    return;
+  }
+  delivered = binary && event.data === 'ok' && document.title === 'Queued' && ws.bufferedAmount === 0;
+  document.title = delivered ? 'Delivered' : 'Unexpected reply';
+  // Even close() in the same task must not overtake a pending Blob.
+  ws.send(new Blob(['最后']));
   ws.close(1000, 'done');
 };
 ws.onerror = () => { document.title = 'Socket error'; };
 ws.onclose = event => {
-  document.title = reply && binary && event.wasClean && event.code === 1000 && event.reason === 'done'
+  document.title = delivered && event.wasClean && event.code === 1000 && event.reason === 'done'
     ? 'Mini-42' : 'Close-' + event.code + '-' + event.wasClean;
 };
 </script>""".encode()
@@ -58,7 +76,7 @@ class Conversation(BaseHTTPRequestHandler):
         assert header == bytes([0x80 | opcode])+length, header
         mask = self.rfile.read(4)
         payload = self.rfile.read(len(expected))
-        assert len(mask) == 4
+        assert len(mask) == 4 and len(payload) == size, (len(mask), len(payload), size)
         assert bytes(value ^ mask[i % 4] for i, value in enumerate(payload)) == expected
 
     def do_GET(self):
@@ -95,6 +113,17 @@ class Conversation(BaseHTTPRequestHandler):
         self.client_frame(2, binary)
         print('Received the exact 256-byte browser binary frame', flush=True)
         self.wfile.write(b'\x82\x7e\x01\x00' + binary[::-1])
+        self.client_frame(2, binary[::-1])
+        self.client_frame(1, b'next')
+        print('Received the source Blob before the next text frame', flush=True)
+        self.client_frame(2, '片'.encode() + binary[::-1][1:255] + b'\x00\xff')
+        print('Received exact sliced and composed Blob bytes', flush=True)
+        for _ in range(3):
+            self.client_frame(2, b'')
+        self.client_frame(1, b'end')
+        print('Received empty Blob, ArrayBuffer and end-offset view in sequence', flush=True)
+        self.wfile.write(b'\x81\x02ok')
+        self.client_frame(2, '最后'.encode())
         close = (1000).to_bytes(2, 'big') + b'done'
         self.client_frame(8, close)
         print('Received the browser close frame', flush=True)
@@ -125,8 +154,8 @@ def site(tls=None, device_port=None):
         try:
             # The Win32 --check-http runner accepts exactly this loopback path.
             yield server.server_port, server.origin + '/page'
-            assert server.completed.wait(2), 'Missing text, binary or close frame'
-            print('WebSocket origin, UTF-8, binary exchange and normal close verified', scheme, flush=True)
+            assert server.completed.wait(2), 'Missing text, binary, Blob or close frame'
+            print('WebSocket origin, UTF-8, binary, Blob order and normal close verified', scheme, flush=True)
         finally:
             server.shutdown()
 
