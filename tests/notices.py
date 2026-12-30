@@ -39,6 +39,7 @@ for target, package in evidence["packages"].items():
         for function in ("mini::sites::cookieScopes", "mini::sites::eraseCookieScope"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
+        assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
         for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1

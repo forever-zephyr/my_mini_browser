@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52736018293, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52736052605, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "linux-x64-development", "mmb"),
-    "android": (52736036106, "55548b641a17ab9ae1eec2c7eb841b23af1816f3", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52742303381, "09ef63cf2cffa68b2da68ed02af9ccfba24dfff4", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52741510298, "9b2cf879de535eb94dc40786f2e2699f26ecc5df", "linux-x64-development", "mmb"),
+    "android": (52741490727, "9b2cf879de535eb94dc40786f2e2699f26ecc5df", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -119,6 +119,7 @@ def symbol_evidence(platform, run):
                         ("WebSocketChannelCurl::BlobLoader::DidFinishLoading",
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),
                         ("BlobEntry::read", b"_ZN7content9BlobEntry4readE"),
+                        ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
     print("Linked ELF symbol matches", platform, counts, flush=True)
