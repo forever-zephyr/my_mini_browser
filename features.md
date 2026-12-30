@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、303 和 307 重定向。尚未覆盖文件上传、子框架和真实交易流程。
+
 - **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器用同一临时证书覆盖安装两个真实构建，验证保留主页、缩放、书签、持久偏好和网页草稿。核对签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
@@ -91,6 +93,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[开发包](README.md#010-dev-开发包)更新到 Windows `57cf808`、Linux `d1f02c6` 和 Android `8de6889`。Android 安装版本号升到 3，升级检查可以选择旧版 1 或 2。新增[重提确认](README.md#重新提交表单)的使用说明和二进制复核项。
 - 2026-12-31　[三端缓存实测](README.md#内核缓存实测)确认修改内核后从基线重编，命中后跳过适配代码编译并继续验证页面。新增单次 POST 回执检查，覆盖历史条目复制时的页面退出回归。[临时 OCI 恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813942227)和[拒绝连接后的回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813166415)均通过。未发布到 Docker Hub，未替换 Git 中的校验记录。
 - 2026-12-31　[内核预检](ci/oci/readiness.py)单独列出当前版本首次导入 Docker Hub 的参数。即使旧包仍能从 Actions 下载，指纹不符时也只建议核对匹配的运行号或重编。缺少基线时优先提示恢复归档。
 - 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805887237)确认当前工具链和源码仍可使用已复核的三个链接包。[临时 OCI 仓库恢复和故障回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52805903584)通过，实际使用的 84 份基线 ZIP 与预检所列归档一致。未向 Docker Hub 上传。

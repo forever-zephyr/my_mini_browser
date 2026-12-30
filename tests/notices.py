@@ -28,7 +28,7 @@ for target, package in evidence["packages"].items():
         assert manifest.attrib["package"] == PACKAGE
         code = int(manifest.attrib["{http://schemas.android.com/apk/res/android}versionCode"])
         assert (code, package["run"], package["commit"], package["sha256"]) == BUILDS["after"]
-        assert BUILDS["before"][0] < code
+        assert BUILDS["legacy"][0] < BUILDS["previous"][0] < code
         print("Matched approved Android upgrade source and versionCode", code)
         apk = package["apk"]
         assert set(apk) == {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}
@@ -38,6 +38,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
             "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;": True, "requestNavigation": True, "navigationRevision": True,
+            "confirmForm": True, "answerForm": True, "重新提交表单？": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
             "仍然关闭": True, "仍然退出": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
@@ -64,6 +65,8 @@ for target, package in evidence["packages"].items():
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
         assert symbols["matches"]["mmbStorageStatus"] == 1
+        assert symbols["matches"]["mmbPendingForm"] == 1
+        assert symbols["matches"]["mmbAnswerForm"] == int(target == "android")
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
@@ -96,7 +99,8 @@ for row in evidence["inventories"]:
                 "third_party/blink/renderer/modules/storage/storage_namespace.cc",
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
                 "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/browser/RestrictedCookieManagerImpl.cpp",
-                "content/renderer/WebLocalFrameClientImpl.cpp", "mbnet/websocket/WebSocketHandshake.cpp",
+                "content/renderer/WebLocalFrameClientImpl.cpp", "content/browser/PageNavController.cpp",
+                "mbnet/websocket/WebSocketHandshake.cpp",
                 "content/renderer/BlobRegistryImpl.cpp", "mbnet/LoaderFactoryImpl.cpp",
                 "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "linux":

@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52801556850, "5bfd6b99b9c0f494b960a156edb964b5663e9748", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52779547955, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "linux-x64-development", "mmb"),
-    "android": (52801754437, "c9d44c05c32893f63f1468600a0858b26b78fb9d", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52812786887, "57cf808af59f74496c8fabf8c79f3ef6aa1ae9d3", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52811565340, "d1f02c65141904daf06ffba2595134152b0201d7", "linux-x64-development", "mmb"),
+    "android": (52815020257, "8de688957ad7c7d137243fd5b222754c3e3dbbd0", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -113,7 +113,7 @@ def symbol_evidence(platform, run):
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
     for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
                    "mmbWatchStorage", "mmbRefreshStorage", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
-                   "mmb_net_compress2", "mmb_net_uncompress"):
+                   "mmbPendingForm", "mmbAnswerForm", "mmb_net_compress2", "mmb_net_uncompress"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
     # Match the start of the defined function name, excluding references in
@@ -161,6 +161,7 @@ def android_evidence(binary):
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
                            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;", "requestNavigation", "navigationRevision",
+                           "confirmForm", "answerForm", "重新提交表单？",
                            "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
                            "仍然关闭", "仍然退出", "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
