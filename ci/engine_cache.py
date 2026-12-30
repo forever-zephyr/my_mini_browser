@@ -22,6 +22,8 @@ def fingerprint(target, tools):
     paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name != "notices.py")
     paths += sorted(Path("core").glob("*.hpp")) + sorted(Path("core").glob("*.inc"))
     workflows = ["kernel", "snapshot"] if target == "windows" else ["ports", "relink", "elf-v8"]
+    if target == "windows":
+        paths.append(Path("windows/v8-memory.cpp"))
     paths += [Path(".github/workflows") / (name + ".yml") for name in workflows]
     inputs = {p.as_posix(): digest(p) for p in paths}
     identity = dict(target=target, baseline=key(target), tools=tools, files=inputs)
@@ -55,7 +57,7 @@ def files(target):
         paths += [combined / f"part{i}.lib" for i in range(12)]
         paths += [combined / f"kernel{i}.{suffix}" for i in range(20) for suffix in ("lib", "txt", "network")]
         paths += list(combined.glob("kernel*.defaults"))
-        paths += [combined / item for item in ("pipe-check.obj", "setup-isolate-deserialize.obj",
+        paths += [combined / item for item in ("pipe-check.obj", "v8-memory.obj", "setup-isolate-deserialize.obj",
                   "snapshot-external.obj", "YY_Thunks_x64.obj", "embedded.S", "snapshot_blob.bin",
                   "icudtl.dat", "mb.h", "curl")]
     else:
@@ -79,6 +81,19 @@ def pack(target, tag):
     with ZipFile(path, "w", ZIP_DEFLATED, compresslevel=3, strict_timestamps=False) as z:
         for member in files(target):
             z.write(member, member.as_posix())
+    # Link from the newly unpacked kit even on misses. Files present only in
+    # the build tree must never hide an incomplete kit from the first run.
+    with tempfile.TemporaryDirectory(dir=".") as old:
+        folders = ("net", "combined") if target == "windows" else ("net", "fonts", "compiled")
+        for folder in folders:
+            shutil.move(folder, old)
+        if target != "windows":
+            for pattern in ("kernel*.a", "errors*.json", "page.o", "libminiv8.a", "members.tsv", "runtime.sha256"):
+                for member in Path(".").glob(pattern):
+                    shutil.move(str(member), old)
+        with ZipFile(path) as archive:
+            archive.extractall()
+        list(files(target))
     receipt = dict(tag=tag, run=os.environ["GITHUB_RUN_ID"], commit=os.environ["GITHUB_SHA"],
                    sha256=digest(path), baseline=key(target))
     RECEIPT.write_text(json.dumps(receipt, sort_keys=True) + "\n")

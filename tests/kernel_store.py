@@ -20,6 +20,7 @@ def check_inputs(target):
     assert original != fingerprint(target, {"cc": "next"})
     host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
     for name, invalidate in [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
+                             ("windows/v8-memory.cpp", target == "windows"),
                              ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]:
         path = Path(name)
         saved = path.read_bytes()

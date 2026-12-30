@@ -24,3 +24,10 @@ fixture = compile_file(("miniblink108/miniblink108", Path("../ci/windows-pipe.cp
 if not fixture:
     raise SystemExit("Cannot build Windows data pipe check")
 copyfile(fixture, "combined/pipe-check.obj")
+
+# This GUI-only V8 check lives in the host tree. Rebuild it with the same
+# project flags as the V8 shard instead of inheriting an older host revision.
+memory = compile_file(("v8/v8_2", Path("windows/v8-memory.cpp").resolve()))
+if not memory:
+    raise SystemExit("Cannot build the GUI V8 memory check")
+copyfile(memory, "combined/v8-memory.obj")
