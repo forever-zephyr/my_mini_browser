@@ -529,8 +529,10 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
-if sys.argv[2:] in (['formhistory'], ['uploads']):
-    if sys.argv[2] == 'uploads':
+if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
+    if sys.argv[2] == 'picker':
+        from file_picker import exercise, fixtures, oversize
+    elif sys.argv[2] == 'uploads':
         from uploads import exercise
     else:
         from form_history import exercise
@@ -565,7 +567,41 @@ if sys.argv[2:] in (['formhistory'], ['uploads']):
             finally:
                 print('Windows form', ascii(text(main)), text(field), flush=True)
 
-        exercise(visit_form, action, choose, check_form)
+        if sys.argv[2] == 'picker':
+            user.GetWindow.argtypes = [wt.HWND, wt.UINT]
+            user.GetWindow.restype = wt.HWND
+            for name, data in fixtures.items():
+                (Path(temp)/name).write_bytes(data)
+
+            def select(site, names, detached):
+                assert user.IsWindowEnabled(main) and not windows(None, '#32770')
+                container, = windows(main, 'Static')
+                control = user.GetWindow(container, 5)  # GW_CHILD
+                pid = wt.DWORD()
+                assert control and user.GetWindowThreadProcessId(control, ct.byref(pid)) and pid.value == first
+                for msg, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):  # move, down, up
+                    assert user.PostMessageW(control, msg, keys, (120 << 16) | 120)
+                dialog = find(None, '#32770', '选择文件上传到 '+site)
+                if detached:
+                    assert detached.wait(12), 'Input was not replaced during selection'
+                if names:
+                    edit = wait('filename', lambda: filename_control(dialog))
+                    paths = [str(Path(temp)/name) for name in names]
+                    value = paths[0] if len(paths) == 1 else ' '.join('"'+p+'"' for p in paths)
+                    assert send(edit, WM_SETTEXT, 0, ct.create_unicode_buffer(''))
+                    for char in value:
+                        post(edit, WM_CHAR, ord(char))
+                    wait('typed filenames', lambda: text(edit) == value)
+                post(user.GetDlgItem(dialog, IDOK if names else IDCANCEL), BM_CLICK)
+                if names == [oversize]:
+                    warning = find(None, '#32770', 'My Mini Browser')
+                    find(warning, 'Static', '16 MiB')
+                    post(user.GetDlgItem(warning, IDOK), BM_CLICK)
+                wait('file dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
+
+            exercise(visit_form, select, check_form)
+        else:
+            exercise(visit_form, action, choose, check_form)
         post(main, WM_CLOSE)
         assert app.wait(timeout=15) == 0
     sys.exit(0)

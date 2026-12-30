@@ -62,6 +62,10 @@ def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None
                     if node.get('text','').casefold()=='save' and node.get('enabled')=='true':
                         return node
                     continue
+                if picker and label == 'Open':
+                    if node.get('text', '').casefold() == 'open' and node.get('enabled') == 'true':
+                        return node
+                    continue
                 if label in node.get('text', '') or label in (node.get('content-desc'), node.get('class')):
                     if label.startswith('http') and node.get('class') == 'android.widget.EditText':
                         continue  # The address field does not prove a bookmark exists.
@@ -1097,6 +1101,52 @@ def new_tab():
     now = processes()
     assert now == dict(first, page1=now['page1'])
     return now
+
+
+def file_picker_check():
+    from file_picker import binary, exercise, fixtures
+    first = processes()
+    with TemporaryDirectory() as temp:
+        for name, data in fixtures.items():
+            local = Path(temp)/name
+            local.write_bytes(data)
+            target = '/sdcard/Download/'+name
+            adb('push', str(local), target)
+            adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
+                '-d', 'file://'+target)
+
+    def check(title, url):
+        find('·  '+title, 35, stop='Pick-error')
+        assert find('android.widget.EditText').get('text') == url
+        assert processes() == first
+        print('Android picker', title, flush=True)
+
+    def select(site, names, detached):
+        adb('shell', 'input', 'tap', *screen(False))
+        find('选择文件上传', 18)
+        message = find(site, 8).get('text')
+        assert message.startswith(site+'\n') and ('最多选择' in message) == (len(names) == 2 or bool(detached))
+        if detached:
+            assert detached.wait(12), 'Input was not replaced during selection'
+        tap(find('选择文件', button=True))
+        label = Path(names[0] if names else binary).stem
+        try:
+            document = find(label, 8, picker=True)
+        except RuntimeError:
+            tap(find('Show roots', 10, picker=True))
+            tap(find('Downloads', 10, picker=True))
+            document = find(label, 20, picker=True)
+        if not names:
+            adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        elif len(names) == 1:
+            tap(document)
+        else:
+            x, y = map(str, center(document))
+            adb('shell', 'input', 'swipe', x, y, x, y, '900')
+            tap(find(Path(names[1]).stem, 12, picker=True))
+            tap(find('Open', 12, picker=True))
+
+    exercise(visit, select, check, reverse=adb)
 
 
 def form_history_check():
@@ -2409,6 +2459,10 @@ try:
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
             visibility_check()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'picker':
+            file_picker_check()
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') in ('formhistory', 'uploads'):

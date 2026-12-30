@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, forms, storage or preferences. Embeds, contention, closeguard, navguard, diskfull, visibility and keyboard require Windows.
+        description: Browsing, WebSocket, forms, storage or preferences. Embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, diskfull, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","diskfull"]'), matrix.suite)
+      - if: contains(fromJSON('["visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -198,6 +198,9 @@ jobs:
       - name: Check binary File, multipart upload and native replay decisions
         if: inputs.suite == 'uploads'
         run: python tests/windows_ui.py MyMiniBrowser.exe uploads
+      - name: Select real files in the Windows dialog and verify received HTTP bytes
+        if: inputs.suite == 'picker'
+        run: python tests/windows_ui.py MyMiniBrowser.exe picker
       - name: Verify toolbar refresh, cross-document history and explicit page recovery
         if: inputs.suite == 'cookiehistory'
         run: python tests/windows_ui.py MyMiniBrowser.exe cookiehistory

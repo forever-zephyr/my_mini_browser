@@ -29,6 +29,8 @@ def check_inputs(target):
         ".github/workflows/ports.yml": not windows, ".github/workflows/elf-v8.yml": not windows,
         "ci/site-data.inc": True, "ci/form_navigation.py": True, "ci/form-navigation.inc": True,
         "ci/form_upload.py": True, "ci/view_defaults.py": True,
+        "ci/file_picker.py": True, "ci/file-picker.inc": True, "core/picked_files.hpp": True,
+        "windows/upload.inc": False, "android/UploadSelection.java": False, "tests/file_picker.py": False,
         "ci/elf-network.sh": True, "core/attachment.hpp": True, "core/cookie_store.inc": True,
     }
     pin = f"ci/inputs/link-{target}.json"

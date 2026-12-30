@@ -14,7 +14,7 @@ def prepare(root):
     # Both DOM activation and showPicker() already require a user gesture.
     # showPicker() consumes it just before OpenPopupView, DOM activation does not.
     src = src[:start] + """    if (!input.isConnected() || !document.IsActive() || !document.GetFrame() ||
-            !document.GetFrame()->IsOutermostMainFrame() || !document.Url().ProtocolIsInHttpFamily() ||
+            !document.GetFrame()->IsOutermostMainFrame() || !document.Url().ProtocolIsInHTTPFamily() ||
             input.FastHasAttribute(html_names::kWebkitdirectoryAttr) || input.IsDisabledFormControl())
         return;
     LocalFrame::ConsumeTransientUserActivation(document.GetFrame());
