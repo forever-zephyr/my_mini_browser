@@ -576,7 +576,7 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
             for name, data in fixtures.items():
                 (Path(temp)/name).write_bytes(data)
 
-            def select(site, names, detached):
+            def select(site, names, detached, navigate=None):
                 assert user.IsWindowEnabled(main) and not windows(None, '#32770')
                 container, = windows(main, 'Static')
                 control = user.GetWindow(container, 5)  # GW_CHILD
@@ -608,6 +608,9 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                           'enabled', user.IsWindowEnabled(main), flush=True)
                 if detached:
                     assert detached.wait(12), 'Input was not replaced during selection'
+                if navigate:
+                    navigate()
+                    wait('new page behind dialog', lambda: text(field) == site+'/moved')
                 if names:
                     edit = wait('filename', lambda: filename_control(dialog))
                     paths = [str(Path(temp)/name) for name in names]
@@ -617,9 +620,9 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                         post(edit, WM_CHAR, ord(char))
                     wait('typed filenames', lambda: text(edit) == value)
                 post(user.GetDlgItem(dialog, IDOK if names else IDCANCEL), BM_CLICK)
-                if names == [oversize]:
+                if names == [oversize] or navigate:
                     warning = find(None, '#32770', 'My Mini Browser')
-                    find(warning, 'Static', '16 MiB')
+                    find(warning, 'Static', '未发送文件' if navigate else '16 MiB')
                     post(warning, WM_CLOSE)
                 wait('file dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 

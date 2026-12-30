@@ -15,16 +15,24 @@ page = r"""<!doctype html><meta charset=utf-8><title>Pick-loading</title>
 <form><input type=file name=book required></form>
 <script>
 const form = document.forms[0], original = form.elements.book;
-let phase = 0, events = '', first, detached, failed = false;
+const moved = location.pathname === '/moved';
+let phase = moved ? 5 : 0, events = '', first, detached, failed = false, activated = false;
 function fail(reason) { failed = true; document.title = 'Pick-error-'+reason; }
 function ready(label) { if (!failed) document.title = 'Pick-'+label; }
 function connect(control) {
-  control.onclick = e => { if (e.isTrusted) ready('clicked-'+phase); };
+  control.onclick = e => {
+    if (!e.isTrusted) return;
+    if (moved && control.files.length) return fail('unexpected-selection');
+    activated = true;
+    ready('clicked-'+phase);
+  };
   control.oninput = () => { events += 'i'; };
   control.onchange = () => finish(control, 'c').catch(e => fail(e.message));
   control.oncancel = () => finish(control, 'x').catch(e => fail(e.message));
 }
 async function finish(control, event) {
+  if (!activated) return fail('unsolicited');
+  activated = false;
   events += event;
   if (control !== form.elements.book || !control.isConnected) return fail('stale');
   if (events !== (phase === 1 || phase === 2 ? 'x' : 'ic')) return fail('events-'+phase+events);
@@ -52,12 +60,25 @@ async function finish(control, event) {
   if (phase === 5 && (detached.files !== filesBeforeRemoval || detached.files.length !== 2))
     return fail('changed-detached');
   if (phase === 4) filesBeforeRemoval = files;
-  ready(['', 'one', 'cancel', 'limit', 'many', 'done'][phase]);
+  if (phase === 5) {
+    control.addEventListener('click', async () => {
+      const start = await fetch('/navigate');
+      if (!start.ok) return fail('navigation');
+      location.replace('/moved');
+    }, {once:true});
+  }
+  ready(['', 'one', 'cancel', 'limit', 'many', 'done', 'fresh'][phase]);
 }
 let filesBeforeRemoval;
 connect(original);
-original.click(); // No user gesture. Neither native UI nor events are permitted.
-setTimeout(() => ready('ready'), 300);
+if (moved) {
+  onload = () => { ready('moved'); fetch('/settled'); };
+} else {
+  original.click(); // No user gesture. Neither native UI nor events are permitted.
+  try { original.showPicker(); fail('activation'); }
+  catch (e) { if (e.name !== 'NotAllowedError') fail('gesture'); }
+  setTimeout(() => ready('ready'), 300);
+}
 </script>""".encode()
 
 
@@ -65,7 +86,11 @@ class Picker(Receiver):
     def do_GET(self):
         if self.path == '/detached':
             self.server.detached.set()
-        self.reply(page if self.path == '/start' else b'')
+        if self.path == '/navigate' and not self.server.navigate.wait(45):
+            return self.reply(b'timeout', 504)
+        if self.path == '/settled':
+            self.server.settled.set()
+        self.reply(page if self.path in ('/start', '/moved') else b'')
 
     def do_POST(self):
         self.connection.settimeout(8)
@@ -90,6 +115,7 @@ class Picker(Receiver):
 def exercise(visit, select, check, reverse=None):
     with ThreadingHTTPServer(('127.0.0.1', 0), Picker) as server:
         server.received, server.detached = [], Event()
+        server.navigate, server.settled = Event(), Event()
         port = server.server_port
         if reverse:
             reverse('reverse', 'tcp:8767', f'tcp:{port}')
@@ -107,5 +133,19 @@ def exercise(visit, select, check, reverse=None):
                 check('Pick-'+state, url)
             assert server.received == [f'/upload/{n}' for n in range(5)], server.received
             print('Native selection, cancellation, size rejection, multiple and stale input verified', flush=True)
+
+            def navigate():
+                # Release the outstanding Fetch only once the platform picker
+                # is on screen. Wait for the replacement document to load.
+                server.navigate.set()
+                assert server.settled.wait(25), 'Top-level navigation did not finish in the picker'
+
+            select(site, [empty], None, navigate)
+            check('Pick-moved', site+'/moved')
+            select(site, [binary], None)
+            check('Pick-fresh', site+'/moved')
+            assert server.received == [f'/upload/{n}' for n in range(6)], server.received
+            print('Stale document discarded and fresh user selection verified', flush=True)
         finally:
+            server.navigate.set()
             server.shutdown()

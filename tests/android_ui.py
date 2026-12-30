@@ -1121,7 +1121,7 @@ def file_picker_check():
         assert processes() == first
         print('Android picker', title, flush=True)
 
-    def select(site, names, detached):
+    def select(site, names, detached, navigate=None):
         adb('shell', 'input', 'tap', *screen(False))
         find('选择文件上传', 18)
         message = find(site, 8).get('text')
@@ -1136,6 +1136,8 @@ def file_picker_check():
             tap(find('Show roots', 10, picker=True))
             tap(find('Downloads', 10, picker=True))
             document = find(label, 20, picker=True)
+        if navigate:
+            navigate()
         if not names:
             adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         elif len(names) == 1:
