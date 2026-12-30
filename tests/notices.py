@@ -25,7 +25,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mini::sites::list"] > 0
         assert symbols["matches"]["mini::sites::erase"] > 0
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
-        for function in ("mmbScroll", "mmbEdit"):
+        for function in ("mmbScroll", "mmbPinch", "mmbEdit"):
             assert symbols["matches"][function] == int(target == "android"), symbols
         assert not symbols["matches"]["DefaultPlatformWrap"]
         assert not symbols["matches"]["nodeCreateDefaultPlatform"]
@@ -42,7 +42,9 @@ for row in evidence["inventories"]:
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
                 "mojo/public/cpp/system/wait.cc"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
-            assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp"} <= set(path.read_text().splitlines())
+            assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
+                    "third_party/blink/common/input/web_gesture_event.cc",
+                    "third_party/blink/renderer/core/frame/visual_viewport.cc"} <= set(path.read_text().splitlines())
 for target in evidence["packages"]:
     assert counts[target, "kernel"] == 20
     assert counts[target, "v8"] == (12 if target == "windows" else 1)

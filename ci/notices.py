@@ -21,7 +21,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52640974968, "2b6c6dc52c03d0fb641564898704097bba73e4db", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52640988125, "2b6c6dc52c03d0fb641564898704097bba73e4db", "linux-x64-development", "mmb"),
-    "android": (52641002361, "2b6c6dc52c03d0fb641564898704097bba73e4db", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52649589146, "b67566fd6e341cdce934673622bdcce349a1ece1", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -105,7 +105,7 @@ def symbol_evidence(platform, run):
     listing = read_member(item, member)
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
-    for symbol in ("mmbScroll", "mmbEdit"):
+    for symbol in ("mmbScroll", "mmbPinch", "mmbEdit"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
     # Match the start of the defined function name, excluding references in
