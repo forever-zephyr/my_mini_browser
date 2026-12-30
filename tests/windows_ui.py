@@ -371,13 +371,21 @@ if sys.argv[2:] == ['keyboard']:
                 focused(control, 'web editor '+name)
 
             def type_in(control, name, key, expected):
-                print('Win32 editor before', ascii(text(main)), flush=True)
+                started = monotonic()
+                observations = []
+                def snapshot():
+                    focus = keyboard.focus()
+                    title = text(main)
+                    state = (user.GetForegroundWindow() == main, focus == control,
+                             focus == field, focus == main, title)
+                    if not observations or state != observations[-1]:
+                        print('Win32 editor state ms', round(1000*(monotonic()-started)),
+                              'foreground/page/address/host', state[:4], ascii(title), flush=True)
+                        observations.append(state)
+                    return f'Editor-{name}-[{expected}]' in title
+                snapshot()
                 keyboard.press(control, key)
-                try:
-                    wait('page input '+expected, lambda: f'Editor-{name}-[{expected}]' in text(main))
-                finally:
-                    print('Win32 editor after', ascii(text(main)), 'native focus',
-                          keyboard.focus() == control, flush=True)
+                wait('page input '+expected, snapshot)
 
             first = wait('first page', current)
             first_process = page_handle(handles, visible_page())
