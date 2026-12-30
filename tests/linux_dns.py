@@ -70,6 +70,11 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
         schemeful_sites(app)
         assert ("udp", 1) in queries
         sys.exit(0)
+    if sys.argv[2:] == ["cookiecontext"]:
+        from cookie_context import schemeful_sites
+        schemeful_sites(app)
+        assert ("udp", 1) in queries
+        sys.exit(0)
 
     def lookup(expected, *flags, denied=False):
         queries.clear()

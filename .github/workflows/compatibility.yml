@@ -89,7 +89,9 @@ jobs:
         run: bash tests/storage_limits.sh ./mmb
       - name: Check cookie access across frame trees, credential modes and redirects
         if: matrix.suite == 'cookiecontext'
-        run: python3 tests/cookie_context.py ./mmb
+        run: |
+          python3 tests/cookie_context.py ./mmb
+          bash tests/linux_dns.sh ./mmb cookiecontext
       - name: Verify first-party preferences in JavaScript and HTTP requests
         if: matrix.suite == 'preferences'
         run: |

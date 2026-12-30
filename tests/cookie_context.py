@@ -5,6 +5,7 @@ from hashlib import sha1
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import ssl
 from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
@@ -39,6 +40,10 @@ function socket(url) {
 (async()=>{
   if (!test.matched) throw Error(test.label+'-header');
   check('before');
+  if (test.partitioned) {
+    document.cookie = 'ctx_local=only; Secure; SameSite=None; Partitioned; Path=/; Max-Age=600';
+    check('partitioned');
+  }
   if (test.blocked) {
     document.cookie = 'ctx_style=changed; Path=/; Max-Age=300';
     document.cookie = 'ctx_extra=added; Path=/; Max-Age=300';
@@ -83,7 +88,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.close_connection = True
-        url = 'http://' + self.headers['Host'] + self.path
+        scheme = 'https://' if isinstance(self.connection, ssl.SSLSocket) else 'http://'
+        url = scheme + self.headers['Host'] + self.path
         step = self.server.plan.get(url)
         if not step:
             return self.send_error(404)
@@ -181,6 +187,56 @@ def scenario(reverse=None):
             assert visits == [(url, True) for url in plan], visits
         finally:
             print('Cookie context requests', len(visits), 'of', len(plan), flush=True)
+
+
+def schemeful_sites(exe):
+    """Real DNS, HTTP and TLS on the CI VM's private loopback interface."""
+    with TemporaryDirectory() as folder, ExitStack() as stack:
+        cert, key = Path(folder)/'root.pem', Path(folder)/'root.key'
+        run(['openssl', 'req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyout', key,
+             '-out', cert, '-days', '1', '-subj', '/CN=mmb.test',
+             '-addext', 'subjectAltName=DNS:mmb.test,DNS:page.mmb.test'], check=True, stderr=-1)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        visits, plan = [], {}
+
+        def listen(tls):
+            server = stack.enter_context(ThreadingHTTPServer(('127.0.0.1', 0), Handler))
+            server.plan, server.visits = plan, visits
+            if tls:
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+            Thread(target=server.serve_forever, daemon=True).start()
+            stack.callback(server.shutdown)
+            return server.server_port
+
+        port = listen(True)
+        first, same = f'https://mmb.test:{port}', f'https://page.mmb.test:{port}'
+        plain = f'http://page.mmb.test:{listen(False)}'
+        visible = 'ctx_style=secure'
+        sent = [visible, 'ctx_hint=server']
+        updates = [visible+'; Secure; Domain=mmb.test', 'ctx_hint=server; Secure; HttpOnly; Domain=mmb.test',
+                   'ctx_partition=only; Secure; SameSite=None; Partitioned']
+        plan[first+'/secure'] = dict(expected=[], updates=updates,
+            page=dict(label='secure', visible=visible, partitioned=True))
+        for label, outer, blocked in [('related', same, False), ('different', plain, True)]:
+            expected = [] if blocked else sent
+            child = first+'/inner-'+label
+            plan[outer+'/'+label] = dict(expected=expected,
+                page=dict(label=label, visible='' if blocked else visible, child=child))
+            plan[child] = dict(expected=expected, updates=['ctx_unwanted=ignored; Secure'] if blocked else [],
+                page=dict(parent=outer, label=label, visible='' if blocked else visible, blocked=blocked))
+        plan[first+'/again'] = dict(expected=sent, page=dict(label='again', visible=visible))
+        for url, step in plan.items():
+            if 'parent' in step['page']:
+                continue
+            title = run([exe, '--config', Path(folder)/'profile'/'settings.mmb', '--title',
+                         '--timeout', '15', '--wait-ms', '1100', '--allow-ip', '127.0.0.1',
+                         '--require-landlock', url], cwd=folder, stdout=-1, check=True, text=True,
+                        timeout=25, env=dict(HOME=folder, LANG='C.UTF-8', MMB_CA_FILE=str(cert))).stdout.strip()
+            print('Cookie scheme', url, title, flush=True)
+            assert title == 'Context-'+step['page']['label'], title
+        assert visits == [(url, True) for url in plan], visits
+        print('Verified six HTTP(S) visits across schemes, sibling hosts and restarts', flush=True)
 
 
 if __name__ == '__main__':
