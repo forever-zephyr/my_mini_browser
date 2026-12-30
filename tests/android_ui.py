@@ -143,7 +143,7 @@ class Page(BaseHTTPRequestHandler):
                   }
                 });
                 </script>'''
-        elif self.path in ('/dropped/1', '/dropped/2'):
+        elif self.path in ('/dropped/1', '/dropped/2', '/dropped/3'):
             self.server.dropped[int(self.path[-1])].set()
             self.send_response(204)
             self.end_headers()
@@ -1679,10 +1679,10 @@ def retained_images(server):
 
 
 def page_heap(server):
-    # Compare two ordinary switches in the same processes. The second also
-    # receives a synthetic low-memory signal on the disposable emulator.
+    # Compare a long hide, a synthetic pressure signal and a quick return
+    # in the same processes on the disposable emulator.
     server.heap_visits = 0
-    server.dropped = {n: Event() for n in (1, 2)}
+    server.dropped = {n: Event() for n in (1, 2, 3)}
     visit('http://127.0.0.1:8765/heap')
     find('·  Heap-ready')
     pid = processes()['page0']
@@ -1754,7 +1754,24 @@ def page_heap(server):
     assert reports(pid) == rows and max(released) >= 12*1024*1024, released
     adb('shell', 'input', 'tap', *screen(False))
     find('·  Heap-live-3', stop='Heap-lost')
-    print('Kept live script, draft, original PID, pixels and one request after two restores', flush=True)
+    # Time from before leaving the page until the document reports that
+    # it is visible again. Wait beyond the original deadline while visible.
+    tap(find('标签页'))
+    target = find('2  ·  Mini Browser')
+    start = monotonic()
+    tap(target)
+    assert server.dropped[3].wait(15), 'Missing third visibilitychange'
+    switch('1  ·  Heap-rest-3')
+    find('·  Heap-back-3', stop='Heap-lost')
+    elapsed = monotonic() - start
+    assert elapsed < 15, ('Missed the quick return window', elapsed)
+    sleep(17)
+    assert reports(pid) == rows, ('Trimmed after returning to foreground', reports(pid))
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Heap-live-4', stop='Heap-lost')
+    assert processes() == both and server.heap_visits == 1
+    print('Returned within %.2f s, no extra heap report after the deadline' % elapsed, flush=True)
+    print('Kept live script, draft, original PID, pixels and one request after three restores', flush=True)
 
 
 def compare_heap():
