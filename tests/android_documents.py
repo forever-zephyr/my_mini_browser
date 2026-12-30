@@ -32,12 +32,13 @@ def exercise(ui):
         find('选择文件上传', 20)
         assert find(site).get('text').startswith(site+'\n')
         tap(find('选择文件', button=True))
-        try:
-            document = find(name, 6, picker=True)
-        except RuntimeError:
-            tap(find('Show roots', 12, picker=True))
+        # The fresh AVD shows this provider as a shortcut under "Browse
+        # files in other apps". Opening the drawer on top of that shortcut
+        # would leave two matching labels in the accessibility hierarchy.
+        if name == 'slow':
+            find('Recent files', 15, picker=True)
             tap(find('MMB Test Files', 15, picker=True))
-            document = find(name, 16, picker=True)
+        document = find(name, 16, picker=True)
         print('DocumentsUI selected', name, flush=True)
         tap(document)
 
