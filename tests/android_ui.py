@@ -600,6 +600,44 @@ def scroll_page(server):
     print('Two-axis scrolling, fling, interruption, tab switch, reverse and zoom verified', flush=True)
 
 
+def cold_starts(server):
+    # Ordinary APK. Set the home page through the menu, then launch the
+    # entire app afresh each time while retaining the same profile on disk.
+    server.recoveries = server.rotations = 0
+    url = 'http://127.0.0.1:8765/recover'
+    visit(url)
+    find('·  Visit-1')
+    tap(find('菜单'))
+    x, y = center(find('缩放 · 100%'))
+    top = center(find('添加当前页到书签'))[1]
+    adb('shell', 'input', 'swipe', str(x), str(y), str(x), str(top), '320')
+    tap(find('将当前页设为主页'))
+    visit('http://127.0.0.1:8765/rotate')
+    find('·  Session-0')
+    tap(find('主页'))
+    find('·  Visit-2')
+    previous = processes()
+    restarts = 0
+    for trial in range(1, 9):
+        adb('shell', 'am', 'force-stop', package)
+        start()
+        find(f'·  Visit-{trial+2}', 150, stop='页面已退出')
+        current = processes()
+        assert set(current) == {'host', 'page0'} and all(current[k] != previous[k] for k in current)
+        assert find('android.widget.EditText').get('text') == url
+        assert find('标签页').get('text') == '1'
+        assert server.recoveries == trial+2 and server.rotations == 1
+        log = adb('logcat', '-d', '--pid', current['host'], 'MiniBrowser:I', '*:S')
+        restarted = log.count('Restarting page slot 0 before ready')
+        assert restarted <= 1 and log.count('Binding page slot 0') == 1+restarted
+        assert log.count('Engine ready in slot 0') == 1
+        restarts += restarted
+        print('Fresh home launch', trial, current, 'automatic retries', restarted,
+              'total requests', server.recoveries, flush=True)
+        previous = current
+    print('Eight cold starts reached the saved home page exactly once each, retries', restarts, flush=True)
+
+
 def retry_cold_start():
     # The first service exits before receiving any navigation. No tap or
     # process restart from the test is allowed to recover the start page.
@@ -1416,6 +1454,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100)
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'coldstart':
+            cold_starts(server)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'pinch':
             pinch_page(server)
             server.shutdown()
