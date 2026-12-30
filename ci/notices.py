@@ -19,9 +19,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52640974968, "2b6c6dc52c03d0fb641564898704097bba73e4db", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52640988125, "2b6c6dc52c03d0fb641564898704097bba73e4db", "linux-x64-development", "mmb"),
-    "android": (52652541574, "1ef2ec692e788658ee654bfd5cc86c38be29c3b1", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52656999275, "ac915648bd8ff8443ed2c4d1e8f5c78af67eb555", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52657010385, "ac915648bd8ff8443ed2c4d1e8f5c78af67eb555", "linux-x64-development", "mmb"),
+    "android": (52657021673, "ac915648bd8ff8443ed2c4d1e8f5c78af67eb555", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -112,6 +112,7 @@ def symbol_evidence(platform, run):
     # nested lambdas. Both ELF toolchains use the Itanium C++ ABI.
     for key, prefix in (("mini::sites::list", b"_ZN4mini5sites4list"),
                         ("mini::sites::erase", b"_ZN4mini5sites5erase"),
+                        ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
     print("Linked ELF symbol matches", platform, counts, flush=True)

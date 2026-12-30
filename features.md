@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **第一方 Cookie · in progress**　[网站阅读偏好](README.md#网站阅读偏好)在三端通过同页更新、跨文档读取和删除。脚本写入使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)将主机范围、路径和过期时间交给 curl。跨进程共享、配置目录隔离、重启保留、用户清理及分区管理仍待处理。
+
 - **网页缩放 · implemented**　Windows 启动时读取配置，Linux 使用 `--zoom`，两端均按可见视口验证 50%、75%、100%、125% 和 300%。Android 14 模拟器通过菜单验证 125%、75% 和恢复 100%。[三端数据](README.md#网页缩放)覆盖设置后的实际显示范围。
 - **Android 触摸滚动 · implemented**　[网页视图](android/Browser.java)按位图比例换算两轴位移，补齐单指抬起时尚未报告的移动，点按停止惯性。切页、导航、尺寸和窗口焦点变化会结束手势。[NDK 适配](ci/android-scroll.inc)给 Blink 发送一次开始、连续更新和一次结束。已验证嵌套区域、反向拖动、菜单缩放、缺少移动事件和切换标签。真机流畅度和拖放待测。
 - **Android 双指缩放 · implemented**　[双指手势](README.md#双指缩放与平移)只放大当前页的可见区域。张开双指时可同时移动焦点，等距拖动可平移，合拢可缩回。菜单倍率决定布局，新文档不继承上一页的临时放大。ARM64 独立程序和 Android 14 模拟器已验证，真机手感和不同设备上的表现待测。
@@ -65,6 +67,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　三端旧包在网页和服务器交替修改阅读偏好后留下重复值。`ac91564` 修正主机范围及立即过期的表示，原五次请求和翻页扩展的九次请求均通过。[下载与校验](README.md#010-dev-开发包)列出三端新构建。
 - 2026-12-30　[Android 四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52652974651)开关 12 个动态标签后原页仍可操作。两次旧滚动测试记录位移 994 个 CSS 像素、末段时长为零。按手势边界计时后，[两轮复测](README.md#android-14-模拟器验证--1ef2ec6)分别测得 886 和 1,233 毫秒，保留原位移和时长下限。
 - 2026-12-30　[三端复核 52654738351](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52654738351)核对 Android `1ef2ec6` 与 Windows、Linux `2b6c6dc`，检查 76 份清单、118 份文本及 41 份去重的首段声明。普通 APK 的 DEX 包含自动重试日志，未检出指定的三处测试标记。
 - 2026-12-30　Android `1ef2ec6` 在发送导航前最多自动重建一次页面服务。[普通包连续冷启动 8 次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52653047512)均只请求一次主页，两轮临时副本测试确认连续失败后停止，用户再次访问时前两页仍可用。

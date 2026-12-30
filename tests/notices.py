@@ -32,6 +32,7 @@ for target, package in evidence["packages"].items():
         assert (symbols["matches"]["mmbPageVisible"] > 0) == (target == "android")
         assert symbols["matches"]["mini::sites::list"] > 0
         assert symbols["matches"]["mini::sites::erase"] > 0
+        assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
         for function in ("mmbScroll", "mmbPinch", "mmbEdit"):
             assert symbols["matches"][function] == int(target == "android"), symbols
@@ -48,7 +49,7 @@ for row in evidence["inventories"]:
     if row["group"] == "recompiled":
         assert row["run"] == evidence["packages"][row["target"]]["run"]
         assert {"content/browser/MbWebview.cpp", "content/browser/DomStorageProviderImpl.cpp", "mojo/public/cpp/mojo_lite.cc",
-                "mojo/public/cpp/system/wait.cc"} <= set(path.read_text().splitlines())
+                "mojo/public/cpp/system/wait.cc", "mbnet/cookies/WebCookieJarCurlImpl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
                     "third_party/blink/common/input/web_gesture_event.cc",
