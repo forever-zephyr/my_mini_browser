@@ -183,6 +183,15 @@ def cli(binary):
         sleep(4)
         visit('empty')
         assert not synthetic.exists()
+        # Legacy rows have no SameSite field. They remain available when
+        # directly visiting the site and migrate without changing the value.
+        legacy = b'127.0.0.1\tFALSE\t/layout\tFALSE\t4102444800\treader_theme\tsand\n'
+        synthetic.write_bytes(b'MMBC1\n'+legacy)
+        visit('remaining')
+        upgraded = synthetic.read_bytes()
+        assert upgraded.startswith(b'MMBC2\nS\t') and upgraded.endswith(b'\treader_theme\tsand\n')
+        visit('reset')
+        assert not synthetic.exists()
         # A conflicting file in this disposable profile must not be replaced.
         synthetic.write_bytes(b'unrelated')
         visit('save')

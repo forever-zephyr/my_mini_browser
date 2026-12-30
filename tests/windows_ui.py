@@ -529,8 +529,13 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
-if sys.argv[2:] == ['cookiecontext']:
-    from cookie_context import scenario
+if sys.argv[2:] in (['cookiecontext'], ['samesite']):
+    if sys.argv[2] == 'samesite':
+        from cookie_navigation import scenario
+        stop = 'Policy-error-'
+    else:
+        from cookie_context import scenario
+        stop = 'Context-error-'
     from windows_startup import running
     with page_directory() as temp, scenario() as rounds:
         for steps in rounds:
@@ -538,12 +543,13 @@ if sys.argv[2:] == ['cookiecontext']:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
-                for url, expected in steps:
+                for url, expected, *destination in steps:
                     assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
                     post(field, WM_KEYDOWN, 13)
-                    wait(expected, lambda: expected in text(main) or 'Context-error-' in text(main))
+                    wait(expected, lambda: expected in text(main) or stop in text(main))
                     print('Windows cookie context', url, ascii(text(main)), flush=True)
-                    assert expected in text(main) and text(field) == url and visible_page() == first
+                    assert expected in text(main) and visible_page() == first
+                    assert text(field) == (destination[0] if destination else url), text(field)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
     sys.exit(0)

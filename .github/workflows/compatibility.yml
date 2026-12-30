@@ -14,7 +14,7 @@ on:
         type: choice
         description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, contention, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, samesite, contention, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -92,6 +92,11 @@ jobs:
         run: |
           python3 tests/cookie_context.py ./mmb
           bash tests/linux_dns.sh ./mmb cookiecontext
+      - name: Check top-level navigation across hosts, HTTP methods and schemes
+        if: matrix.suite == 'samesite'
+        run: |
+          python3 tests/cookie_navigation.py ./mmb
+          bash tests/linux_dns.sh ./mmb samesite
       - name: Verify first-party preferences in JavaScript and HTTP requests
         if: matrix.suite == 'preferences'
         run: |
@@ -160,6 +165,9 @@ jobs:
       - name: Check cookie access across frame trees, credential modes and redirects
         if: inputs.suite == 'cookiecontext'
         run: python tests/windows_ui.py MyMiniBrowser.exe cookiecontext
+      - name: Check top-level navigation through the native address bar, links and forms
+        if: inputs.suite == 'samesite'
+        run: python tests/windows_ui.py MyMiniBrowser.exe samesite
       - name: Verify first-party preferences in the Windows browser
         if: inputs.suite == 'preferences'
         run: python tests/windows_ui.py MyMiniBrowser.exe preferences

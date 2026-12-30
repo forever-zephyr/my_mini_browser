@@ -75,6 +75,11 @@ with TemporaryDirectory() as folder, ExitStack() as stack:
         schemeful_sites(app)
         assert ("udp", 1) in queries
         sys.exit(0)
+    if sys.argv[2:] == ["samesite"]:
+        from cookie_navigation import cli
+        cli(app, secure=True)
+        assert ("udp", 1) in queries
+        sys.exit(0)
 
     def lookup(expected, *flags, denied=False):
         queries.clear()

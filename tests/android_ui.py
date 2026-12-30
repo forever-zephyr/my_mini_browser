@@ -2220,17 +2220,23 @@ try:
             visibility_check()
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'cookiecontext':
-            from cookie_context import scenario
+        if os.getenv('MMB_UI_SUITE') in ('cookiecontext', 'samesite'):
+            if os.getenv('MMB_UI_SUITE') == 'samesite':
+                from cookie_navigation import scenario
+                stop = 'Policy-error-'
+            else:
+                from cookie_context import scenario
+                stop = 'Context-error-'
             with scenario(reverse=adb) as rounds:
                 for index, steps in enumerate(rounds):
                     if index:
                         reopen()
                     current = processes()
-                    for url, title in steps:
+                    for url, title, *destination in steps:
                         visit(url)
-                        find('·  '+title, 35, stop='Context-error-')
-                        assert find('android.widget.EditText').get('text') == url
+                        find('·  '+title, 35, stop=stop)
+                        address = find('android.widget.EditText').get('text')
+                        assert address == (destination[0] if destination else url), address
                         assert processes() == current
                         print('Android cookie context', url, title, flush=True)
             server.shutdown()
