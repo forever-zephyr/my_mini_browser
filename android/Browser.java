@@ -219,7 +219,7 @@ public final class Browser extends Activity {
     }
     @Override protected void onResume() { super.onResume(); visible=true; ui.post(pump); }
     @Override protected void onPause() {
-        if (uploadDialog!=null) uploadDialog.cancel();
+        if (uploadDialog!=null && pages.choosing==null) uploadDialog.cancel();
         if (formDialog!=null) formDialog.cancel();
         page.stopScroll();
         visible=attached=false;
@@ -1031,12 +1031,17 @@ public final class Browser extends Activity {
             Pages.Selection selection=pages.choosing;
             pages.choosing=null;
             if (selection==null) return;
-            if (result!=RESULT_OK || intent==null || !selection.current()) { selection.finish(null); return; }
+            if (result!=RESULT_OK || intent==null || !selection.current()) {
+                if (result==RESULT_OK) android.util.Log.w("MiniBrowser","Discarded stale document result");
+                selection.finish(null);
+                return;
+            }
             files.execute(()->{
                 try {
                     ParcelFileDescriptor data=UploadSelection.read(getContentResolver(),intent,selection.multiple);
                     ui.post(()->selection.finish(data));
                 } catch (Exception e) {
+                    android.util.Log.w("MiniBrowser","Upload document read failed: "+e.getClass().getSimpleName());
                     ui.post(()->{
                         selection.finish(null);
                         if (!isDestroyed()) notice("未上传，请检查文件是否可读，最多 16 个文件，合计不超过 16 MiB");

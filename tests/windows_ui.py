@@ -568,8 +568,11 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 print('Windows form', ascii(text(main)), text(field), flush=True)
 
         if sys.argv[2] == 'picker':
-            user.GetWindow.argtypes = [wt.HWND, wt.UINT]
-            user.GetWindow.restype = wt.HWND
+            from windows_keyboard import Input, Keyboard, Mouse, Payload
+            keyboard = Keyboard(user, main)
+            user.ClientToScreen.argtypes = [wt.HWND, ct.POINTER(wt.POINT)]
+            user.WindowFromPoint.argtypes = [wt.POINT]
+            user.WindowFromPoint.restype = wt.HWND
             for name, data in fixtures.items():
                 (Path(temp)/name).write_bytes(data)
 
@@ -579,9 +582,16 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 control = user.GetWindow(container, 5)  # GW_CHILD
                 pid = wt.DWORD()
                 assert control and user.GetWindowThreadProcessId(control, ct.byref(pid)) and pid.value == first
-                for msg, keys in ((0x200, 0), (0x201, 1), (0x202, 0)):  # move, down, up
-                    assert user.PostMessageW(control, msg, keys, (120 << 16) | 120)
-                dialog = find(None, '#32770', '选择文件上传到 '+site)
+                point = wt.POINT(120, 120)
+                assert user.ClientToScreen(control, ct.byref(point)) and user.SetCursorPos(point.x, point.y)
+                wait('cursor over the renderer', lambda: user.WindowFromPoint(point) == control)
+                focus = wait('browser focus', keyboard.focus)
+                keyboard.send(focus, [Input(0, Payload(mouse=Mouse(flags=flag))) for flag in (2, 4)])
+                try:
+                    dialog = find(None, '#32770', '选择文件上传到 '+site)
+                finally:
+                    print('Win32 picker activation', ascii(text(main)), 'renderer', visible_page(),
+                          'enabled', user.IsWindowEnabled(main), flush=True)
                 if detached:
                     assert detached.wait(12), 'Input was not replaced during selection'
                 if names:

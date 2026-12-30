@@ -499,6 +499,7 @@ final class Pages {
         final int number;
         final long revision;
         final boolean multiple;
+        private boolean finished;
         Selection(Tab source) {
             tab=source;
             number=tab.answeredUpload=tab.uploadRequest;
@@ -512,9 +513,11 @@ final class Pages {
         }
         void finish(ParcelFileDescriptor payload) {
             try (ParcelFileDescriptor file=payload) {
-                if (!tab.ready || tab.dead || number!=tab.uploadRequest) return;
+                if (finished || !tab.ready || tab.dead || number!=tab.uploadRequest) return;
+                finished=true;
                 Message message=Message.obtain(null,UPLOAD,number,0);
                 if (file!=null && current()) message.getData().putParcelable("fd",file);
+                else if (file!=null) android.util.Log.w("MiniBrowser","Page changed while reading documents");
                 tab.send(message);
             } catch (IOException ignored) {}
         }

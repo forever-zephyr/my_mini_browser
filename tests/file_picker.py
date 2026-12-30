@@ -19,6 +19,7 @@ let phase = 0, events = '', first, detached, failed = false;
 function fail(reason) { failed = true; document.title = 'Pick-error-'+reason; }
 function ready(label) { if (!failed) document.title = 'Pick-'+label; }
 function connect(control) {
+  control.onclick = e => { if (e.isTrusted) ready('clicked-'+phase); };
   control.oninput = () => { events += 'i'; };
   control.onchange = () => finish(control, 'c').catch(e => fail(e.message));
   control.oncancel = () => finish(control, 'x').catch(e => fail(e.message));

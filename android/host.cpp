@@ -331,6 +331,7 @@ API jint JNICALL NAME(makeUpload)(JNIEnv* env,jclass,jbyteArray data,jint size) 
         munmap(dst,size);
         if (!env->ExceptionCheck() && !ASharedMemory_setProt(fd,PROT_READ)) return fd;
     }
+    __android_log_print(ANDROID_LOG_WARN,"MiniBrowser","Upload buffer setup failed, errno %d",errno);
     close(fd);
     return -1;
 }
@@ -342,11 +343,13 @@ API void JNICALL NAME(receiveUpload)(JNIEnv*,jclass,jint number,jint fd) {
     if (size && size<=mini::picked::packetLimit) {
         void* data=mmap(nullptr,size,PROT_READ,MAP_SHARED,fd,0);
         if (data!=MAP_FAILED) {
+            __android_log_print(ANDROID_LOG_INFO,"MiniBrowser","Received read-only upload buffer");
             mmbAnswerFiles(number,data,size);
             munmap(data,size);
             return;
         }
     }
+    if (fd>=0) __android_log_print(ANDROID_LOG_WARN,"MiniBrowser","Invalid upload buffer, errno %d",errno);
     mmbAnswerFiles(number,nullptr,0);
 }
 // Only an anonymous pipe writer reaches this process. The host checks the
