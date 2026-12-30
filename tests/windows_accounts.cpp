@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include "../windows/channel.hpp"
 #include "../windows/page_integrity.hpp"
 #include "../windows/storage_updates.hpp"
@@ -174,6 +175,25 @@ int wmain(int argc,wchar_t** argv) {
     const Fixture fixture{Path(folder)};
     if ((fixture.id!="a" && fixture.id!="b") || fixture.profile!=std::filesystem::current_path()) return 2;
     const std::wstring_view mode=argv[1];
+    // Create the old profile as the actual standard user, including its
+    // normal owner and inherited grants. Use only synthetic settings.
+    if (argc==2 && mode==L"--legacy") {
+        CHECK(CreateDirectoryW((fixture.profile/"MyMiniBrowser").c_str(),nullptr));
+        CHECK(create(fixture.profile/"legacy.log",'b'));
+        return 0;
+    }
+    if (argc==2 && mode==L"--settings") {
+        auto dir=fixture.profile/"MyMiniBrowser";
+        std::ofstream settings(dir/"settings.mmb",std::ios::binary);
+        std::ofstream dav(dir/"settings.mmb.dav",std::ios::binary);
+        settings<<"MMB/1\nhome=\nzoom=125\nbookmark=https://example.org/\n";
+        dav<<"https://example.org/profile.mmb\n\"v1\"";
+        settings.close();
+        dav.close();
+        CHECK(settings && dav);
+        CHECK(create(fixture.profile/"settings.log",'b'));
+        return 0;
+    }
     if (argc==3 && mode==L"--renderer") return pageChecks(fixture);
     if (argc==2 && mode==L"--writer") {
         desktop::StorageUpdates channel;

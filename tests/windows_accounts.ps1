@@ -8,7 +8,7 @@ if ($env:TEST_RUNNER -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows' -or
 $root = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString('N')))).FullName
 $accounts = @{}
 $passwords = @{}
-$children = @()
+$children = [Collections.Generic.List[Diagnostics.Process]]::new()
 $users = [Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 function Set-FixtureAccess([string]$Path, [string[]]$Grants) {
@@ -39,14 +39,48 @@ function Start-FixtureProcess([string]$Label, [string]$Name, [string]$Arguments)
     return [Diagnostics.Process]::Start($info)
 }
 
-function Wait-FixtureProcess($Process, [string]$Label, [string]$Log) {
+function Wait-FixtureProcess($Process, [string]$Label, [string]$Log, [int]$ExpectedCode = 0) {
     $path = Join-Path $root "$Label\$Log"
     if (!$Process.WaitForExit(55000)) { throw "Timeout in fixture $Label $Log" }
     if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path -Tail 12 }
-    if ($Process.ExitCode -ne 0) { throw "Fixture $Label $Log failed with exit $($Process.ExitCode)" }
+    if ($Process.ExitCode -ne $ExpectedCode) { throw "Fixture $Label $Log failed with exit $($Process.ExitCode), expected $ExpectedCode" }
     if ((Get-Acl -LiteralPath $path).GetOwner([Security.Principal.SecurityIdentifier]) -ne $accounts[$Label].SID) {
         throw 'Unexpected owner for an account test log'
     }
+}
+
+function Get-ProfileSnapshot {
+    # Compare all names, ACLs and bytes in this disposable profile. Keep
+    # account identifiers and file contents out of the test output.
+    $items = @(Get-Item -LiteralPath $existing) + @(Get-ChildItem -LiteralPath $existing -Force -Recurse)
+    foreach ($item in ($items | Sort-Object FullName)) {
+        $item.FullName
+        (Get-Acl -LiteralPath $item.FullName).Sddl
+        if (!$item.PSIsContainer) { (Get-FileHash -LiteralPath $item.FullName).Hash }
+    }
+}
+
+function Test-SharedProfile([string]$Case) {
+    $snapshot = Get-ProfileSnapshot
+    $children.Add((Start-FixtureProcess 'b' 'MyMiniBrowser.exe' '--check'))
+    Wait-FixtureProcess $children[-1] 'b' 'gui-check.log' 16
+    $report = Get-Content -Raw -LiteralPath (Join-Path $root 'b\gui-check.log')
+    if ($report -notmatch 'Shared browser data' -or $report -match 'Started renderer') {
+        throw "GUI did not stop at the privacy check for $Case"
+    }
+    if (Compare-Object $snapshot (Get-ProfileSnapshot) -SyncWindow 0 -CaseSensitive) {
+        throw "Profile changed during refusal for $Case"
+    }
+    Write-Host "Private startup guard verified $Case without changing any profile file or ACL"
+}
+
+function Test-SharedGrant([string]$Case, [string]$Path, [string]$Sid, [string]$Rights) {
+    $old = (Get-Acl -LiteralPath $Path).Sddl
+    icacls.exe $Path /grant "*${Sid}:$Rights" | Out-Null
+    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $Path).Sddl -eq $old) { throw "Cannot set up $Case" }
+    Test-SharedProfile $Case
+    icacls.exe $Path /remove:g "*$Sid" | Out-Null
+    if ($LASTEXITCODE -or (Get-Acl -LiteralPath $Path).Sddl -ne $old) { throw "Cannot restore $Case" }
 }
 
 function Test-PrivateDirectory([string]$Directory) {
@@ -77,9 +111,19 @@ try {
         Set-FixtureAccess $private @("*$($user.SID):R")
         Set-Content -LiteralPath (Join-Path $dir.FullName 'visible.txt') -Value $label -Encoding ascii -NoNewline
     }
-    # A creates both directories. B already has a profile with an inherited
-    # Everyone read grant. Preserve it and protect the new website directory.
-    $existing = (New-Item -ItemType Directory -Path (Join-Path $root 'b\MyMiniBrowser')).FullName
+    # A creates both directories. B has an old profile that inherited Everyone
+    # read access. Only the test harness corrects its ACL before the next run.
+    $children.Add((Start-FixtureProcess 'b' 'accounts-check.exe' '--legacy'))
+    Wait-FixtureProcess $children[-1] 'b' 'legacy.log'
+    $existing = Join-Path $root 'b\MyMiniBrowser'
+    Test-SharedProfile 'inherited Everyone on profile'
+    icacls.exe $existing /inheritance:r /grant:r "*$($accounts['b'].SID):(OI)(CI)F" '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE) { throw 'Cannot make the disposable profile private' }
+    $children.Add((Start-FixtureProcess 'b' 'accounts-check.exe' '--settings'))
+    Wait-FixtureProcess $children[-1] 'b' 'settings.log'
+    Test-SharedGrant 'shared bookmarks' (Join-Path $existing 'settings.mmb') 'S-1-5-32-545' 'R'
+    Test-SharedGrant 'named peer on WebDAV metadata' (Join-Path $existing 'settings.mmb.dav') $accounts['a'].SID.Value 'R'
+    $savedSettings = Get-ProfileSnapshot
     $before = (Get-Acl -LiteralPath $existing).Sddl
     # Both hosts can read these records by individual grants, without a Users ACE.
     foreach ($label in 'a','b') {
@@ -95,25 +139,36 @@ try {
     for ($i = 0; $i -lt $Sequence.Length; $i++) {
         if ($i -eq 4) {
             if ((Get-Acl -LiteralPath $existing).Sddl -ne $before) { throw 'Existing profile permissions changed' }
+            $site = Join-Path $existing 'LocalStorage'
+            $drafts = @(Get-ChildItem -LiteralPath $site -Filter '*.localsto')
+            if ($drafts.Count -ne 1) { throw 'Expected a single browser-generated draft' }
+            Test-SharedGrant 'site directory add-file grant' $site 'S-1-5-32-545' '(WD)'
+            Test-SharedGrant 'persistent preferences' (Join-Path $site 'persistent.cookies') 'S-1-5-11' 'R'
+            Test-SharedGrant 'named peer on draft' $drafts[0].FullName $accounts['a'].SID.Value 'R'
+            Test-SharedGrant 'website lock' (Join-Path $site '.mmb-data.lock') 'S-1-1-0' 'R'
+            Test-SharedGrant 'cookie lock' (Join-Path $site '.mmb-cookies.lock') 'S-1-5-32-545' 'R'
             $checks = foreach ($dir in 'a\MyMiniBrowser','a\MyMiniBrowser\LocalStorage','b\MyMiniBrowser\LocalStorage') {
                 Test-PrivateDirectory (Join-Path $root $dir)
             }
             if ($checks -contains $false) { throw 'New browser directories inherited shared access' }
             Write-Host 'Both GUI profiles saved and reopened. Starting parallel account checks'
             foreach ($label in 'a','b') {
-                $children += Start-FixtureProcess $label 'accounts-check.exe' '--host'
+                $children.Add((Start-FixtureProcess $label 'accounts-check.exe' '--host'))
             }
             Wait-FixtureProcess $children[-2] 'a' 'account.log'
             Wait-FixtureProcess $children[-1] 'b' 'account.log'
         }
         $label = $Sequence.Substring($i,1)
         Write-Host "Starting GUI $i account $label"
-        $children += Start-FixtureProcess $label 'MyMiniBrowser.exe' "--check-http http://127.0.0.1:$Port/page"
+        $children.Add((Start-FixtureProcess $label 'MyMiniBrowser.exe' "--check-http http://127.0.0.1:$Port/page"))
         Wait-FixtureProcess $children[-1] $label 'gui-check.log'
         $report = Get-Content -Raw -LiteralPath (Join-Path $root "$label\gui-check.log")
         if ($report -notmatch 'owns the web control' -or $report -notmatch 'Exiting GUI') {
             throw 'The GUI did not complete a page lifecycle'
         }
+    }
+    if (Compare-Object $savedSettings (Get-ProfileSnapshot) -CaseSensitive | Where-Object SideIndicator -eq '<=') {
+        throw 'Original settings or grants changed after correcting sharing'
     }
     Write-Host 'Verified nine fresh GUI launches under two distinct non-administrator accounts'
 } finally {
