@@ -12,7 +12,8 @@ try {
     # This does not change the backing file or the browser's storage ACLs.
     $logon = (whoami.exe /logonid | Out-String).Trim()
     if ($logon -notmatch '^S-1-5-5-\d+-\d+$') { throw 'Expected the current logon group' }
-    $access = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;$logon)S:(ML;;NW;;;LW)"
+    # Atomic file replacement also opens the temporary file with DELETE.
+    $access = "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGWSD;;;$logon)S:(ML;;NW;;;LW)"
     Set-Content -LiteralPath $script -Encoding ascii -Value @(
         "create vdisk file=`"$image`" maximum=128 type=expandable",
         "select vdisk file=`"$image`"",
