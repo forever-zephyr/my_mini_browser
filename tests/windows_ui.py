@@ -394,6 +394,19 @@ if sys.argv[2:] == ['keyboard']:
                 focused(target, label+' on restore')
                 print('Win32 focus restored to', label, flush=True)
 
+            def context_menu(control, owner, previous):
+                # Open and cancel the renderer's own popup, with the initial
+                # focus either inside the editor or in the host address field.
+                focused(previous, 'before context click')
+                point = (16 << 16) | 32
+                assert user.PostMessageW(control, 0x204, 2, point)  # WM_RBUTTONDOWN
+                assert user.PostMessageW(control, 0x205, 0, point)  # WM_RBUTTONUP
+                wait('menu shown', lambda: keyboard.menu_open(owner))
+                post(owner, 0x1f)  # WM_CANCELMODE
+                wait('menu dismissed', lambda: not keyboard.menu_open(owner))
+                focused(control, 'web editor after menu')
+                print('Win32 editor context menu displayed and dismissed', flush=True)
+
             def enter_address(name):
                 url = f'http://127.0.0.1:{server.server_port}/{name}'
                 keyboard.type_text(field, url)
@@ -430,7 +443,7 @@ if sys.argv[2:] == ['keyboard']:
             keyboard.press(first, 'L', ctrl=True)
             focused(field, 'address after Ctrl+L')
             navigate(first, 'one')
-            menu_owner(first)
+            context_menu(first, menu_owner(first), first)
             type_in(first, 'one', 'A', 'a')
             keyboard.type_text(first, '中文')
             wait('Unicode page input', lambda: 'Editor-one-[a中文]' in text(main))
@@ -473,16 +486,8 @@ if sys.argv[2:] == ['keyboard']:
             wait('draft after restore', lambda: text(field) == 'qrs')
             assert server.visits == ['/one', '/two', '/slow']
             print('Win32 delayed navigation retained address focus and draft', flush=True)
-            # Right-click inside the editor, then dismiss the actual popup.
-            point = (16 << 16) | 32
-            assert user.PostMessageW(second, 0x204, 2, point)  # WM_RBUTTONDOWN
-            assert user.PostMessageW(second, 0x205, 0, point)  # WM_RBUTTONUP
-            wait('menu shown', lambda: keyboard.menu_open(owner))
-            post(owner, 0x1f)  # WM_CANCELMODE
-            wait('menu dismissed', lambda: not keyboard.menu_open(owner))
-            focused(second, 'web editor after menu')
+            context_menu(second, owner, field)
             type_in(second, 'slow', 'E', 'e')
-            print('Win32 editor context menu displayed and dismissed', flush=True)
             post(main, WM_CLOSE)
             assert app.wait(timeout=15) == 0 and kernel.WaitForSingleObject(second_process, 5000) == 0
             print('Win32 foreground keyboard, four shortcuts and two retained editors verified', flush=True)

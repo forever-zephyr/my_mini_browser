@@ -135,7 +135,8 @@ class Keyboard:
         sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
                     for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
         self.send(target, sequence)
-        print('Win32 input', ('Ctrl+' if ctrl else '') + str(key), flush=True)
+        label = {8: 'Backspace', 9: 'Tab', 13: 'Enter'}.get(key, str(key))
+        print('Win32 input', ('Ctrl+' if ctrl else '') + label, flush=True)
 
     def type_text(self, target, text):
         # KEYEVENTF_UNICODE passes UTF-16 code units independently of layout.
