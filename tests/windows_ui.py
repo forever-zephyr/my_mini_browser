@@ -904,13 +904,24 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
         folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
 
         def heading(stage, warning=''):
+            last = None
+
             def ready():
+                nonlocal last
                 caption = text(main)
+                if last != caption:
+                    print('Win32 guard', stage, ascii(caption), flush=True)
+                    last = caption
                 assert 'Limit-error-' not in caption, ascii(caption)
                 return ('Limit-'+stage in caption and warning in caption
                         and bool(warning) == (storage_limits.warning in caption))
-            wait(stage, ready)
-            print('Win32 guard', ascii(text(main)), flush=True)
+            try:
+                wait(stage, ready)
+            except TimeoutError:
+                print('Win32 guard timeout', stage, ascii(text(main)), ascii(text(field)),
+                      'renderer', visible_page(), 'available', shutil.disk_usage(temp).free,
+                      'storage files', [(p.suffix, p.stat().st_size) for p in folder.iterdir()], flush=True)
+                raise
 
         def visit_guard(stage, warning=''):
             url = f'http://127.0.0.1:{store.server_port}/{stage}'
@@ -939,6 +950,7 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
 
         pending = storage_limits.warning
         if volume:
+            print('Temporary NTFS volume', shutil.disk_usage(temp), flush=True)
             for stage in ('seed', 'large', 'read-large'):
                 with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
                     main = find(None, 'MiniBrowserHost', '新标签页')
