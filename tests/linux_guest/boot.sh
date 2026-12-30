@@ -6,8 +6,9 @@ set -euo pipefail
 work=$(mktemp -d "$RUNNER_TEMP/mmb-guest.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 case "$SUITE" in
-  focal|jammy|noble)
+  focal|jammy|mantic|noble)
     mirror=https://archive.ubuntu.com/ubuntu
+    if [[ "$SUITE" == mantic ]]; then mirror=https://old-releases.ubuntu.com/ubuntu; fi
     keys=ubuntu-archive-keyring
     meta=linux-image-generic ;;
   bookworm|trixie)

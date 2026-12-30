@@ -148,6 +148,7 @@ int main(int argc,char** argv) {
     // the exact expected syscall result, including both absence cases.
     const int raw=syscall(SYS_landlock_create_ruleset,nullptr,0,LANDLOCK_CREATE_RULESET_VERSION);
     const int error=raw<0 ? errno : 0;
+    std::fprintf(stderr,"Landlock syscall ABI=%d errno=%d\n",raw,error);
     if (argc==1) assert(raw>=6);
     else {
         assert(argc==2);
@@ -156,7 +157,6 @@ int main(int argc,char** argv) {
         else if (wanted=="disabled") assert(raw<0 && error==EOPNOTSUPP);
         else assert(raw>0 && std::to_string(raw)==wanted);
     }
-    std::printf("Landlock syscall ABI=%d errno=%d\n",raw,error);
     const int expected=raw>=3 ? raw : 0;
     check_ip_rules();
     assert(!mkdir("pages",0700) && !mkdir("fonts",0700));

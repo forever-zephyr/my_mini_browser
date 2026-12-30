@@ -15,7 +15,9 @@ jobs:
         include:
           - { suite: focal,    series: '5.4',  abi: absent }
           - { suite: jammy,    series: '5.15', abi: '1' }
-          - { suite: bookworm, series: '6.1',  abi: '3' }
+          # The Debian 12 build reports ABI 2. Use a separate kernel for ABI 3.
+          - { suite: bookworm, series: '6.1',  abi: '2' }
+          - { suite: mantic,   series: '6.5',  abi: '3' }
           - { suite: noble,    series: '6.8',  abi: '4' }
           - { suite: trixie,   series: '6.12', abi: '6' }
           - { suite: noble,    series: '6.8',  abi: disabled }

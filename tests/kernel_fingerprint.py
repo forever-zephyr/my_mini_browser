@@ -19,6 +19,9 @@ def check_inputs(target):
     cases = {
         "README.md": False, "features.md": False, "tests/form_history.py": False, "tests/uploads.py": False,
         ".github/workflows/compatibility.yml": False, ".github/workflows/android-ui.yml": False,
+        ".github/workflows/linux-kernels.yml": False, "tests/page_files.cpp": False,
+        "tests/linux_guest/boot.sh": False, "tests/linux_guest/check.py": False,
+        "tests/linux_guest/init.c": False, "tests/linux_guest/fetch.py": False,
         "windows/main.cpp": False, "linux/main.cpp": False, "android/Browser.java": False,
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
         "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
