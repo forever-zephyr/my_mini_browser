@@ -2,7 +2,7 @@ name: Android host source checks
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'ci/android-input.sh', '.github/workflows/android-host.yml']
+    paths: ['android/**', 'ci/android-input.sh', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
 permissions:
   contents: read
   actions: read
@@ -18,6 +18,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Exercise the one-time WebDAV CA reader with disposable certificates
+        run: bash tests/dav_certificate.sh
       - env:
           TARGET: android
           RUN: '52572701087'
