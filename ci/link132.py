@@ -12,7 +12,7 @@ def verify_imports(path):
     # Direct imports measured on the native x64 builds. A new DLL needs
     # review even if it happens to be installed on a hosted Windows image.
     allowed = set(("kernel32 user32 advapi32 dbghelp ws2_32 shell32 ole32 psapi gdi32 winmm "
-                   "shlwapi imm32 comdlg32 usp10 crypt32 wldap32 comctl32").split())
+                   "shlwapi imm32 comdlg32 usp10 crypt32 wldap32 comctl32 userenv").split())
     report = subprocess.check_output(["dumpbin", "/dependents", str(path)], text=True, errors="replace")
     imports = set(re.findall(r"^\s*([\w.\-]+)\.dll\s*$", report.lower(), re.MULTILINE))
     print(path, "DLL imports:", sorted(imports), flush=True)
@@ -54,6 +54,9 @@ def verify_network(path):
         sys.exit(f"Missing updated Windows frame host in {path}")
     print("Context menu host from boundary-14.obj:", path, flush=True)
     if path.name == "MyMiniBrowser.exe":
+        if not any(" mmbPageTrust " in line and "boundary-3.obj" in line for line in table):
+            sys.exit("Missing page CA bundle transfer")
+        print("Page CA bundle from boundary-3.obj:", path, flush=True)
         if not any(" mmbCookieProfile " in line and "boundary-13.obj" in line for line in table):
             sys.exit("Missing browser cookie profile bridge")
         print("Cookie profile from boundary-13.obj:", path, flush=True)

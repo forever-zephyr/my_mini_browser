@@ -20,16 +20,31 @@ bool pageToken(PageHandle& token) {
     constexpr DWORD access=TOKEN_DUPLICATE|TOKEN_QUERY|TOKEN_ASSIGN_PRIMARY|TOKEN_ADJUST_DEFAULT;
     return OpenProcessToken(GetCurrentProcess(),access,&current.value)
         && CreateWellKnownSid(WinBuiltinAdministratorsSid,nullptr,admin,&size)
-        && CreateRestrictedToken(current.value,DISABLE_MAX_PRIVILEGE,1,&disabled,
-                                  0,nullptr,0,nullptr,&token.value)
+        && page_access::restrictToken(current.value,disabled,&token.value)
         && page_integrity::lower(token.value);
+}
+
+bool prepareTrust(ipc::Channel& link) {
+    // A custom CA can be in a private directory. Share only its bytes,
+    // never the path, file handle, or access to neighboring files.
+    auto* path=_wgetenv(L"MMB_CA_FILE");
+    if (!path || !*path) return true;
+    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+    if (file==INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    bool ok=GetFileType(file)==FILE_TYPE_DISK && GetFileSizeEx(file,&size) &&
+        size.QuadPart>0 && size.QuadPart<=sizeof(link.attachment) &&
+        ReadFile(file,link.attachment,size.LowPart,&link.trustBytes,nullptr) &&
+        link.trustBytes==size.LowPart;
+    CloseHandle(file);
+    return ok;
 }
 
 std::vector<wchar_t> pageEnvironment() {
     // In particular, keep the profile sync URL and credentials in the host.
     std::vector<wchar_t> block;
     for (auto key:{L"ALLUSERSPROFILE",L"APPDATA",L"CommonProgramFiles",L"LOCALAPPDATA",
-                   L"MMB_CA_FILE",L"PATH",L"ProgramData",L"ProgramFiles",L"SystemDrive",
+                   L"PATH",L"ProgramData",L"ProgramFiles",L"SystemDrive",
                    L"SystemRoot",L"TEMP",L"TMP",L"USERPROFILE",L"WINDIR"}) {
         DWORD size=GetEnvironmentVariableW(key,nullptr,0);
         if (!size) continue;
@@ -112,7 +127,7 @@ struct PageProcess {
         HANDLE mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,sizeof(ipc::Channel),nullptr);
         if (!mapping) return false;
         link=ipc::map(mapping);
-        if (link) {
+        if (link && prepareTrust(*link)) {
             link->container=reinterpret_cast<UINT_PTR>(container);
             link->host=GetCurrentProcessId();
             process=spawnPage(mapping,job);

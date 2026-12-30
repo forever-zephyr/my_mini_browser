@@ -49,9 +49,11 @@ struct Queue {
 };
 struct Channel {
     std::uintptr_t container,control;
-    DWORD host;
+    DWORD host,trustBytes;
     volatile LONG stopping,extent,filePending,startup,attached;
     Queue commands,events;
+    // Before startup the host may supply the selected public CA bundle in
+    // this buffer. The page copies it before handling any downloads.
     char attachment[mini::max_attachment_size];
 };
 inline Channel* map(HANDLE handle) {

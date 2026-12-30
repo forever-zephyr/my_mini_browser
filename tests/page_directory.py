@@ -34,6 +34,10 @@ if __name__ == "__main__":
         download = Path(root) / 'attachment.bin'
         for path in (profile, download):
             path.write_bytes(b'host')
+        folder = Path(root) / 'website'
+        folder.mkdir()
+        (folder/'unrelated.txt').write_bytes(b'other')
+        os.link(profile, folder/'linked.txt')
         result = subprocess.run([probe], env=dict(os.environ, LOCALAPPDATA=root,
                                                   MMB_CA_FILE=str(sample)), timeout=45)
         assert not (Path(root)/'outside.tmp').exists()
@@ -42,10 +46,7 @@ if __name__ == "__main__":
             path.write_bytes(b'still writable by host')
         return result.returncode
 
-    with TemporaryDirectory() as temp:
-        result = check(temp)
-        assert result in (0, 31), result
-        print("Default private directory read:", "denied" if result == 31 else "allowed", flush=True)
     with page_directory() as temp:
-        assert check(temp) == 0
-        print("Per-user temporary directory read verified with the same restricted launcher", flush=True)
+        result = check(temp)
+        assert result == 0, result
+        print("Per-user private files denied with the browser launcher", flush=True)

@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <aclapi.h>
+#include "page_access.hpp"
 
 namespace page_integrity {
 // Lower only the restricted primary token, before CreateProcessAsUserW.
@@ -13,7 +14,7 @@ inline bool lower(HANDLE token) {
 }
 
 // Inspect the mandatory label separately from the discretionary ACL. An
-// absent label has the usual medium level. Never change a caller's DACL.
+// absent label has the usual medium level.
 inline bool isLow(HANDLE object,bool& low) {
     PACL acl=nullptr;
     PSECURITY_DESCRIPTOR descriptor=nullptr;
@@ -40,9 +41,9 @@ inline bool isLow(HANDLE object,bool& low) {
 
 // Use the object the host inspected, never a second path lookup. The label
 // is not inheritable: do not change other files or subdirectories recursively.
-inline bool allowStorageWrites(HANDLE object) {
+inline bool allowStorageWrites(HANDLE object,bool directory=false) {
     bool low=false;
-    if (!isLow(object,low)) return false;
+    if (!isLow(object,low) || !page_access::allowStorage(object,directory)) return false;
     if (low) return true;
     alignas(DWORD) BYTE sid[SECURITY_MAX_SID_SIZE];
     DWORD size=sizeof(sid);

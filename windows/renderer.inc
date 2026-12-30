@@ -1,5 +1,6 @@
 // MiniBlink is loaded and run only in a page process. The UI subclasses the
 // real web control here so mouse, keyboard and IME stay on its owning thread.
+extern "C" void mmbPageTrust(const void*,size_t);
 namespace renderer {
 ipc::Channel* channel;
 mbWebView view;
@@ -92,6 +93,14 @@ int run(std::wstring_view arg) {
     DWORD owner{};
     if (!GetWindowThreadProcessId(container,&owner) || owner!=channel->host ||
         owner==GetCurrentProcessId() || !(window=GetParent(container))) return 22;
+    const DWORD bytes=channel->trustBytes;
+    if (bytes>sizeof(channel->attachment)) return 30;
+    // This buffer outlives all curl handles and is immutable during mbInit.
+    const std::string trust(channel->attachment,bytes);
+    if (bytes) {
+        SecureZeroMemory(channel->attachment,bytes);
+        mmbPageTrust(trust.data(),trust.size());
+    }
     if (!checkFlagPages(false,false)) return 11;
     InterlockedExchange(&channel->startup,1);
     // Website data belongs to this user even when the executable is shared.

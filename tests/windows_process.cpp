@@ -61,17 +61,18 @@ int checkPage(const wchar_t* number) {
                         WinLowLabelSid)) return 18;
     const DWORD denied=startControl();
     if (denied!=ERROR_ACCESS_DENIED && denied!=ERROR_NOT_ENOUGH_QUOTA) return 16;
-    const auto* sample=_wgetenv(L"MMB_CA_FILE");
-    if (!sample) return 30;
-    HANDLE file=CreateFileW(sample,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
-    if (file==INVALID_HANDLE_VALUE) return GetLastError()==ERROR_ACCESS_DENIED ? 31 : 32;
-    char content[6]{};
+    if (!IsTokenRestricted(token.value) || _wgetenv(L"MMB_CA_FILE") ||
+        shared->trustBytes!=6 || std::string_view(shared->attachment,6)!="sample") return 30;
+    HANDLE file;
     DWORD got=0;
-    if (!ReadFile(file,content,6,&got,nullptr) || std::string_view(content,got)!="sample") return 33;
-    CloseHandle(file);
     const std::wstring root=_wgetenv(L"LOCALAPPDATA");
-    for (auto name:{L"settings.mmb",L"attachment.bin"}) {
+    DWORD deniedRead=70;
+    for (auto name:{L"settings.mmb",L"attachment.bin",L"trust-test.txt",L"website\\unrelated.txt",
+                    L"website\\linked.txt"}) {
         auto path=root+L"\\"+name;
+        file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+        if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return deniedRead;
+        ++deniedRead;
         file=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
         if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return 34;
     }
@@ -80,6 +81,11 @@ int checkPage(const wchar_t* number) {
     auto data=root+L"\\website\\"+std::to_wstring(GetCurrentProcessId());
     file=CreateFileW(data.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,0,nullptr);
     if (file==INVALID_HANDLE_VALUE || !WriteFile(file,"ok",2,&got,nullptr) || got!=2) return 36;
+    CloseHandle(file);
+    file=CreateFileW(data.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
+    char content[2]{};
+    if (file==INVALID_HANDLE_VALUE || !ReadFile(file,content,2,&got,nullptr) ||
+            std::string_view(content,got)!="ok") return 38;
     CloseHandle(file);
     if (!MoveFileExW(data.c_str(),(data+L".saved").c_str(),MOVEFILE_WRITE_THROUGH) ||
             !DeleteFileW((data+L".saved").c_str())) return 37;
@@ -110,8 +116,7 @@ int wmain(int argc,wchar_t** argv) {
     assert(argc==1 && startControl()==ERROR_SUCCESS);
     const std::wstring root=_wgetenv(L"LOCALAPPDATA");
     auto dir=root+L"\\website";
-    assert(CreateDirectoryW(dir.c_str(),nullptr));
-    HANDLE storage=CreateFileW(dir.c_str(),READ_CONTROL|WRITE_OWNER|FILE_READ_ATTRIBUTES,
+    HANDLE storage=CreateFileW(dir.c_str(),MAXIMUM_ALLOWED,
         FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
         FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
     if (storage==INVALID_HANDLE_VALUE) {
@@ -123,7 +128,7 @@ int wmain(int argc,wchar_t** argv) {
         std::fprintf(stderr,"Failed to read test website label: %lu\n",GetLastError());
         return 39;
     }
-    if (!page_integrity::allowStorageWrites(storage) || !page_integrity::allowStorageWrites(storage)) {
+    if (!page_integrity::allowStorageWrites(storage,true) || !page_integrity::allowStorageWrites(storage,true)) {
         std::fprintf(stderr,"Failed to prepare test website directory: %lu\n",GetLastError());
         return 38;
     }
@@ -151,7 +156,6 @@ int wmain(int argc,wchar_t** argv) {
             while (PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) DispatchMessageW(&message);
             DWORD code=0;
             if (!GetExitCodeProcess(page->process,&code) || code!=STILL_ACTIVE || GetTickCount64()>=end) {
-                if (code==31) return 31;
                 std::fprintf(stderr,"Page policy probe failed, exit %lu\n",code);
                 return 1;
             }
@@ -182,6 +186,8 @@ int wmain(int argc,wchar_t** argv) {
            GetExitCodeProcess(second.process,&status) && !status);
     assert(startControl()==ERROR_SUCCESS);
     DestroyWindow(host);
+    std::puts("Restricted SID check denied reads of settings, attachment, CA source, unrelated and linked files");
+    std::puts("CA bytes delivered without the source path, new website file reopened and removed");
     std::puts("Low integrity verified: page writes confined in fixture, host settings and attachment unchanged");
     std::puts("Host launches retained, two independent single-process jobs and cleanup verified");
 }

@@ -210,6 +210,17 @@ def check_page_rights(handle, pid):
             yield from (item * count).from_buffer(data, List.items.offset)
 
     try:
+        api.EqualSid.argtypes = [wt.LPVOID, wt.LPVOID]
+        length = wt.DWORD()
+        api.GetTokenInformation(token, 1, None, 0, ct.byref(length))  # TokenUser
+        raw = ct.create_string_buffer(length.value)
+        assert api.GetTokenInformation(token, 1, raw, len(raw), ct.byref(length))
+        account = Group.from_buffer(raw).sid
+        restricted = 0
+        for group in entries(11, Group):  # TokenRestrictedSids
+            assert not api.EqualSid(account, group.sid)
+            restricted += 1
+        assert restricted >= 5, 'Missing restricted SID list'
         for group in entries(2, Group):  # TokenGroups, WinBuiltinAdministratorsSid
             if api.IsWellKnownSid(group.sid, 26):
                 assert group.attributes & 0x10 and not group.attributes & 4  # deny-only
@@ -226,7 +237,7 @@ def check_page_rights(handle, pid):
         for priv in entries(3, Privilege):  # TokenPrivileges
             if priv.attributes & 2:
                 assert (priv.luid.low, priv.luid.high) == (traverse.low, traverse.high)
-        print("Packaged renderer token restrictions verified, including low integrity", pid, flush=True)
+        print("Packaged renderer restricted SIDs exclude user, low integrity verified", pid, flush=True)
     finally:
         kernel.CloseHandle(token)
 

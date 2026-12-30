@@ -8,9 +8,30 @@ def secure_sources(root, windows):
         source = root / "mbnet" / file
         code = source.read_bytes()
         trust = rb'    if (const char* bundle = std::getenv("MMB_CA_FILE"); bundle && *bundle) curl_easy_setopt(\1, CURLOPT_CAINFO, bundle);'
-        if windows:
-            trust += rb" else curl_easy_setopt(\1, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);"
         code = b"#include <cstdlib>\n" + code.removeprefix(b"\xef\xbb\xbf")
+        if windows:
+            # All three clients use the same immutable copy. Do not replace a
+            # requested bundle with the system trust store on a setup error.
+            if file == "WebURLLoaderManager.cpp":
+                code = b'''#include <cstddef>
+extern "C" {
+const void* mmbTrustData = nullptr;
+size_t mmbTrustSize = 0;
+void mmbPageTrust(const void* data, size_t size) {
+    mmbTrustData = data;
+    mmbTrustSize = size;
+}
+}
+''' + code
+            else:
+                code = b'''#include <cstddef>
+extern "C" const void* mmbTrustData;
+extern "C" size_t mmbTrustSize;
+''' + code
+            trust = rb'''    if (mmbTrustSize) {
+        curl_blob bundle{const_cast<void*>(mmbTrustData), mmbTrustSize, CURL_BLOB_NOCOPY};
+        if (curl_easy_setopt(\1, CURLOPT_CAINFO_BLOB, &bundle) != CURLE_OK) std::abort();
+    } else curl_easy_setopt(\1, CURLOPT_SSL_OPTIONS, (long)CURLSSLOPT_NATIVE_CA);'''
         code, peers = re.subn(rb"curl_easy_setopt\(([^,\n]+), CURLOPT_SSL_VERIFYPEER, false\);[^\n]*",
                               rb"curl_easy_setopt(\1, CURLOPT_SSL_VERIFYPEER, 1L);\n" + trust, code)
         if peers != count or code.count(b"CURLOPT_SSL_VERIFYHOST, FALSE") != count:
