@@ -24,9 +24,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 这项改动没有增加第三方运行库。[读取器测试](tests/dav_certificate.sh)在运行器临时目录中使用 JDK 自带的 keytool 和 OpenSSL 生成对照材料。[模拟器测试](tests/android_ui.py)只传入公开证书样例，临时 Apache 的私钥留在运行器上。证书样例、密钥和测试类都不打入开发 APK。
 
+### Linux 页面套接字
+
+[`--tcp-only`](linux/page_sockets.hpp)直接使用 [Linux seccomp 接口](https://docs.kernel.org/userspace-api/seccomp_filter.html)和[内核头文件](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/seccomp.h)，无需链接 libseccomp。过滤器按 [x86-64 的系统调用约定](https://man7.org/linux/man-pages/man2/seccomp.2.html)核对架构和套接字参数。主进程只在新页面的环境中设置 glibc 的 [`RES_OPTIONS=use-vc`](https://man7.org/linux/man-pages/man5/resolv.conf.5.html)。目标端口仍由 Landlock 管理。
+
+[DNS 测试](tests/linux_dns.sh)使用运行器上的 util-linux 和 iproute2 创建独立挂载及网络命名空间，切回普通用户后运行 [Python 回环服务](tests/linux_dns.py)和实际 CLI。测试工具和[拒绝安装过滤器的启动器](tests/linux_no_filter.cpp)均不随开发包分发。
+
 ## 三端开发构建的复核材料
 
-[运行 52690026524](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52690026524)复核了 [Windows `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)、[Linux `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687847745) 和 [Android `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52690026524/artifacts/18214668967)，SHA-256 为 `ce8cb79d34933d3f1213ef13e224fac53c080f52fea23fd4097f6209d67af901`，预计北京时间 2027-01-29 13:53 到期。
+[运行 52692687609](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609)复核了 [Windows `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)、[Linux `65eb2de`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52691346900) 和 [Android `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52692687609/artifacts/18216293882)，SHA-256 为 `2272559e9f8ff830071ff29bc6bdfe401c6d4a4c3b0377fb6143349a13201d9d`，预计北京时间 2027-01-29 14:14 到期。
 
 Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate` 类名和自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
