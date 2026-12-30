@@ -64,6 +64,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　`2b6c6dc` 的 [Android 模拟器验证](README.md#android-14-模拟器验证--2b6c6dc)覆盖 15 组浏览、存储、网络及多页工作流。追加测试 52641837224 的系统滑动命令未产生足够的惯性。改用相同的触摸事件时间后，三次自然滑动均为 994 像素，点停只移动 292 至 325 像素，下一次点按正常。真机和高负载下的手势仍待测。
+- 2026-12-30　[三端复核 52643118245](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52643118245)核对了 `2b6c6dc` 的三个 ZIP、单文件摘要、76 份编译清单、118 份文本和 41 份首段声明。Android 重编清单包含两个输入适配文件，`mmbScroll` 和 `mmbEdit` 各匹配一个定义，Linux 两项均为零。仍须核查最终分发的依赖和许可。
 - 2026-12-30　三端 `2b6c6dc` 的[缩放回归](README.md#网页缩放)通过。修改前 Android 125% 的可见范围从 574 × 959 缩到 367 × 614，修正后为 459 × 767。Windows 和 Linux 的开发包分别压至 28,550,144 和 34,044,232 字节。三端均已使用真实 HTTP 页面核对尺寸。
 - 2026-12-30　Android `37c4ff3` 补发单指抬起的位移。旧包[仅有按下和抬起](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52639504313)时误触。新版 `2b6c6dc` 的[同一手势](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641331309)在 125% 缩放下移动了 196 像素，未触发点击。[单独输入测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641851173)在没有移动事件的 95 毫秒快滑后继续滚动，位移合计 795 像素。
 - 2026-12-30　[中间包的第二个页面进程](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640201487)在内核就绪前退出，系统栈只显示模拟器转译层。新包通过[四页休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641341893)和[第四页重复启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641354455)。将三个后台标签休眠后，常驻与换出 PSS 合计由 959,803 降至 293,258 KiB。启动退出的根因尚未确认。

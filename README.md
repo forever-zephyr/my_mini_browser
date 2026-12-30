@@ -397,6 +397,8 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 [一次点停测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52639939747/job/162898960703)出现额外点击，另一次[系统快滑命令](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641837224/job/162905299582)只移动了 245 像素，未观察到足够的惯性。Android 14 的 [input swipe](https://android.googlesource.com/platform/frameworks/base/+/android-14.0.0_r1/services/core/java/com/android/server/input/InputShellCommand.java) 在循环内读取实际时间，命令参数不能保证事件间隔。为对照两种手势，[独立测试 APK](ci/ime/TestSwipe.java)用相同时间戳发送四个移动事件，在第 95 毫秒抬起，点停组在 20 毫秒后再按下。另有[缺少全部移动事件的 95 毫秒快滑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641851173/job/162905349731)，在 125% 下移动了 795 像素，滚动事件持续 798 毫秒，未增加点击。实际设备在负载下的表现仍待核实。
 
+固定输入时间后，[第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52642794518)、[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52642806899)和[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52642821157)的自然滑动均移动 994 个 CSS 像素。相同的滑动加上点停，分别移动 325、292 和 299 像素，三次都没有误触，随后的普通点按均生效。125% 缩放下省略全部移动事件的快滑分别移动 795、796 和 795 像素。测试程序只安装在一次性模拟器中，[单独的中文输入回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52641865845)也通过了。
+
 #### 多页与网络
 
 [中间版本的一次多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52640201487/job/162899845824)在第二个页面进程启动时收到 `SIGSEGV`，还没执行休眠。系统栈显示 `Mb132UiThread` 经过 `libndk_translation.so`，缺少可定位到内核源码的 ARM64 栈。此前第四页也出现过[类似现象](#android-14-模拟器验证--12586a6)。后续测试通过，原因仍待查。
