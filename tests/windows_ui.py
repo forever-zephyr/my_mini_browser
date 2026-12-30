@@ -114,6 +114,46 @@ def visible_page():
     return next(iter(owners)) if len(owners) == 1 else None
 
 
+def low_label(path):
+    # Read just the mandatory label on runner-owned fixtures. IDs, paths
+    # and discretionary access entries are not part of the test output.
+    api = ct.WinDLL("advapi32", use_last_error=True)
+    ptr = ct.c_void_p
+    api.GetNamedSecurityInfoW.argtypes = [wt.LPWSTR, wt.DWORD, wt.DWORD, ptr, ptr, ptr,
+                                         ct.POINTER(ptr), ct.POINTER(ptr)]
+    api.GetAce.argtypes = [ptr, wt.DWORD, ct.POINTER(ptr)]
+    api.IsWellKnownSid.argtypes = [ptr, wt.DWORD]
+    kernel.LocalFree.argtypes = [ptr]
+    kernel.LocalFree.restype = ptr
+    acl, descriptor = ptr(), ptr()
+    error = api.GetNamedSecurityInfoW(str(path), 1, 16, None, None, None,
+                                      ct.byref(acl), ct.byref(descriptor))
+    if error:
+        raise ct.WinError(error)
+    try:
+        if not acl.value:
+            return False
+        # ACL.AceCount follows the revision, reserved byte and size.
+        for i in range(wt.WORD.from_address(acl.value+4).value):
+            entry = ptr()
+            assert api.GetAce(acl, i, ct.byref(entry))
+            if ct.c_ubyte.from_address(entry.value).value == 17:  # SYSTEM_MANDATORY_LABEL_ACE
+                return bool(api.IsWellKnownSid(entry.value+8, 66))
+        return False
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def simulate_earlier_install(*paths):
+    # Use actual browser-generated samples in the disposable profile.
+    # Previously the page ran at the ordinary user's integrity level.
+    for path in paths:
+        assert path.exists() and low_label(path)
+        subprocess.run(['icacls', str(path), '/setintegritylevel', 'M'],
+                       check=True, stdout=subprocess.DEVNULL)
+        assert not low_label(path)
+
+
 def check_page_rights(handle, pid):
     # Inspect the actual packaged renderer as well as the launcher fixture.
     # Do not print account names, SIDs or token contents.
@@ -290,6 +330,7 @@ if sys.argv[2:] == ['preferences']:
                 app.kill()
                 app.wait(timeout=10)
     with page_directory() as temp, preference_profile.site() as server:
+        root = Path(temp)/'MyMiniBrowser'/'LocalStorage'
         for steps in preference_profile.launches:
             app = subprocess.Popen([str(Path(sys.argv[1]).resolve())], cwd=temp,
                                    env=dict(os.environ, LOCALAPPDATA=temp))
@@ -297,6 +338,10 @@ if sys.argv[2:] == ['preferences']:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
+                if 'reopen' in steps:
+                    assert all(low_label(item) for item in legacy)
+                    assert all(not low_label(item) for item in retained)
+                    print('Earlier cookie file and locks upgraded without relabeling unrelated files', flush=True)
                 for step in steps:
                     if step == 'new':
                         post(user.GetDlgItem(main, 111), BM_CLICK)
@@ -319,6 +364,17 @@ if sys.argv[2:] == ['preferences']:
                         assert 'Layout-'+step in text(main) and text(field) == url, ascii(text(main))
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
+                if 'new' in steps:
+                    legacy = [root, root/'persistent.cookies', root/'.mmb-data.lock', root/'.mmb-cookies.lock']
+                    simulate_earlier_install(*legacy)
+                    other = root/'local_https_other.example_443_42.localsto'
+                    other.write_bytes(b'not website data')
+                    linked = root/'local_https_other.example_443_43.localsto'
+                    original = root.parent/'linked-sample'
+                    original.write_bytes(b'\xffMMBLS1\n')
+                    os.link(original, linked)
+                    retained = [root.parent, other, original, linked]
+                    assert all(not low_label(item) for item in retained)
             finally:
                 if app.poll() is None:
                     app.kill()
@@ -435,6 +491,9 @@ if sys.argv[2:] == ['storage']:
                 main = find(None, 'MiniBrowserHost', '新标签页')
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
+                if step == 'resume':
+                    assert low_label(draft)
+                    print('Earlier local storage file opened with low integrity', flush=True)
                 if step == 'manage':
                     storage('write', kept.server_port)
                 storage('empty' if step == 'restart' else step)
@@ -465,6 +524,9 @@ if sys.argv[2:] == ['storage']:
                     storage('read', kept.server_port)
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
+                if step == 'write':
+                    draft, = (Path(temp)/'MyMiniBrowser'/'LocalStorage').glob('*.localsto')
+                    simulate_earlier_install(draft)
             finally:
                 if app.poll() is None:
                     app.kill()
