@@ -18,23 +18,29 @@
 
 Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
+### Android WebDAV 的单次证书
+
+[DavCertificate.java](android/DavCertificate.java) 使用 Android 平台的 [X509Certificate](https://developer.android.com/reference/java/security/cert/X509Certificate) 检查有效期、基本约束和密钥用途，对 DER 计算 SHA-256，向用户展示完整指纹。用户确认后，[宿主](android/host.cpp)将同一张公开证书交给[共享客户端](core/webdav.cpp)。客户端使用上述固定版本 curl 的 [CURLOPT_CAINFO_BLOB](https://curl.se/libcurl/c/CURLOPT_CAINFO_BLOB.html) 复制 PEM，仅在本次操作中替换信任根，仍校验证书链及主机名。
+
+这项改动没有增加第三方运行库。[读取器测试](tests/dav_certificate.sh)在运行器临时目录中使用 JDK 自带的 keytool 和 OpenSSL 生成对照材料。[模拟器测试](tests/android_ui.py)只传入公开证书样例，临时 Apache 的私钥留在运行器上。证书样例、密钥和测试类都不打入开发 APK。
+
 ## 三端开发构建的复核材料
 
-[运行 52686292072](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52686292072)复核了 [Windows `0895268`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52685002637)、[Linux `a1f4cde`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661678403) 和 [Android `a1f4cde`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52661689986) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52686292072/artifacts/18212659159)，SHA-256 为 `100d7e9064f56fe28af04908f9dacdeeed5279ffc344bcc64a04f928eb96398b`，预计北京时间 2027-01-29 13:24 到期。
+[运行 52690026524](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52690026524)复核了 [Windows `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)、[Linux `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687847745) 和 [Android `a6c9133`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687716608) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52690026524/artifacts/18214668967)，SHA-256 为 `ce8cb79d34933d3f1213ef13e224fac53c080f52fea23fd4097f6209d67af901`，预计北京时间 2027-01-29 13:53 到期。
 
-Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate` 类名和自动重试的日志标记，未检出主动退出、延迟退出和测试输入法的三个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
 | `AndroidManifest.xml` | 3,076 | `a15b3ae93795ded69a1997960f7249204b325f36e3e0d95a5868b8806c801af5` |
-| `classes.dex` | 78,936 | `f1560d786dbdf230c6283044ec7811362daaffd16d9d7f2b456765a7f736c2f2` |
-| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `281fceb6d57e43924de4721ac9a0393ae6bdb1507f7049ee0ee8da60f0c14d82` |
+| `classes.dex` | 88,144 | `4db0125b89f807e970739766b3420b717bc9ea302728a9a387337ab8eb4ec3c2` |
+| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `217604041973d4f3db8206dc9d294a6335253868c01af69969bfb70366c09478` |
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
 - Windows 另由 [ci/bridge.py](ci/bridge.py) 重编 15 个直接链接的对象。[ci/pipe_wait.py](ci/pipe_wait.py) 修改了 `mojo_lite.cc` 和 `system/wait.cc`，[ci/site_data.py](ci/site_data.py) 将本项目的[网页存储实现](ci/site-data.inc)接入 `content/browser/DomStorageProviderImpl.cpp`。[ci/link132.py](ci/link132.py) 核对检查程序和 GUI 的链接映射，确认同步读取函数来自 `boundary-10.obj`，网页存储来自 `boundary-12.obj`。
-- [ci/windows_menu.py](ci/windows_menu.py) 在运行器的固定源码副本中修改 `content/ui/ContextMeun.h`。隐藏菜单初始化时不再请求前台，保留右击时调用的 `TrackPopupMenuEx`。重编 `content/browser/LocalFrameHostImpl.cpp` 后，检查程序和 GUI 的链接映射均确认 `ShowContextMenu@LocalFrameHostImpl` 来自 `boundary-14.obj`。[Windows GUI 构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52685002637)还确认了页面可见性实现来自 `boundary-1.obj`。
-- [页面文件权限](windows/page_access.hpp)使用 Windows 令牌和访问列表 API。[证书读取](windows/page_trust.hpp)使用已有的系统库 Crypt32 解析及重新编码公开证书。[TLS 补丁](ci/tls_defaults.py)在固定副本的 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 对接静态 curl 的内存证书接口。[构建记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52685002637/job/163047906191)确认 GUI 中的 `mmbPageTrust` 来自 `boundary-3.obj`。没有引入额外的预制库或系统 DLL。
+- [ci/windows_menu.py](ci/windows_menu.py) 在运行器的固定源码副本中修改 `content/ui/ContextMeun.h`。隐藏菜单初始化时不再请求前台，保留右击时调用的 `TrackPopupMenuEx`。重编 `content/browser/LocalFrameHostImpl.cpp` 后，检查程序和 GUI 的链接映射均确认 `ShowContextMenu@LocalFrameHostImpl` 来自 `boundary-14.obj`。[Windows GUI 构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813)还确认了页面可见性实现来自 `boundary-1.obj`。
+- [页面文件权限](windows/page_access.hpp)使用 Windows 令牌和访问列表 API。[证书读取](windows/page_trust.hpp)使用已有的系统库 Crypt32 解析及重新编码公开证书。[TLS 补丁](ci/tls_defaults.py)在固定副本的 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 对接静态 curl 的内存证书接口。[构建记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687832813/job/163057145643)确认 GUI 中的 `mmbPageTrust` 来自 `boundary-3.obj`。没有引入额外的预制库或系统 DLL。
 - Linux、Android 已按开发包运行号确认重编清单包含 `mojo_lite.cc`、`system/wait.cc`、`content/browser/DomStorageProviderImpl.cpp` 和 `content/browser/MbWebview.cpp`。三端均在运行器副本的 `MbWebview.cpp` 中[调整了网页缩放](ci/view_defaults.py)，只将配置倍率应用到布局。三端宿主另行编译本项目的 [core/site_files.cpp](core/site_files.cpp)，用于列出和清理本地存储，管理配置目录中的持久 Cookie。Windows 的[令牌和文件权限](windows/page_integrity.hpp)及[窗口挂载](windows/channel.hpp)使用 Windows 系统 API，未新增第三方库。宿主源码不计入上述内核分片。
 - [Cookie 适配脚本](ci/cookie_adapter.py)修改固定源码副本中的 `mbnet/cookies/WebCookieJarCurlImpl.cpp` 与 `mbnet/WebURLLoaderManager.cpp`，沿用已有的 [Chromium Cookie 解析器](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/net/cookies/canonical_cookie.cc)和 [curl 存储实现](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/lib/cookie.c)，没有引入额外依赖。内核启用内存存储，三端宿主注册[本地持久化回调](core/cookie_store.inc)。Windows 的两个链接映射均确认脚本写入函数来自 `boundary-13.obj`。GUI 映射还核对同一对象的 `mmbCookieProfile`。Linux 和 Android 的重编清单均包含这两个源码文件，ELF 符号复核检查 `WebCookieJarImpl::setCookiesFromDOM` 和 `mmbCookieProfile`。
 - Android 另核对了四个重编文件。`mbvip/core/mb.cpp` 和 `content/renderer/PlatformEventHandler.cpp` 接入本项目的[输入法](ci/android-editing.inc)、[滚动与双指手势](ci/android-scroll.inc)。[Android 补丁](ci/elf_revision.py)在 `third_party/blink/common/input/web_gesture_event.cc` 保持触屏缩放和平移的先后顺序，在 `third_party/blink/renderer/core/frame/visual_viewport.cc` 处理新文档首次读倍率时尚未完成的布局，并在 `MbWebview.cpp` 将用户设定的布局倍率与设备显示倍率分开。

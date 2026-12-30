@@ -69,6 +69,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52690026524](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52690026524)核对了 `a6c9133` 的 ZIP 与单文件摘要、普通 APK 的三个成员、DEX 内的证书读取类名和两个 ELF 的符号。76 份清单、118 份文本和 41 份去重声明见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)，再分发许可仍待确认。
 - 2026-12-30　三端[开发包](README.md#010-dev-开发包)统一到 `a6c9133`。Android 在[普通包实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52688320271)中用单次 CA 完成 Apache WebDAV 读写，验证错误主机名、错误证书和冲突提示，确认网页及下一次同步继续使用系统证书。[读取器检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52689297227)和[静态客户端回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52687370595)分别覆盖证书输入和 TLS。WSS 回环测试仍使用独立副本。
 - 2026-12-30　[三端复核 52686292072](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52686292072)再次核对 Windows `0895268`、Linux 和 Android `a1f4cde` 的 ZIP 与单文件校验值、APK 的三个成员和两个 ELF 的符号。76 份清单、118 份文本和 41 份去重声明的复核结果见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows [0895268](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52685002637) 首个内置文档在控件挂载后 6 秒未回标题时，最多重开一次。收到标题或用户导航后取消，不重放网络请求。[验证记录](README.md#windows-验证记录)包括受限进程超时检查及三轮压缩包双窗口测试。内核偶尔未返回标题的原因仍待查明。
