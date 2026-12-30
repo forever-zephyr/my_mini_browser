@@ -13,8 +13,12 @@ on:
       suite:
         description: Local checks when public_sites is off
         type: choice
-        options: [all, browsing, profile, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, preferences, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
+        options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, preferences, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
+      sign_update:
+        description: After the upgrade suite passes, separately sign only the reviewed current development APK with the configured key
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read
@@ -67,7 +71,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch both reviewed APKs for the in-place upgrade check
+        if: matrix.suite == 'upgrade'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/upgrade/apk.py fetch-pair
       - name: Verify provenance and fetch the tested development APK
+        if: matrix.suite != 'upgrade'
         env:
           GH_TOKEN: ${{ github.token }}
           MMB_UI_SUITE: ${{ matrix.suite }}
@@ -123,10 +133,13 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: contains(fromJSON('["ime","scroll","pinch","wss","startup","slowexit","transfer","frameheap"]'), matrix.suite)
+        if: contains(fromJSON('["ime","scroll","pinch","wss","startup","slowexit","transfer","frameheap","upgrade"]'), matrix.suite)
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify both payloads and prepare one ephemeral upgrade certificate
+        if: matrix.suite == 'upgrade'
+        run: python3 ci/upgrade/apk.py prepare-test
       - name: Build the separate input test APK on the disposable runner
         if: matrix.suite == 'ime' || matrix.suite == 'scroll' || matrix.suite == 'pinch'
         run: bash ci/android-ime.sh
@@ -137,3 +150,35 @@ jobs:
         run: python3 tests/android_ui.py
       - if: always()
         run: "$ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL emu kill || true"
+  sign-update:
+    needs: activity
+    if: github.ref == 'refs/heads/main' && inputs.sign_update && inputs.suite == 'upgrade' && !inputs.public_sites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BUILD: ${{ inputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Independently retrieve the approved current development package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/upgrade/apk.py fetch-update
+      - name: Sign and compare the manifest, DEX and ARM64 library
+        env:
+          KEY_JKS: ${{ secrets.KEY_JKS }}
+          ALIAS: ${{ vars.ALIAS || secrets.ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 ci/upgrade/apk.py sign-update
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64-update
+          path: ${{ runner.temp }}/mmb-upgrade/MiniBrowser-update.apk
+          if-no-files-found: error
+          retention-days: 7

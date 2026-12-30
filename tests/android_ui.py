@@ -2144,6 +2144,10 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
+    if os.getenv('MMB_UI_SUITE') == 'upgrade':
+        import android_upgrade
+        android_upgrade.exercise(sys.modules[__name__])
+        sys.exit(0)
     if os.getenv('MMB_UI_SUITE') == 'pageheap':
         adb('shell', 'setprop', 'log.tag.MiniBrowserHeap', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') in ('frames', 'memory', 'frameheap'):
