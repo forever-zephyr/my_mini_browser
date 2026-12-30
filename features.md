@@ -20,7 +20,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
 - **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。跨窗口通知、第三方嵌入和存储空间不足时的行为仍待验证。
-- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用受限令牌和每页独立的单进程作业。Windows 仍可使用普通用户的文件及网络权限，Android 仍共用应用 UID。三端均缺完整沙箱。
+- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。普通用户文件默认禁止页面改写，网站数据目录和已识别的记录允许页面写入。Windows 仍允许读取用户文件及使用网络，Android 仍共用应用 UID。三端均缺完整沙箱。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
 - **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。旧版第一、第二和第四个页面进程曾在启动时退出，原因和真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
@@ -63,11 +63,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　继续收紧 Windows 页面文件访问和 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　继续收紧 Windows 页面文件读取和 Android 服务权限，核对 Linux 低版本内核的兼容性、出站地址及 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区和跨窗口更新，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试环境验证普通包的 WebDAV 同步和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Windows [`641499a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668334343) 将页面进程降到低完整性。宿主核对并嵌入网页控件，标签栏快捷键在宿主执行。独立测试确认页面可以写网站目录，不能改写普通测试配置或附件。[压缩包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668988360)验证四个实际页面进程、恢复、文件保存和公开网页。[旧偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669003612)及[网站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669014087)验证重启升级与拒绝异常锁文件。仍需收紧[文件读取和网络权限](README.md#windows-原型)，实测焦点在网页时的键盘操作。
 - 2026-12-30　`a1f4cde` 将持久 Cookie 移到当前用户或配置目录，保留原程序目录中的旧文件。[回环阅读页](README.md#保存和清除持久-cookie)在 Linux 通过 22 次访问检查，Windows 与 Android 14 模拟器各通过 14 次。覆盖 HTTP 和脚本写入、重启和清除，Linux 另验目录隔离、并发合并和自然到期。用例使用虚构的阅读偏好，未测试真实登录。
 - 2026-12-30　[三端复核 52663964028](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663964028)核对 Windows `0109750`、Linux 和 Android `a1f4cde` 的文件及 ZIP 摘要、76 份清单、118 份文本和 41 份去重首段声明。Windows GUI 链接映射和两份 ELF 符号表均确认包含 `mmbCookieProfile`。复核材料与剩余许可工作见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows `0109750` 以客户区尺寸创建网页控件。[首次复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663610181)及[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663819715)、[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663829621)均通过六次启动、窗口交互、进程恢复和公网访问检查。300% 下的首个视口均为 343 × 210，50% 为 2056 × 1262。

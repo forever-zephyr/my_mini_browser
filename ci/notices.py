@@ -19,7 +19,7 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52662962837, "010975097376b6893e031e78566f79b52f4225c2", "windows-x64-development", "MyMiniBrowser.exe"),
+    "windows": (52668334343, "641499a8dbaaa483f6f1f7a679f4c4f43bf84311", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52661678403, "a1f4cdeb5640d58ce445af15acbcdad806d72c6e", "linux-x64-development", "mmb"),
     "android": (52661689986, "a1f4cdeb5640d58ce445af15acbcdad806d72c6e", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
