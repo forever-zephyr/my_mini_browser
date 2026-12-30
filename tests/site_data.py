@@ -101,6 +101,56 @@ try {
 </script>'''
 
 
+live_document = r'''<!doctype html><meta charset=utf-8><script>
+const stage = "STAGE";
+const key = "当前页码";
+try {
+  const local = window.localStorage, session = window.sessionStorage;
+  const value = () => local.getItem(key);
+  if (stage === "turn-a" || stage === "turn-b") {
+    const first = stage === "turn-a";
+    const peer = first ? "turn-b" : "turn-a";
+    if (local.length !== (first ? 0 : 1) || value() !== (first ? null : "0"))
+      throw new Error("seed");
+    session.setItem("owner", stage);
+    let next = first ? 1 : 2;
+    addEventListener("storage", e => {
+      if (e.url !== location.origin+"/"+peer || e.storageArea !== local || e.key !== key ||
+          e.oldValue !== String(next-1) || e.newValue !== String(next) || value() !== e.newValue ||
+          session.getItem("owner") !== stage || next > 40) {
+        document.title = "Storage-error-turn-"+next;
+        return;
+      }
+      if (next < 40) local.setItem(key, String(next+1));
+      if (next >= 39) document.title = "Storage-"+stage+"-done";
+      next += 2;
+    });
+    local.setItem(key, first ? "0" : "1");
+    document.title = "Storage-"+stage;
+  } else if (stage === "winner") {
+    if (!["a","b"].includes(value()) || session.getItem("owner") !== null) throw new Error("restart");
+    document.title = "Storage-winner-"+value();
+  } else {
+    const writer = stage.slice(-1);
+    const peer = writer === "a" ? "b" : "a";
+    if (value() !== "40" || session.getItem("owner") !== "turn-"+writer) throw new Error("old");
+    // Both independent pages have read 40 before either can replace it.
+    const ready = new XMLHttpRequest();
+    ready.open("GET", "/ready", false);
+    ready.send();
+    if (ready.status !== 204) throw new Error("barrier");
+    addEventListener("storage", e => {
+      const ok = e.key === key && e.storageArea === local && e.url === location.origin+"/race-"+peer &&
+          e.newValue === peer && value() === peer && session.getItem("owner") === "turn-"+writer;
+      document.title = ok ? "Storage-result-"+value() : "Storage-error-race-event";
+    });
+    local.setItem(key, writer);
+    document.title = "Storage-result-"+value();
+  }
+} catch (e) { document.title = "Storage-error-"+stage+"-"+e.message; }
+</script>'''
+
+
 class Site(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == '/ready':
@@ -108,7 +158,8 @@ class Site(BaseHTTPRequestHandler):
             self.send_response(204)
             self.end_headers()
             return
-        if self.path not in ('/write', '/seed', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
+        live = self.path in ('/turn-a', '/turn-b', '/race-a', '/race-b', '/winner')
+        if not live and self.path not in ('/write', '/seed', '/read', '/second', '/merge', '/resume', '/clear', '/empty',
                              '/left', '/right', '/both', '/special', '/remove', '/manage', '/observe'):
             return self.send_error(404)
         stage = self.path[1:]
@@ -117,7 +168,7 @@ class Site(BaseHTTPRequestHandler):
         elif stage == 'write' and self.server.visits:
             stage = 'reload'
         self.server.visits.append(stage)
-        body = document.replace('STAGE', stage).encode()
+        body = (live_document if live else document).replace('STAGE', stage).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))

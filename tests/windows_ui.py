@@ -859,11 +859,40 @@ if sys.argv[2:] == ['storage']:
         post(user.GetDlgItem(dialog, IDCANCEL), BM_CLICK)
         use_host(c, event='clean-observe')
         use_host(b, event='clean-manage')
+        # Retire the clear-only observer before the other host starts writing.
+        use_host(c, 'empty')
+        use_host(b, 'turn-a')
+        use_host(c, 'turn-b')
+        use_host(b, event='turn-a-done')
+        use_host(c, event='turn-b-done')
+        print('Win32 forty alternating events verified with exact old and new values', flush=True)
+        for host, writer in ((b, 'a'), (c, 'b')):
+            use_host(host)
+            url = f'http://127.0.0.1:{store.server_port}/race-{writer}'
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+        def agreed():
+            values = [text(host[1]) for host in (b, c)]
+            assert not any('Storage-error-' in value for value in values), values
+            return next((winner for winner in 'ab' if all(
+                value.endswith('Storage-result-'+winner) for value in values)), None)
+        try:
+            winner = wait('same-key convergence', agreed)
+        finally:
+            print('Win32 same-key results', [ascii(text(host[1])) for host in (b,c)], flush=True)
+        for host in (b, c):
+            use_host(host, event='result-'+winner)
         for process, hwnd, *_ in (b, c):
             post(hwnd, WM_CLOSE)
             assert process.wait(timeout=15) == 0
-        assert store.visits == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear',
-                                'manage', 'observe']
+        restart = open_host()
+        use_host(restart, 'winner', event='winner-'+winner)
+        post(main, WM_CLOSE)
+        assert app.wait(timeout=15) == 0
+        assert store.visits[:12] == ['write', 'reload', 'second', 'merge', 'remove', 'resume', 'clear',
+                                    'manage', 'observe', 'empty', 'turn-a', 'turn-b']
+        assert sorted(store.visits[12:14]) == ['race-a', 'race-b'] and store.visits[14:] == ['winner']
+        print('Win32 independent same-key edits converged and survived restart', flush=True)
         print('Win32 cross-window write, update, delete, clear and replacement host verified without reload', flush=True)
 
     # Two distinct host processes share one profile. Dispatch both navigations
