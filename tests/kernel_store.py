@@ -1,6 +1,5 @@
 """Exercise an actual registry with the original builder ZIPs, including a bad tag."""
 from contextlib import chdir, redirect_stdout
-from functools import partial
 from hashlib import sha256
 from io import StringIO
 import json
@@ -124,10 +123,16 @@ def check_recovery(target, row):
         path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="ascii")
     def different(value):
         return value[:-1] + ("1" if value[-1] == "0" else "0")
+    def read_only(name, folder, expected, publish=False, local=False):
+        assert not publish and not local
+        transfer(name, folder, expected, local=True)
+    # Both build paths must use the registry without writing or querying Actions.
     with (patch.object(receipts, "LOCKS", candidate),
           patch.dict(os.environ, DOCKERHUB_TOKEN="temporary-loopback-only"),
           patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected GitHub request")),
-          patch.object(engine_cache, "transfer", partial(transfer, local=True)),
+          patch.object(engine_cache, "transfer", read_only),
+          patch.object(kernel_store, "transfer", read_only),
+          patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected GitHub request")),
           tempfile.TemporaryDirectory() as tmp, chdir(tmp)):
         assert receipts.pinned_receipt(target, tag) is None
         expect_rejection(lambda: verify_backup(target))
@@ -153,10 +158,8 @@ def check_recovery(target, row):
             assert not engine_cache.load_kit(target, tag, "archive")
         assert engine_cache.load_kit(target, tag, "auto")
         assert list(engine_cache.files(target))
-        with (patch.object(kernel_store, "transfer", partial(transfer, local=True)),
-              patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected GitHub request"))):
-            checked = verify_backup(target)
-            assert checked == (row, len(read_lock(target)))
+        checked = verify_backup(target)
+        assert checked == (row, len(read_lock(target)))
     print("Recovered verified link kit without GitHub artifacts", target, row["run"], flush=True)
 
 
