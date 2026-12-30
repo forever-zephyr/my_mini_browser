@@ -15,6 +15,7 @@
 #include "../core/attachment.hpp"
 #include "channel.hpp"
 #include "page_integrity.hpp"
+#include "page_trust.hpp"
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
@@ -463,6 +464,12 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     if (!InitCommonControlsEx(&controls)) return 6;
     constexpr std::wstring_view prefix=L"--renderer ";
     if (parameters.starts_with(prefix)) return renderer::run(parameters.substr(prefix.size()));
+    if (!page_trust::load(pageCertificates)) {
+        if (checking) std::fputs("Cannot load MMB_CA_FILE before page startup\n",stderr);
+        else MessageBoxW(nullptr,L"无法读取 MMB_CA_FILE。请选择只含公开证书的 PEM 文件（最大 16 MiB），"
+                         L"或取消设置该变量以使用系统证书。",L"My Mini Browser",MB_OK|MB_ICONERROR);
+        return 10;
+    }
     try {
         auto folder=mini::fs::path(environment(L"LOCALAPPDATA"));
         if (!folder.is_absolute()) throw std::runtime_error("LOCALAPPDATA unavailable");

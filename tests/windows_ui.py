@@ -164,7 +164,7 @@ def simulate_earlier_install(*paths):
     # Remove both new permissions on actual browser-generated samples.
     # Reset the directory before resetting files that inherit from it.
     assert paths[0].is_dir() and paths[0].name == 'LocalStorage'
-    assert all(low_label(path) and website_grants(path) == 1 for path in paths)
+    assert all(low_label(path) and website_grants(path) == (2 if path.is_dir() else 1) for path in paths)
     for path in paths:
         subprocess.run(['icacls', str(path), '/reset'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['icacls', str(path), '/setintegritylevel', 'M'],
@@ -565,7 +565,8 @@ if sys.argv[2:] == ['preferences']:
                 field = find(main, 'Edit', '')
                 first = wait('first renderer', visible_page)
                 if 'reopen' in steps:
-                    assert all(low_label(item) and website_grants(item) == 1 for item in legacy)
+                    assert all(low_label(item) and website_grants(item) == (2 if item.is_dir() else 1)
+                               for item in legacy)
                     assert all(not low_label(item) and security_entries(item) == previous[item]
                                for item in retained)
                     print('Earlier cookie file and locks upgraded, unrelated ACLs and labels unchanged', flush=True)
@@ -788,8 +789,20 @@ with page_directory() as temp:
                 out.truncate(size)
         result = subprocess.run([program, '--check'], env=dict(env, MMB_CA_FILE=str(ca)), cwd=temp, timeout=30)
         log = (program.parent/'gui-check.log').read_bytes()
-        assert result.returncode == 10 and b'Started renderer' not in log, (result.returncode, log)
-    print('Win32 missing, empty and oversized CA bundles rejected before launch', flush=True)
+        assert result.returncode == 10 and b'Cannot load MMB_CA_FILE' in log and b'Started renderer' not in log
+    ca.write_bytes(b'-----BEGIN CERTIFICATE-----\nYWJj\n-----END CERTIFICATE-----\n')
+    app = subprocess.Popen([program], env=dict(env, MMB_CA_FILE=str(ca)), cwd=temp)
+    try:
+        dialog = find(None, '#32770', 'My Mini Browser')
+        find(dialog, 'Static', 'MMB_CA_FILE')
+        assert not windows(None, 'MiniBrowserHost')
+        post(user.GetDlgItem(dialog, IDOK), BM_CLICK)
+        assert app.wait(timeout=10) == 10
+    finally:
+        if app.poll() is None:
+            app.kill()
+            app.wait(timeout=5)
+    print('Win32 missing, empty, oversized and malformed CA bundles rejected before launch', flush=True)
 
 with page_directory() as temp, viewport.site() as url:
     profile = Path(temp)/'MyMiniBrowser'/'settings.mmb'

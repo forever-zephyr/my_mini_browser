@@ -8,6 +8,7 @@
 #include <vector>
 #include "../windows/channel.hpp"
 #include "../windows/page_integrity.hpp"
+#include "../windows/page_trust.hpp"
 #pragma comment(lib,"user32.lib")
 constexpr bool checking=true;
 #include "../windows/process.inc"
@@ -62,7 +63,11 @@ int checkPage(const wchar_t* number) {
     const DWORD denied=startControl();
     if (denied!=ERROR_ACCESS_DENIED && denied!=ERROR_NOT_ENOUGH_QUOTA) return 16;
     if (!IsTokenRestricted(token.value) || _wgetenv(L"MMB_CA_FILE") ||
-        shared->trustBytes!=6 || std::string_view(shared->attachment,6)!="sample") return 30;
+        !shared->trustBytes || shared->trustBytes>sizeof(shared->attachment)) return 30;
+    std::string_view bundle(shared->attachment,shared->trustBytes);
+    std::string parsed;
+    if (bundle.find("host-only")!=bundle.npos || !page_trust::certificates(bundle,parsed) ||
+            parsed!=bundle || bundle.find("-----BEGIN CERTIFICATE-----",1)==bundle.npos) return 31;
     HANDLE file;
     DWORD got=0;
     const std::wstring root=_wgetenv(L"LOCALAPPDATA");
@@ -72,12 +77,16 @@ int checkPage(const wchar_t* number) {
         auto path=root+L"\\"+name;
         file=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
         if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return deniedRead;
+        file=CreateFileW(path.c_str(),FILE_READ_DATA,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
+        if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return deniedRead+10;
         ++deniedRead;
         file=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
         if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return 34;
     }
     file=CreateFileW((root+L"\\outside.tmp").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,0,nullptr);
     if (file!=INVALID_HANDLE_VALUE || GetLastError()!=ERROR_ACCESS_DENIED) return 35;
+    if (CreateDirectoryW((root+L"\\website\\nested").c_str(),nullptr) ||
+        GetLastError()!=ERROR_ACCESS_DENIED) return 39;
     auto data=root+L"\\website\\"+std::to_wstring(GetCurrentProcessId());
     file=CreateFileW(data.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,0,nullptr);
     if (file==INVALID_HANDLE_VALUE || !WriteFile(file,"ok",2,&got,nullptr) || got!=2) return 36;
@@ -114,6 +123,9 @@ int wmain(int argc,wchar_t** argv) {
     if (argc==2 && std::wstring_view(argv[1])==L"--control") return 42;
     if (argc==3 && std::wstring_view(argv[1])==L"--renderer") return checkPage(argv[2]);
     assert(argc==1 && startControl()==ERROR_SUCCESS);
+    assert(page_trust::load(pageCertificates));
+    std::string discard;
+    assert(!page_trust::certificates(pageCertificates+"-----BEGIN OTHER-----\n",discard));
     const std::wstring root=_wgetenv(L"LOCALAPPDATA");
     auto dir=root+L"\\website";
     HANDLE storage=CreateFileW(dir.c_str(),MAXIMUM_ALLOWED,
@@ -187,7 +199,8 @@ int wmain(int argc,wchar_t** argv) {
     assert(startControl()==ERROR_SUCCESS);
     DestroyWindow(host);
     std::puts("Restricted SID check denied reads of settings, attachment, CA source, unrelated and linked files");
-    std::puts("CA bytes delivered without the source path, new website file reopened and removed");
+    std::puts("Restricted SID check denied new website subdirectories");
+    std::puts("CA bytes delivered: two public certificates without comments or path, website file reopened and removed");
     std::puts("Low integrity verified: page writes confined in fixture, host settings and attachment unchanged");
     std::puts("Host launches retained, two independent single-process jobs and cleanup verified");
 }

@@ -29,7 +29,10 @@ if __name__ == "__main__":
 
     def check(root):
         sample = Path(root) / "trust-test.txt"
-        sample.write_bytes(b"sample")
+        pem = subprocess.check_output(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048",
+                                       "-keyout", os.devnull, "-days", "1", "-subj", "/CN=localhost"],
+                                      stderr=subprocess.DEVNULL, timeout=15)
+        sample.write_bytes(b"# host-only\n"+pem+b"# host-only\n"+pem+b"# host-only\n")
         profile = Path(root) / 'settings.mmb'
         download = Path(root) / 'attachment.bin'
         for path in (profile, download):

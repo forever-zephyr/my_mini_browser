@@ -88,24 +88,37 @@ inline bool allowStorage(HANDLE object,bool directory) {
     DWORD error=GetSecurityInfo(object,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,
                                 nullptr,nullptr,&old,nullptr,&descriptor.value);
     if (error || !old) { SetLastError(error?error:ERROR_INVALID_ACL); return false; }
-    constexpr DWORD rights=FILE_GENERIC_READ|FILE_GENERIC_WRITE|DELETE;
-    DWORD flags=directory ? OBJECT_INHERIT_ACE : 0;
+    // Files can be atomically replaced. On the directory itself grant only
+    // listing, attribute reads and file creation. No subdirectories or
+    // deletion of children by virtue of access to the parent.
+    constexpr DWORD fileRights=FILE_GENERIC_READ|FILE_GENERIC_WRITE|DELETE;
+    constexpr DWORD dirRights=FILE_GENERIC_READ|FILE_ADD_FILE;
+    constexpr DWORD inherit=OBJECT_INHERIT_ACE|INHERIT_ONLY_ACE|NO_PROPAGATE_INHERIT_ACE;
+    bool direct=false,children=!directory;
     for (DWORD i=0;i<old->AceCount;++i) {
         void* raw{};
         if (!GetAce(old,i,&raw)) return false;
         auto* entry=static_cast<ACCESS_ALLOWED_ACE*>(raw);
         auto attributes=entry->Header.AceFlags;
-        if (entry->Header.AceType==ACCESS_ALLOWED_ACE_TYPE && !(attributes&INHERIT_ONLY_ACE)
-                && (attributes&flags)==flags && (entry->Mask&rights)==rights &&
-                EqualSid(&entry->SidStart,sid)) return true;
+        if (entry->Header.AceType!=ACCESS_ALLOWED_ACE_TYPE || !EqualSid(&entry->SidStart,sid)) continue;
+        if (directory && (attributes&inherit)==inherit && entry->Mask==fileRights) children=true;
+        else if (!(attributes&INHERIT_ONLY_ACE) && entry->Mask==(directory?dirRights:fileRights)) direct=true;
+        else { SetLastError(ERROR_INVALID_ACL); return false; }
     }
-    EXPLICIT_ACCESSW grant{};
-    grant.grfAccessPermissions=rights;
-    grant.grfAccessMode=GRANT_ACCESS;
-    grant.grfInheritance=flags;
-    BuildTrusteeWithSidW(&grant.Trustee,sid);
+    if (direct && children) return true;
+    EXPLICIT_ACCESSW grants[2]{};
+    DWORD count=0;
+    auto add=[&](DWORD rights,DWORD flags) {
+        auto& grant=grants[count++];
+        grant.grfAccessPermissions=rights;
+        grant.grfAccessMode=GRANT_ACCESS;
+        grant.grfInheritance=flags;
+        BuildTrusteeWithSidW(&grant.Trustee,sid);
+    };
+    if (!direct) add(directory?dirRights:fileRights,0);
+    if (!children) add(fileRights,inherit);
     PACL acl=nullptr;
-    error=SetEntriesInAclW(1,&grant,old,&acl);
+    error=SetEntriesInAclW(count,grants,old,&acl);
     if (error) { SetLastError(error); return false; }
     Local release{acl};
     error=SetSecurityInfo(object,SE_FILE_OBJECT,DACL_SECURITY_INFORMATION,

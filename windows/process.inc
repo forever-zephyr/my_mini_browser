@@ -28,21 +28,7 @@ bool pageToken(PageHandle& token) {
     return page_integrity::lower(token.value);
 }
 
-bool prepareTrust(ipc::Channel& link) {
-    // A custom CA can be in a private directory. Share only its bytes,
-    // never the path, file handle, or access to neighboring files.
-    auto* path=_wgetenv(L"MMB_CA_FILE");
-    if (!path || !*path) return true;
-    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
-    if (file==INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER size{};
-    bool ok=GetFileType(file)==FILE_TYPE_DISK && GetFileSizeEx(file,&size) &&
-        size.QuadPart>0 && size.QuadPart<=sizeof(link.attachment) &&
-        ReadFile(file,link.attachment,size.LowPart,&link.trustBytes,nullptr) &&
-        link.trustBytes==size.LowPart;
-    CloseHandle(file);
-    return ok;
-}
+std::string pageCertificates;
 
 std::vector<wchar_t> pageEnvironment() {
     // In particular, keep the profile sync URL and credentials in the host.
@@ -131,7 +117,9 @@ struct PageProcess {
         HANDLE mapping=CreateFileMappingW(INVALID_HANDLE_VALUE,&sa,PAGE_READWRITE,0,sizeof(ipc::Channel),nullptr);
         if (!mapping) return false;
         link=ipc::map(mapping);
-        if (link && prepareTrust(*link)) {
+        if (link && pageCertificates.size()<=sizeof(link->attachment)) {
+            link->trustBytes=DWORD(pageCertificates.size());
+            std::memcpy(link->attachment,pageCertificates.data(),pageCertificates.size());
             link->container=reinterpret_cast<UINT_PTR>(container);
             link->host=GetCurrentProcessId();
             process=spawnPage(mapping,job);
