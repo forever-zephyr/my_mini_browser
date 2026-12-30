@@ -26,7 +26,7 @@ namespace {
 HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
 int dpi = 96;
-bool checking, verified, quitting, editingAddress;
+bool checking, verified, quitting, editingAddress, confirmingClose;
 std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
@@ -54,7 +54,10 @@ struct DesktopTab {
     bool checkRemoved=false;
     LONG storageStatus{};
     bool canRetryStorage() const {
-        return worker.process && worker.ready && (storageStatus==1 || storageStatus==3);
+        if (!worker.process || !worker.ready || !worker.link) return false;
+        // The latest commit can precede the next caption update.
+        LONG status=ipc::read(worker.link->storageStatus);
+        return status==1 || status==3;
     }
     const char* storageWarning() const {
         if (!worker.process) return "";
@@ -367,6 +370,7 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
 #include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;
+    if (confirmingClose && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==WM_NOTIFY)) return 0;
     switch (m) {
     case WM_ACTIVATE:
         if (!quitting && selected && LOWORD(w)!=WA_INACTIVE && !HIWORD(w)) {
@@ -508,6 +512,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         visit(url); return 0;
     }
     case WM_CLOSE:
+        if (!allowClose(true)) return 0;
         quitting=true;
         ShowWindow(h,SW_HIDE);
         selected=nullptr;

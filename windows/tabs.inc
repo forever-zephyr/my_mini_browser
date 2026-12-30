@@ -50,8 +50,64 @@ bool createTab() {
     return true;
 }
 
+// A native dialog pumps messages. Keep polling page state, and discard the
+// decision if the target processes, addresses or unsaved tabs have changed.
+bool allowClose(bool exitAll) {
+    struct Target {
+        HWND child;
+        DWORD process;
+        std::string url,requested;
+        bool unsaved;
+        bool operator==(const Target&) const = default;
+    };
+    auto snapshot=[exitAll] {
+        std::vector<Target> targets;
+        for (const auto& tab:tabs) if (exitAll || tab.get()==selected) {
+            auto process=tab->worker.process;
+            targets.push_back({tab->child,process?GetProcessId(process):0,tab->nav.current,
+                               tab->nav.requested,tab->canRetryStorage()});
+        }
+        return targets;
+    };
+    const auto before=snapshot();
+    size_t count=0;
+    for (const auto& item:before) if (item.unsaved) ++count;
+    if (!count) return true;
+    const auto title=std::to_wstring(count)+L" 个标签页有未保存的网站数据";
+    constexpr int retryId=101, discardId=102;
+    const TASKDIALOG_BUTTON choices[]={{IDCANCEL,L"取消"},{retryId,L"重试保存"},
+                                      {discardId,exitAll?L"仍然退出":L"仍然关闭"}};
+    TASKDIALOGCONFIG dialog{};
+    dialog.cbSize=sizeof(dialog);
+    dialog.hwndParent=window;
+    dialog.dwFlags=TDF_ALLOW_DIALOG_CANCELLATION;
+    dialog.pszWindowTitle=title.c_str();
+    dialog.pszMainIcon=TD_WARNING_ICON;
+    dialog.pszMainInstruction=exitAll?L"退出浏览器可能会丢失草稿":L"关闭当前页可能会丢失草稿";
+    dialog.pszContent=L"可以重试保存并保留页面。请在网站数据未保存的提示消失后再关闭。";
+    dialog.cButtons=3;
+    dialog.pButtons=choices;
+    dialog.nDefaultButton=IDCANCEL;
+    int choice=IDCANCEL;
+    confirmingClose=true;
+    HRESULT result=TaskDialogIndirect(&dialog,&choice,nullptr,nullptr);
+    confirmingClose=false;
+    if (FAILED(result) || choice==IDCANCEL) return false;
+    if (before!=snapshot()) { MessageBeep(MB_ICONWARNING); return false; }
+    if (choice==discardId) return true;
+    if (choice==retryId) {
+        // PageProcess::send stops the process on overflow. A failed retry
+        // request must keep the document alive instead.
+        for (auto& tab:tabs)
+            if ((exitAll || tab.get()==selected) && tab->canRetryStorage() &&
+                    !tab->worker.link->commands.push(ipc::Op::retryStorage))
+                MessageBeep(MB_ICONWARNING);
+    }
+    return false;
+}
+
 void closeCurrentTab() {
-    if (tabs.size()<=1) return;
+    if (tabs.size()<=1 || !allowClose(false)) return;
     int index=TabCtrl_GetCurSel(tabBar);
     if (index<0 || size_t(index)>=tabs.size() || tabs[index].get()!=selected) return;
     auto closing=std::move(tabs[index]);

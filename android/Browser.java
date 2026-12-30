@@ -301,7 +301,7 @@ public final class Browser extends Activity {
                 else switchTab(14,0);
             });
         if (tabTitles.length>1) {
-            dialog.setNegativeButton("关闭当前页",(d,k)->switchTab(16,0));
+            dialog.setNegativeButton("关闭当前页",(d,k)->requestClose(false));
             if (pages.planSleep().count()>0)
                 dialog.setNeutralButton("释放内存",(d,k)->confirmSleep());
         }
@@ -319,11 +319,42 @@ public final class Browser extends Activity {
                 notice(count==0?"没有可休眠的后台网页":"已休眠 "+count+" 个后台标签");
             }).show();
     }
-    private void switchTab(int op,int index) {
+    private void prepareSwitch() {
         page.stopScroll();
         content.requestFocus();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(content.getWindowToken(),0);
+    }
+    private void switchTab(int op,int index) {
+        prepareSwitch();
         if (!command(op,0,0,index,null)) notice("无法切换标签页");
+    }
+    private void requestClose(boolean exitAll) {
+        if (!exitAll && pages.index()!=selectedTab) { notice("当前标签已变化，请重新确认"); return; }
+        Pages.ClosePlan plan=pages.planClose(exitAll);
+        if (!exitAll && plan.count()==0) { finishClose(plan); return; }
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this).setNegativeButton("取消",null);
+        if (plan.count()==0) {
+            dialog.setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
+                .setPositiveButton("退出",(d,k)->finishClose(plan));
+        } else {
+            dialog.setTitle(plan.count()+" 个标签页有未保存的网站数据")
+                .setMessage((exitAll?"退出浏览器":"关闭当前页")+"可能会丢失草稿。"
+                    +"可以重试保存并保留页面。请在网站数据未保存的提示消失后再关闭。")
+                .setNeutralButton("重试保存",(d,k)->{
+                    if (!isFinishing() && !isDestroyed() && !plan.retry())
+                        notice("页面状态已变化，请重新查看保存状态");
+                })
+                .setPositiveButton(exitAll?"仍然退出":"仍然关闭",(d,k)->finishClose(plan));
+        }
+        dialog.show();
+    }
+    private void finishClose(Pages.ClosePlan plan) {
+        if (isFinishing() || isDestroyed()) return;
+        if (!plan.apply()) { notice("页面状态已变化，请重新确认"); return; }
+        if (plan.exitAll) {
+            ui.removeCallbacks(pump);
+            finishAndRemoveTask();
+        } else prepareSwitch();
     }
     private void openHome() { if (home.isEmpty()) send(10); else navigate(home); }
     private void navigate(String url) {
@@ -338,7 +369,8 @@ public final class Browser extends Activity {
     @Override public void onBackPressed() {
         if (address.hasFocus()) { address.setText(current); page.requestFocus(); }
         else if (back.isEnabled()) send(2);
-        else if (tabTitles.length>1) switchTab(16,0);
+        else if (tabTitles.length>1) requestClose(false);
+        else if (Build.VERSION.SDK_INT<31 && pages.canRetryStorage(activeTab)) requestClose(true);
         else super.onBackPressed();
     }
 
@@ -664,14 +696,7 @@ public final class Browser extends Activity {
             case 8: page.requestFocus(); getSystemService(InputMethodManager.class).showSoftInput(page,0); break;
             }
         }).setNeutralButton("网站数据",(dialog,i)->websiteData(null,LOCAL_STORAGE))
-          .setNegativeButton("退出浏览器",(dialog,i)->
-            new AlertDialog.Builder(this).setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
-                .setNegativeButton("取消",null)
-                .setPositiveButton("退出",(d,k)->{
-                    ui.removeCallbacks(pump);
-                    pages.close();
-                    finishAndRemoveTask();
-                }).show());
+          .setNegativeButton("退出浏览器",(dialog,i)->requestClose(true));
         if (pages.canRetryStorage(owner))
             menu.setPositiveButton("重试保存",(dialog,i)->{
                 if (!pages.canRetryStorage(owner) || !pages.command(owner,PageService.RETRY_STORAGE,0,0,0,null))

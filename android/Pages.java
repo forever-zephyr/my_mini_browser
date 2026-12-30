@@ -149,6 +149,7 @@ final class Pages {
             }
             failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
         }
+        boolean canRetryStorage() { return ready && !dead && (flags&8)!=0; }
         String storageWarning() {
             if ((flags&24)==24) return "网站数据未保存，重试失败  ·  ";
             if ((flags&8)!=0) return "网站数据未保存  ·  ";
@@ -355,14 +356,6 @@ final class Pages {
             select(tabs.get(value));
             return true;
         }
-        if (op==16) {
-            if (tabs.size()<2) return false;
-            int index=tabs.indexOf(tab);
-            tabs.remove(index);
-            tab.release();
-            select(tabs.get(Math.min(index,tabs.size()-1)));
-            return true;
-        }
         if (op==1 || op==10) {
             String url="";
             if (op==1) {
@@ -390,9 +383,50 @@ final class Pages {
     }
     int index() { return tabs.indexOf(selected); }
     boolean canRetryStorage(long owner) {
-        return selected!=null && selected.id==owner && selected.ready && !selected.dead &&
-               (selected.flags&8)!=0;
+        return selected!=null && selected.id==owner && selected.canRetryStorage();
     }
+    // The picker can stay open across service callbacks. An old confirmation
+    // must never discard edits from a new page or an additional unsaved tab.
+    final class ClosePlan {
+        private final Tab active=selected;
+        private final Map<Tab,String> targets=new LinkedHashMap<>();
+        private final Set<Tab> unsaved=new LinkedHashSet<>();
+        final boolean exitAll;
+        ClosePlan(boolean all) {
+            exitAll=all;
+            for (Tab tab:tabs) if (all || tab==active) {
+                targets.put(tab,tab.url);
+                if (tab.canRetryStorage()) unsaved.add(tab);
+            }
+        }
+        int count() { return unsaved.size(); }
+        private boolean current() {
+            if (active!=selected || (!exitAll && (active==null || tabs.size()<2))) return false;
+            if (exitAll && tabs.size()!=targets.size()) return false;
+            for (Tab tab:tabs) if (exitAll || tab==active)
+                if (!tab.url.equals(targets.get(tab)) || tab.canRetryStorage()!=unsaved.contains(tab))
+                    return false;
+            return true;
+        }
+        boolean retry() {
+            if (!current()) return false;
+            boolean sent=true;
+            for (Tab tab:unsaved) if (!tab.command(RETRY_STORAGE,0,0,0,null)) sent=false;
+            return sent;
+        }
+        boolean apply() {
+            if (!current()) return false;
+            if (exitAll) close();
+            else {
+                int index=tabs.indexOf(active);
+                tabs.remove(index);
+                active.release();
+                select(tabs.get(Math.min(index,tabs.size()-1)));
+            }
+            return true;
+        }
+    }
+    ClosePlan planClose(boolean all) { return new ClosePlan(all); }
     // Snapshot the individual generations and addresses shown to the user.
     // A page can change while the confirmation dialog is open.
     final class SleepPlan {
