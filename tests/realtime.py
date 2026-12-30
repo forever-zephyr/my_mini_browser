@@ -215,7 +215,8 @@ def diagnose_linux(command, temp, env):
     if unpacked.exists():
         command = [unpacked, *command[1:]]
         print('Repeating the page on the same build before UPX', flush=True)
-    trace = subprocess.run(['gdb', '-nx', '-batch', '-ex', 'run', '-ex', 'bt 24',
+    trace = subprocess.run(['gdb', '-nx', '-batch', '-ex', 'set follow-fork-mode child',
+                            '-ex', 'run', '-ex', 'bt 24',
                             '--args', *command], cwd=temp, env=env, timeout=40,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
     print(trace.stdout[-3000:], flush=True)
@@ -253,11 +254,12 @@ if __name__ == '__main__':
                 if windows:
                     log.unlink(missing_ok=True)
                 result = subprocess.run([app, *args, url], cwd=temp, env=env, timeout=30,
-                                        stdout=subprocess.PIPE, text=True)
+                                        capture_output=True, text=True)
+                print(result.stderr, end='', file=sys.stderr)
                 if windows:
                     assert log.is_file(), ('No GUI check log', result)
                     print(log.read_text(errors='replace')[-1500:])
-                elif result.returncode < 0:
+                elif result.returncode < 0 or 'Page worker terminated by signal' in result.stderr:
                     diagnose_linux([app, *args, url], temp, env)
                 assert result.returncode == 0 and (windows or result.stdout.strip() == 'Mini-42'), result
             if split_addresses:

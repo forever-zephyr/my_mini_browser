@@ -48,10 +48,10 @@ jobs:
               .head_branch=="main" and .head_repository.full_name==$repo and
               .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -n linux-x64-development
-          if [[ "${{ matrix.suite }}" == public || "${{ matrix.suite }}" == websocket ]]; then
+          if [[ "${{ matrix.suite }}" == public || "${{ matrix.suite }}" == websocket || "${{ matrix.suite }}" == formhistory ]]; then
             gh run download "$BUILD" -n cli-symbols
           fi
-          if [[ "${{ matrix.suite }}" == websocket ]]; then
+          if [[ "${{ matrix.suite }}" == websocket || "${{ matrix.suite }}" == formhistory ]]; then
             # The pre-UPX executable retains unwind information for GDB.
             source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .path)
             artifact=page-linux
@@ -95,6 +95,13 @@ jobs:
       - name: Verify script reloads after cross-site links and redirects
         if: matrix.suite == 'cookiehistory'
         run: python3 tests/cookie_history.py ./mmb
+      - name: Prepare page worker diagnostics
+        if: matrix.suite == 'formhistory' || matrix.suite == 'websocket'
+        run: |
+          if ! command -v gdb >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends gdb
+          fi
       - name: Keep the first receipt when a form result script requests a reload
         if: matrix.suite == 'formhistory'
         run: python3 tests/form_history.py ./mmb
@@ -111,10 +118,6 @@ jobs:
       - name: Exchange UTF-8 messages and close WS and WSS connections
         if: matrix.suite == 'websocket'
         run: |
-          if ! command -v gdb >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends gdb
-          fi
           python3 tests/realtime.py ./mmb
           python3 tests/realtime.py ./mmb --tcp-only
       - name: Check two clients against a TLS Apache DAV filesystem

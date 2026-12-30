@@ -136,12 +136,18 @@ if __name__ == '__main__':
         server.order = []
         Thread(target=server.serve_forever, daemon=True).start()
         try:
-            result = subprocess.run([binary, '--config', Path(work)/'settings.mmb', '--title',
-                                     '--require-landlock', '--allow-ip', '127.0.0.1',
-                                     '--timeout', '18', '--wait-ms', '1800', server.base+'/script'],
-                                    cwd=work, env=dict(os.environ, HOME=work, LANG='C.UTF-8'),
+            command = [binary, '--config', Path(work)/'settings.mmb', '--title',
+                       '--require-landlock', '--allow-ip', '127.0.0.1',
+                       '--timeout', '18', '--wait-ms', '1800', server.base+'/script']
+            env = dict(os.environ, HOME=work, LANG='C.UTF-8')
+            result = subprocess.run(command, cwd=work, env=env,
                                     text=True, capture_output=True, timeout=25)
             print('CLI form', result.returncode, result.stdout, result.stderr, server.order, flush=True)
+            if 'Page worker terminated by signal' in result.stderr and Path('linux-symbols.txt').exists():
+                from realtime import diagnose_linux
+                server.order = []
+                diagnose_linux(command, work, env)
+                raise AssertionError('Original form worker crashed')
             assert result.returncode == 0 and result.stdout.strip() == 'Order-2'
             assert server.order == [('GET', '/script', True), ('POST', '/receipt', True)]
             assert 'Form resubmission skipped in non-interactive mode' in result.stderr
