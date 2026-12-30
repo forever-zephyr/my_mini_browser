@@ -369,6 +369,7 @@ if sys.argv[2:] == ['keyboard']:
                 url = enter_address(name)
                 wait('load '+name, lambda: 'Editor-'+name+'-[]' in text(main) and text(field) == url)
                 focused(control, 'web editor '+name)
+                wait('visible '+name, lambda: keyboard.painted(control, name))
 
             def type_in(control, name, key, expected):
                 started = monotonic()
@@ -425,6 +426,7 @@ if sys.argv[2:] == ['keyboard']:
             wait('address draft', lambda: text(field) == 'q')
             server.resume.set()
             wait('delayed editor', lambda: 'Editor-slow-[]' in text(main) and current() == second)
+            wait('visible slow editor', lambda: keyboard.painted(second, 'slow'))
             keyboard.press(field, 'R')
             wait('draft after commit', lambda: text(field) == 'qr')
             assert server.visits == ['/one', '/two', '/slow']

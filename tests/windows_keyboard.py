@@ -5,6 +5,9 @@ from http.server import BaseHTTPRequestHandler
 import os
 
 
+colors = {'one': (202, 230, 244), 'two': (238, 218, 195), 'slow': (196, 240, 209)}
+
+
 class Editor(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path not in ('/one', '/two', '/slow'):
@@ -14,7 +17,8 @@ class Editor(BaseHTTPRequestHandler):
             self.server.started.set()
             if not self.server.resume.wait(20):
                 return self.send_error(504)
-        body = f'''<!doctype html><input id="draft" autofocus><script>
+        body = f'''<!doctype html><style>html {{background: rgb{colors[self.path[1:]]}}}</style>
+        <input id="draft" autofocus><script>
           const field = document.getElementById('draft');
           const events = ['keydown', 'keypress', 'keyup', 'beforeinput', 'input'];
           const counts = Array(events.length).fill(0);
@@ -78,6 +82,30 @@ class Keyboard:
         user.SendInput.restype = wt.UINT
         user.GetWindow.argtypes = [wt.HWND, wt.UINT]
         user.GetWindow.restype = wt.HWND
+        user.GetDC.argtypes = [wt.HWND]
+        user.GetDC.restype = wt.HDC
+        user.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+        self.gdi = ct.WinDLL('gdi32', use_last_error=True)
+        self.gdi.GetPixel.argtypes = [wt.HDC, ct.c_int, ct.c_int]
+        self.gdi.GetPixel.restype = wt.DWORD
+
+    def painted(self, control, name):
+        # An animation callback can run before the compositor presents a new
+        # document. Sample a single known point of the browser child itself.
+        if not control or not self.user.IsWindowVisible(control):
+            return False
+        dc = self.user.GetDC(control)
+        if not dc:
+            raise ct.WinError(ct.get_last_error())
+        try:
+            pixel = self.gdi.GetPixel(dc, 80, 80)
+        finally:
+            self.user.ReleaseDC(control, dc)
+        rgb = tuple((pixel >> shift) & 255 for shift in (0, 8, 16))
+        if pixel == 0xffffffff or any(abs(a-b) > 7 for a,b in zip(rgb, colors[name])):
+            return False
+        print('Win32 editor painted', name, rgb, flush=True)
+        return True
 
     def focus(self):
         info = GuiThread(ct.sizeof(GuiThread))
