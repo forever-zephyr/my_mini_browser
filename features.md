@@ -8,12 +8,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖 File、FormData、多文件控件、307 重定向和刷新。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
+- **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
 - **系统选择文件上传 · planned**　网页从磁盘或手机选取文件仍待接入。需要验证明确的用户操作、取消、文件内容与文件名、页面切换后失效，以及不向网站暴露本机路径。
 
-- **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。尚未覆盖文件上传、子框架和真实交易流程。
+- **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815607826) 和[版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815594106) 覆盖安装版本 3，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824909364) 和[版本 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824893445) 覆盖安装版本 4，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
@@ -96,6 +96,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　扩展[网页上传测试](README.md#网页文件上传)，在原构建和复用内核后重新链接的程序上均通过。每轮 Windows 和 Android 各核对 11 次请求，Linux 核对 8 次，覆盖空文件、连续跳转及离开回执页后的重提。
+- 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824860187)各检查 34 项文件改动。[临时 OCI 恢复和连接失败回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824874229)通过。仅更新校验记录、说明、复核脚本和测试后，[跨提交复用](README.md#内核缓存实测)比从固定基线重编分别节省 Windows 4 分 34 秒、Linux 2 分 28 秒、Android 2 分 36 秒。
+- 2026-12-31　[三端构建复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824844276)核对开发包和 APK 成员摘要。Android 14 模拟器分别从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824909364) 和[版本 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824893445) 升级到版本 4，每次核对 8 次请求和重启后保留的数据。
 - 2026-12-31　[三端开发包](README.md#010-dev-开发包)更新到 `e427c86`，Android 安装版本升至 4。修复多文件赋值时页面退出和空文件截断表单的问题。[回环 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52824089574)校验了本批链接包，[记录](ci/inputs/)已更新，未向 Docker Hub 发布。
 - 2026-12-31　[Android 公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056) 和[临时副本启动恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819775991)通过。模拟器检查现在会[筛选应用的原生崩溃栈](tests/android_crashes.py)，恢复后仍报告捕获到的故障。
 - 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817624441) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)各验证 42 次页面请求。待确认的表单结果自行跳转后，点击旧确认框不会重发原 POST。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817873805) 也覆盖五种重定向后的脚本刷新。Android [四次新建第四页和 ARM64 独立渲染](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818348703)通过。
