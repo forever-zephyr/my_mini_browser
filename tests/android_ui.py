@@ -143,7 +143,7 @@ class Page(BaseHTTPRequestHandler):
                   }
                 });
                 </script>'''
-        elif self.path in ('/dropped/1', '/dropped/2', '/dropped/3'):
+        elif self.path in ('/dropped/1', '/dropped/2', '/dropped/3', '/dropped/4'):
             self.server.dropped[int(self.path[-1])].set()
             self.send_response(204)
             self.end_headers()
@@ -1682,7 +1682,7 @@ def page_heap(server):
     # Compare a long hide, a synthetic pressure signal and a quick return
     # in the same processes on the disposable emulator.
     server.heap_visits = 0
-    server.dropped = {n: Event() for n in (1, 2, 3)}
+    server.dropped = {n: Event() for n in (1, 2, 3, 4)}
     visit('http://127.0.0.1:8765/heap')
     find('·  Heap-ready')
     pid = processes()['page0']
@@ -1758,12 +1758,12 @@ def page_heap(server):
     # it is visible again. Wait beyond the original deadline while visible.
     tap(find('标签页'))
     target = find('2  ·  Mini Browser')
-    start = monotonic()
+    left_at = monotonic()
     tap(target)
     assert server.dropped[3].wait(15), 'Missing third visibilitychange'
     switch('1  ·  Heap-rest-3')
     find('·  Heap-back-3', stop='Heap-lost')
-    elapsed = monotonic() - start
+    elapsed = monotonic() - left_at
     assert elapsed < 15, ('Missed the quick return window', elapsed)
     sleep(17)
     assert reports(pid) == rows, ('Trimmed after returning to foreground', reports(pid))
@@ -1771,7 +1771,26 @@ def page_heap(server):
     find('·  Heap-live-4', stop='Heap-lost')
     assert processes() == both and server.heap_visits == 1
     print('Returned within %.2f s, no extra heap report after the deadline' % elapsed, flush=True)
-    print('Kept live script, draft, original PID, pixels and one request after three restores', flush=True)
+    # Android rejects BACKGROUND for a foreground process. Let the activity
+    # stop and wait for the actual document to acknowledge being hidden.
+    adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
+    assert server.dropped[4].wait(15), 'Missing activity stop visibilitychange'
+    sleep(1)
+    injected = reports(pid) == rows
+    if injected:
+        adb('shell', 'am', 'send-trim-memory', package+':page0', 'BACKGROUND')
+    deadline = monotonic() + 8
+    while len(reports(pid)) == len(rows) and monotonic() < deadline:
+        sleep(.25)
+    background = reports(pid)
+    print('After Home, injected BACKGROUND:', injected, 'heap reports:', background, flush=True)
+    assert background[:-1] == rows and background[-1][:2] == (1, 1), background
+    start()
+    find('·  Heap-back-4', stop='Heap-lost')
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Heap-live-5', stop='Heap-lost')
+    assert processes() == both and server.heap_visits == 1
+    print('Kept live script, draft, original PID, pixels and one request after four restores', flush=True)
 
 
 def compare_heap():
