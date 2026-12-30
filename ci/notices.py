@@ -23,7 +23,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52849929448, "eddf4076438590dc0ee094b0c4ddcd67d854579e", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52829545574, "2fb2c0a78fae1d8a5b6efa73cf9bec19e2d423f4", "linux-x64-development", "mmb"),
-    "android": (52842158146, "2779fb45fa372f97cf6812e790282961c25b22c7", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52856266118, "9136c3a13a06f1402d9a8730d8afc9016c9fa508", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -114,7 +114,7 @@ def symbol_evidence(platform, run):
     for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
                    "mmbWatchStorage", "mmbRefreshStorage", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
                    "mmbPendingForm", "mmbAnswerForm", "mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
-                   "mmb_net_compress2", "mmb_net_uncompress"):
+                   "mmb_net_compress2", "mmb_net_uncompress", "mmbPageTrust"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
     # Match the start of the defined function name, excluding references in
@@ -134,7 +134,7 @@ def symbol_evidence(platform, run):
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),
                         ("BlobEntry::read", b"_ZN7content9BlobEntry4readE"),
                         ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
-                        ("Browser.makeUpload", b"Java_org_minibrowser_mmb_dev_Browser_makeUpload"),
+                        ("Browser.shareReadOnly", b"Java_org_minibrowser_mmb_dev_Browser_shareReadOnly"),
                         ("Browser.receiveUpload", b"Java_org_minibrowser_mmb_dev_Browser_receiveUpload"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
@@ -164,7 +164,8 @@ def android_evidence(binary):
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
-                           "makeUpload", "receiveUpload", "选择文件上传",
+                           "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
+                           "shareReadOnly", "receiveUpload", "选择文件上传",
                            "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;", "取消读取", "org/minibrowser/mmb/testdocs/",
                            "acquireUnstableContentProviderClient", "openAssetFile",
                            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;", "requestNavigation", "navigationRevision",
@@ -173,6 +174,9 @@ def android_evidence(binary):
                            "仍然关闭", "仍然退出", "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("utf-8") in data for text in markers}
+            if member == "lib/arm64-v8a/libmmb.so":
+                parts[member]["markers"] = {text: text.encode("ascii") in data
+                                             for text in ("MMB_CA_FILE", "roots.pem", "mini-readonly")}
             print("APK member", member, parts[member], flush=True)
     return parts
 

@@ -31,8 +31,10 @@ def verify(target):
                 edits = [Path(host), Path("core/site_files.cpp")]
                 if target == "windows":
                     edits.append(Path("windows/page_access.hpp"))
+                if target == "android":
+                    edits.extend((Path("android/host.cpp"), Path("android/PageService.java")))
                 if not hit:
-                    edits.append(Path("ci/file_picker.py"))
+                    edits.append(Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py"))
                 expected = {}
                 for edit in edits:
                     comment = "#" if edit.suffix == ".py" else "//"

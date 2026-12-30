@@ -143,12 +143,18 @@ def exercise(ui):
         assert identity(before_code) == initial
         ui.start()
         check('intact')
+        old_files = ['roots.pem'] if before_code <= 7 else []
+        assert ui.system_root_files() == old_files
+        # A previous export might also have stopped before the atomic rename.
+        adb('shell', 'touch', '/data/user/0/'+ui.package+'/files/roots.tmp')
         running = ui.processes()
         assert set(running) == {'host', 'page0'}
         install('after.apk')
         assert identity(after_code) == initial
+        assert ui.system_root_files() == old_files + ['roots.tmp']
         ui.start()
         check('migrated')
+        assert not ui.system_root_files(), 'Upgrade left an obsolete CA file'
         assert not set(running.values()).intersection(ui.processes().values())
         tap(find('菜单'))
         find('缩放 · 125%')
@@ -163,6 +169,7 @@ def exercise(ui):
         assert identity(after_code) == initial
         ui.start()
         check('restart')
+        assert not ui.system_root_files(), 'Restart recreated the CA file'
         tap(find('菜单'))
         tap(find('导出配置到文件'))
         find('profile.mmb', 30, picker=True)

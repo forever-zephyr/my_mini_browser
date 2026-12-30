@@ -27,6 +27,13 @@ def adb(*args, check=True):
                           stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
 
 
+def system_root_files():
+    files = adb('shell', 'ls', '-A', '/data/user/0/'+package+'/files').splitlines()
+    remaining = sorted({'roots.pem', 'roots.tmp'}.intersection(files))
+    print('On-disk copies of system roots', remaining, flush=True)
+    return remaining
+
+
 def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None, stop=None):
     deadline = monotonic() + timeout
     texts = []
@@ -2364,23 +2371,23 @@ def lifecycle(server):
 
 assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
 try:
-    if os.getenv('MMB_UI_SUITE') == 'upgrade':
-        import android_upgrade
-        android_upgrade.exercise(sys.modules[__name__])
-        sys.exit(0)
     if os.getenv('MMB_UI_SUITE') == 'pageheap':
         adb('shell', 'setprop', 'log.tag.MiniBrowserHeap', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') in ('frames', 'memory', 'frameheap'):
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust', 'upgrade'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
         adb('root')
         adb('wait-for-device')
         assert adb('shell', 'id', '-u') == '0'
+    if os.getenv('MMB_UI_SUITE') == 'upgrade':
+        import android_upgrade
+        android_upgrade.exercise(sys.modules[__name__])
+        sys.exit(0)
     if os.getenv('MMB_UI_SUITE') == 'wss':
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -2407,15 +2414,10 @@ try:
         assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
     if os.getenv('MMB_PUBLIC_SITES')=='true' or os.getenv('MMB_UI_SUITE') == 'trust':
         trust = os.getenv('MMB_UI_SUITE') == 'trust'
-        def check_bundle():
-            files = adb('shell', 'ls', '-A', '/data/user/0/'+package+'/files').splitlines()
-            remaining = sorted({'roots.pem', 'roots.tmp'}.intersection(files))
-            print('On-disk copies of system roots', remaining, flush=True)
-            return remaining
         start()
         find('0.1.0-dev  ·  Mini Browser',100)
         if trust:
-            initial = check_bundle()
+            initial = system_root_files()
             first = processes()
             assert set(first) == {'host', 'page0'}
         for url, title in [('https://example.org/', 'Example Domain'),
@@ -2430,7 +2432,7 @@ try:
             print('Public Android HTTPS address and title verified',url,flush=True)
         if trust:
             assert processes() == pair
-            final = check_bundle()
+            final = system_root_files()
             assert not initial and not final, 'System roots should stay in memory'
             print('Two live Android page services loaded HTTPS without a shared certificate file', flush=True)
         sys.exit(0)

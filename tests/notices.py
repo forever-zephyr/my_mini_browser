@@ -43,7 +43,8 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
             "Lorg/minibrowser/mmb/dev/UploadSelection;": True, "Lorg/minibrowser/mmb/dev/Pages$Selection;": True,
-            "makeUpload": True, "receiveUpload": True, "选择文件上传": True,
+            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;": True, "pageTrust": True, "loadRoots": True,
+            "shareReadOnly": True, "receiveUpload": True, "选择文件上传": True,
             "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;": True, "取消读取": True,
             "acquireUnstableContentProviderClient": True, "openAssetFile": True,
             "org/minibrowser/mmb/testdocs/": False,
@@ -53,6 +54,8 @@ for target, package in evidence["packages"].items():
             "仍然关闭": True, "仍然退出": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
             "MMBTestFrame": False, "org/minibrowser/mmb/testime/": False}
+        assert apk["lib/arm64-v8a/libmmb.so"]["markers"] == {
+            "MMB_CA_FILE": False, "roots.pem": False, "mini-readonly": True}
     if target != "windows":
         symbols = package["symbols"]
         assert symbols["run"] == package["run"] and symbols["commit"] == package["commit"]
@@ -78,7 +81,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mmbPendingForm"] == 1
         assert symbols["matches"]["mmbAnswerForm"] == int(target == "android")
         for function in ("mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
-                         "Browser.makeUpload", "Browser.receiveUpload"):
+                         "Browser.shareReadOnly", "Browser.receiveUpload", "mmbPageTrust"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
@@ -116,8 +119,7 @@ for row in evidence["inventories"]:
                 "mbnet/websocket/WebSocketHandshake.cpp",
                 "content/renderer/BlobRegistryImpl.cpp", "mbnet/LoaderFactoryImpl.cpp",
                 "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())
-        if row["target"] == "linux":
-            assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
+        assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
                     "third_party/blink/renderer/core/html/forms/file_input_type.cc",
