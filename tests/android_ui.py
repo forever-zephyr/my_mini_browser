@@ -112,6 +112,15 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/recover':
             self.server.recoveries += 1
             body = f"<!doctype html><script>document.title='Visit-'+{self.server.recoveries}</script>".encode()
+            if hasattr(self.server, 'frames'):
+                body += b'''<style>html{background:#df4422}</style><script>
+                    requestAnimationFrame(() => fetch('/frame/'+document.title+'/'+document.visibilityState));
+                </script>'''
+        elif self.path.startswith('/frame/') and hasattr(self.server, 'frames'):
+            self.server.frames.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+            return
         elif re.fullmatch(r'/tab/[123]', self.path):
             self.server.tab_visits.append(self.path)
             title = f'Tab-{self.path[-1]}-visit-{self.server.tab_visits.count(self.path)}'
@@ -717,9 +726,22 @@ def cold_starts(server):
     # Ordinary APK. Set the home page through the menu, then launch the
     # entire app afresh each time while retaining the same profile on disk.
     server.recoveries = server.rotations = 0
+    server.frames = []
+    def verify_home(number):
+        try:
+            find(f'·  Visit-{number}', 150, stop='页面已退出')
+            screen(False)
+            expected = [f'/frame/Visit-{i}/visible' for i in range(1, number+1)]
+            end = monotonic()+8
+            while len(server.frames) < number and monotonic() < end:
+                sleep(.1)
+            assert server.frames == expected, (server.frames, expected)
+        finally:
+            print('Home launch evidence', number, 'requests', server.recoveries,
+                  'animation frames', server.frames, flush=True)
     url = 'http://127.0.0.1:8765/recover'
     visit(url)
-    find('·  Visit-1')
+    verify_home(1)
     tap(find('菜单'))
     x, y = center(find('缩放 · 100%'))
     top = center(find('添加当前页到书签'))[1]
@@ -728,13 +750,15 @@ def cold_starts(server):
     visit('http://127.0.0.1:8765/rotate')
     find('·  Session-0')
     tap(find('主页'))
-    find('·  Visit-2')
+    verify_home(2)
     previous = processes()
+    setup = adb('logcat', '-d', '--pid', previous['host'], 'MiniBrowser:I', '*:S')
+    print('Setup launch retries', setup.count('Restarting page slot 0 before ready'), flush=True)
     restarts = 0
     for trial in range(1, 9):
         adb('shell', 'am', 'force-stop', package)
         start()
-        find(f'·  Visit-{trial+2}', 150, stop='页面已退出')
+        verify_home(trial+2)
         current = processes()
         assert set(current) == {'host', 'page0'} and all(current[k] != previous[k] for k in current)
         assert find('android.widget.EditText').get('text') == url
@@ -1884,6 +1908,17 @@ try:
         server.shutdown()
 except Exception:
     print('App processes at failure', processes(), flush=True)
+    if os.getenv('MMB_UI_SUITE') == 'coldstart':
+        # Observe an occluded browser without dismissing system dialogs
+        # or accepting a title from a hidden window as a passing result.
+        windows = adb('shell', 'dumpsys', 'window', check=False)
+        for line in windows.splitlines():
+            if 'mCurrentFocus=' in line or 'mFocusedApp=' in line:
+                print('Cold-start focus', line.strip(), flush=True)
+        power = adb('shell', 'dumpsys', 'power', check=False)
+        for line in power.splitlines():
+            if 'mWakefulness=' in line:
+                print('Cold-start power', line.strip(), flush=True)
     for pid in pids:
         print(adb('logcat', '--pid', pid, '-d', '-t', '180', check=False))
     print(adb('logcat', '-d', 'MiniBrowser:I', '*:S', check=False))
