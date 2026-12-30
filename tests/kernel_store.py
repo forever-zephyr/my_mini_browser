@@ -31,6 +31,8 @@ def check_inputs(target):
     host = {"windows": "windows/main.cpp", "linux": "linux/main.cpp", "android": "android/Browser.java"}
     cases = [(host[target], False), ("README.md", False), ("ci/site-data.inc", True),
              ("ci/oci/verify_backup.py", False), (".github/workflows/verify-kernel-hub.yml", False),
+             ("ci/oci/readiness.py", False), (".github/workflows/kernel-readiness.yml", False),
+             ("ci/kernel_store.py", False),
              ("ci/install-oci.sh", False), ("windows/v8-memory.cpp", target == "windows"),
              ("core/attachment.hpp", True), ("ci/elf-network.sh", True)]
     pin = receipts.LOCKS / f"link-{target}.json"

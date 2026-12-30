@@ -16,7 +16,7 @@ LOCAL = "127.0.0.1:5083/ci/kernel"
 MEDIA = "application/vnd.mmb.kernel.inputs.v1"
 
 
-def restore_archive(target):
+def find_archive(target):
     name = "kernel-inputs-" + key(target)
     results = api("artifacts?name=" + name + "&per_page=100")
     for archive in results["artifacts"]:
@@ -29,19 +29,25 @@ def restore_archive(target):
                 run["head_branch"] != "main" or run["event"] != "workflow_dispatch" or
                 run["conclusion"] != "success"):
             continue
-        with tempfile.TemporaryDirectory() as tmp:
-            outer = Path(tmp) / "archive.zip"
-            api(f"artifacts/{archive['id']}/zip", outer)
-            if "sha256:" + digest(outer) != archive["digest"]:
-                raise ValueError("GitHub archive digest mismatch")
-            with ZipFile(outer) as z:
-                if sorted(z.namelist()) != sorted(n + ".zip" for n in read_lock(target)):
-                    raise ValueError("Unexpected archive inventory")
-                z.extractall(CACHE)
-        verify_all(target)
-        print("Restored GitHub archive", run_id, name, flush=True)
-        return
-    raise FileNotFoundError(name)
+        return archive
+    return None
+
+
+def restore_archive(target):
+    archive = find_archive(target)
+    if not archive:
+        raise FileNotFoundError("kernel-inputs-" + key(target))
+    with tempfile.TemporaryDirectory() as tmp:
+        outer = Path(tmp) / "archive.zip"
+        api(f"artifacts/{archive['id']}/zip", outer)
+        if "sha256:" + digest(outer) != archive["digest"]:
+            raise ValueError("GitHub archive digest mismatch")
+        with ZipFile(outer) as z:
+            if sorted(z.namelist()) != sorted(n + ".zip" for n in read_lock(target)):
+                raise ValueError("Unexpected archive inventory")
+            z.extractall(CACHE)
+    verify_all(target)
+    print("Restored GitHub archive", archive["workflow_run"]["id"], archive["name"], flush=True)
 
 
 def check_private(username, token):

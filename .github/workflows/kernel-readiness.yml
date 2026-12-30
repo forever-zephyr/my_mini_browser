@@ -1,0 +1,39 @@
+name: Check kernel fingerprints and Actions retention
+on:
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows, linux, android]
+    runs-on: ${{ matrix.target == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
+    timeout-minutes: 8
+    env:
+      HUB_CONFIGURED: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+      PUBLISH_ENABLED: ${{ vars.DOCKERHUB_PUBLISH == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check decisions for expired, changed and retained inputs
+        shell: bash
+        run: python tests/kernel_readiness.py
+      - name: Inspect the Windows build toolchain and retained Actions inputs
+        if: matrix.target == 'windows'
+        shell: cmd
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          python ci\oci\readiness.py windows
+      - name: Inspect the ELF build toolchain and retained Actions inputs
+        if: matrix.target != 'windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: python3 ci/oci/readiness.py "$TARGET"
