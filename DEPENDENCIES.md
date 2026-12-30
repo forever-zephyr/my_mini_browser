@@ -59,6 +59,12 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 临时 [initramfs](https://github.com/torvalds/linux/blob/v6.12/Documentation/filesystems/ramfs-rootfs-initramfs.rst) 使用 Ubuntu 24.04 运行器自带的 [Python 3](https://github.com/python/cpython/blob/3.12/LICENSE) 及其动态依赖驱动测试，使用 [DejaVu Sans](https://github.com/dejavu-fonts/dejavu-fonts/blob/version_2_37/LICENSE) 提供字体。Python 采用 PSF 许可及随附声明，字体保留 Bitstream Vera 和 Arev 等许可。以上文件均用于虚拟机测试，不链接进浏览器，也不随开发包分发。
 
+### Windows 目录权限和账户验证
+
+[目录创建代码](windows/page_access.hpp)以进程主令牌的账户标识设置所有者，使用 [AddAccessAllowedAceEx](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-addaccessallowedaceex) 给本账户、LocalSystem 和本机 Administrators 设置可继承的访问项。通过 [SetSecurityDescriptorControl](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-setsecuritydescriptorcontrol) 设置 `SE_DACL_PROTECTED`，将描述符直接交给 [CreateDirectoryW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createdirectoryw)。接口来自系统的 Advapi32 和 Kernel32。权限保护适用于支持访问列表的新建目录。网站数据额外授权沿用[受限令牌](https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens)的专用标识。
+
+[双账户验证](tests/windows_accounts.ps1)只在一次性 Windows 运行器上用 [New-LocalUser](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.localaccounts/new-localuser) 和 [ProcessStartInfo.UserName](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.processstartinfo.username) 运行临时普通账户的浏览器与检查程序。[迁移验证](tests/windows_ui.py)通过 [GetFileSecurityW](https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-getfilesecurityw) 比对文件的访问列表，并独立检查[按名称查询](https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-getnamedsecurityinfow)的结果。测试使用系统组件及运行器的 Python，不增加浏览器依赖。
+
 ### Windows 跨窗口存储通知
 
 [宿主实现](windows/storage_updates.hpp)使用 Windows 自带的 Kernel32 和 Advapi32。通过 [FILE_ID_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info) 取得配置目录的卷序列号与 128 位目录标识，结合登录会话编号区分通道。不同窗口以 [CreateFileMappingW](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-createfilemappingw) 打开同一份系统分页文件支持的共享内存。浏览器不在配置目录写入通知日志。

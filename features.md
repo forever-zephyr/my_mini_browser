@@ -47,8 +47,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **手动重试保存 · implemented**　[Windows 菜单](windows/settings.inc)和 [Android 菜单](android/Browser.java)在所选标签有待写数据时提供重试。命令送达前核对页面进程或标签身份。[存储后端](ci/site-data.inc)在 Blink 线程用弱引用逐项补写，失败时保留提示和内容，成功后通知其他同源标签。已验证文件不可写、恢复后重试、嵌入页和重启读回。网页进程退出后无法补写。
 - **关闭前保护网页草稿 · implemented**　[Windows](windows/tabs.inc) 与 [Android](android/Pages.java) 检查还可重试的 `localStorage` 修改，关闭时检查当前标签，退出时包含后台页。可取消、保持页面重试，或明确放弃。若确认期间另一个标签开始报告写入失败，旧确认失效。[两端测试](README.md#网站数据未保存)核对保存失败、恢复后补写、重启和明确放弃。普通表单和系统强制结束不在保护范围内。
 - **导航前保护网页草稿 · implemented**　[Windows 窗口](windows/main.cpp)与 [Android 界面](android/Browser.java)在用户主动刷新、前进后退、回主页或打开网址前检查当前标签的待写数据。取消和重试保留原页，只有明确继续才执行当前操作。导航记录有变化时旧确认失效。[两端实测](README.md#网站数据未保存)核对实际请求和重启后的草稿。普通表单和网页自行发起的导航不在保护范围内。
-- **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
-- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
+- **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。[两个普通账户](README.md#windows-双账户验证)各自使用一对进程，在同一目录标识上完成 256 轮通知和回执。多窗口长期并发编辑待测。
+- **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 新建的配置和网站目录不再继承共享组读取权限。已有目录保留原授权，受限页面仍能读取明确授权给共享组的普通文件和使用网络。Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
 - **Linux 旧内核兼容性 · implemented**　[七组虚拟机](README.md#linux-内核兼容性实测)验证了 Landlock 不存在、未启用及 ABI 1、2、3、4、6 的行为。ABI 3 以下默认告警，要求文件限制时停止加载，指定端口需要 ABI 4。均以普通用户访问回环服务。完整发行版与公网环境另测。
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
@@ -95,11 +95,13 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 完整发行版中的页面行为、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证慢速存储和 Android 真机文档提供方的文件读取、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　继续验证 Windows 已有共享目录的处理、完整桌面登录及多窗口长时间并行运行，继续收紧 Android 服务权限，核对 Linux 完整发行版中的页面行为、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证慢速存储和 Android 真机文档提供方的文件读取、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[旧版双账户测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849571571)复现了父目录的共享读取权限传入三个新目录的问题。Windows [`eddf407`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448)在创建时设置受保护的访问列表。[双账户回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850415644)通过 9 次压缩版浏览器启动，分别核对中文草稿和 Cookie 偏好，临时账户和数据已清理。
+- 2026-12-31　[三端缓存检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850842253)在每个平台通过 10 项预检和 57 项文件改动测试。Windows 宿主权限代码和双账户测试均不改变内核指纹。
 - 2026-12-31　[已固定的三端内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52847562353)和[仅基线](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52847764521)均通过临时 HTTPS 仓库验证。ORAS 通过标准输入登录，子进程不再继承 GitHub 和 Docker Hub 令牌。两轮均清理了认证配置并跳过发布。
 - 2026-12-31　[三端自动选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846630923)验证修改应用入口后复用链接包，修改内核补丁后恢复 84 份基线 ZIP。[Linux 重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)跳过内核编译，通过压缩前后回归。未连接 Docker Hub。
 - 2026-12-31　[第一轮虚拟机检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845337614)误判 Debian 6.1 的 ABI。核对该包源码后将预期改为 2，增加 Ubuntu 6.5 单独验证 ABI 3。[七组复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846057211)均通过。

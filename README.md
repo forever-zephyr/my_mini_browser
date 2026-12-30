@@ -20,11 +20,11 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 04:10 至 05:21 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 04:10 至 06:10 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · f5b7a2a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129/artifacts/18277560333)，运行 `MyMiniBrowser.exe` | `f6d87e4c3508690e31072b326894b8ff6b80b68e3d40e0071ffe3de44122db05` |
+| [Windows x64 · eddf407](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448/artifacts/18282325530)，运行 `MyMiniBrowser.exe` | `f947e342bb900a6b03c39ff264b4c20f0cb2c00a4431f7a16d2c8caa8b654015` |
 | [Linux x64 · 2fb2c0a](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574/artifacts/18273573823)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `d439b94e47b061753db44083c4c2b9eb4eace44eb0840441fcd1ab7a17a857dc` |
 | [Android arm64 · 2779fb4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842158146/artifacts/18278468900)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `82df3311ac1e047a1482bfb1346e84ed977fc5844a56f89a8111b88bba6ccfdb` |
 
@@ -32,9 +32,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,605,440 | `14aa672018ca0bbef536bedb50b410e9a21122ccdfc1b8c08106b53da4c2b256` |
+| `MyMiniBrowser.exe` | 28,604,416 | `a34017e7bfa6f4f2d7782a65add6ed8b4ec79429acc9001d7610ce3431f27ff8` |
 | `mmb` | 34,073,352 | `c2a65c1224ed60dc8f8ccc6258c64a084fd806bb11ccf929c83c1a9f7440a107` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `7ebcc2e963a578b49901b7b39d9111aab9b21e3dd5cc52bd6ca788fae722b753` |
+
+#### Windows 新建目录的访问权限
+
+[Windows `eddf407`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448) 阻止父目录的共享读取授权传入新建的配置和网站目录。构建复用 `52829531789` 的内核，跳过内核编译，程序由 71,905,280 字节压至 28,604,416 字节。压缩前后均检查离线页面和网络导航。压缩版通过[双账户复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851630971)、[双窗口存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851644163)、[Cookie 偏好迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851617698)、[窗口与公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850458766)、[空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850474765)、[配额争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850489155)和[文件选择](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850502933)。
 
 #### Android 安装版本 7 的文档服务取消操作
 
@@ -138,6 +142,8 @@ Windows 对页面使用[低完整性级别](https://learn.microsoft.com/windows/
 
 书签、WebDAV 元数据和保存附件由主窗口处理。**这仍是部分隔离。** 授权给共享组或当前登录会话的文件仍可能被读取。页面能联网，同一用户的标签共享网站存储，其他低完整性位置也可能允许写入。
 
+首次创建 `%LOCALAPPDATA%\MyMiniBrowser` 或其下的 `LocalStorage` 时，[宿主](windows/page_access.hpp)仅给当前账户、SYSTEM 和本机管理员组完全控制权，阻止父目录的共享读取权限传入。随后只在网站目录内补充页面读写所需的授权。**已有目录不会自动撤销原有的共享授权。** 如果旧配置放在共享目录中，请先检查原有权限。不要让不同账户共用同一份配置。
+
 [宿主](core/site_files.cpp)检查 `%LOCALAPPDATA%\MyMiniBrowser\LocalStorage` 的目录、空锁文件和可识别的旧记录，给它们设置[完整性标签](windows/page_integrity.hpp)和网站存储访问权限。目录授权允许列出文件和创建普通文件。新文件继承读写和替换权限，旧记录按类型、链接数和格式标记逐个处理。宿主通过已检查的句柄操作，使用 [SetSecurityInfo](https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo) 时用 `MAXIMUM_ALLOWED` 打开目录，避免向已有子项传播。请勿把私人文件放进此目录。
 
 多个窗口共用一个配置目录。宿主检查目录中的文件时，禁止其他进程重命名或删除该目录。另一个窗口同时打开目录可能遇到 [Windows 共享冲突](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-createfilew)。程序只对该错误重试，准备网站目录时最多等待约 2 秒，常规访问约 200 毫秒。目录持续被占用时，启动会在创建页面前停止。
@@ -158,7 +164,15 @@ Windows 对页面使用[低完整性级别](https://learn.microsoft.com/windows/
 
 [旧包并行启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52682559605)时，一个窗口在准备网站目录时遇到 Windows 共享冲突（错误 32），以 16 退出。修复后的[开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52682933042)通过[双窗口回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52683881814)和[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52684227321)。[独立自检](tests/windows_startup.py)分别验证了同一账户下的首次启动和再次启动。测试另用目录句柄持续占用到超时，确认未启动页面。短暂占用后释放则能正常打开并退出。
 
-[两个独立窗口](tests/windows_ui.py)同时打开一份还原了旧权限的草稿。[测试网站](tests/site_data.py)等双方都读到原稿，再让两个页面分别写入不同的键。退出后重新启动，原稿和两项修改都能读回。测试还核对空键、内嵌空字符、旧分隔符和 UTF-16 码元。[跨窗口测试](#windows-跨窗口更新)还检查了同键更新与冲突。多账户和长时间运行仍待验证。
+[两个独立窗口](tests/windows_ui.py)同时打开一份还原了旧权限的草稿。[测试网站](tests/site_data.py)等双方都读到原稿，再让两个页面分别写入不同的键。退出后重新启动，原稿和两项修改都能读回。测试还核对空键、内嵌空字符、旧分隔符和 UTF-16 码元。[跨窗口测试](#windows-跨窗口更新)还检查了同键更新与冲突。跨账户验证见下文，长期并发编辑仍待验证。
+
+#### Windows 双账户验证
+
+在 [Windows 兼容性工作流](.github/workflows/compatibility.yml) 选择 `platform=windows`、`suite=accounts` 和 `build=52849929448`。[测试脚本](tests/windows_accounts.ps1)在一次性 Windows Server 2022 运行器上创建两个普通本地账户，分别使用独立的数据目录，测试后删除账户和目录。一个父目录允许 Users 读取，另一个允许 Everyone 读取且已有配置目录。[旧版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849571571)的三个新目录均继承了共享读取权限。[新版](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850415644)的三个新目录均无此授权，已有配置目录的权限不变。
+
+[回环网站](tests/windows_accounts.py)在同一地址核对了压缩版浏览器的 9 次启动。两个账户分别保存、重开和清空中文草稿及 Cookie 偏好，清空一方后另一方仍能读回自己的数据。每次都验证了请求、回执、标题回调和退出。测试只设置独立的应用数据目录，没有加载完整的桌面用户配置。独立的[页面启动器测试](tests/windows_accounts.cpp)确认两个普通账户及其受限页面都无法读取对方的 Cookie 文件。受限页面仍能读取明确授权给 Users 或 Everyone 的普通样本文件，写入被拒。
+
+[旧权限迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850443094)曾在检查无关文件时失败。[对照检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851324207)确认同一硬链接文件的访问列表逐字节不变，按第二个路径查询时仅 `INHERITED_ACE` 标志变化。[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52851617698)核对了文件身份、访问列表、完整性标签和原路径的授权顺序，只有第二个路径的名称查询允许该标志变化。25 次偏好导航均符合预期。
 
 [构建 52679968374](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52679968374/job/163031423960)用[独立启动器](tests/windows_process.cpp)启动两个受限页面，检查它们不能读取临时配置、附件、证书原件、已有无关文件和硬链接。页面能读到宿主传入的两段公开证书，能在网站目录新建、重读、改名和删除文件，不能新建子目录。完整程序在压缩前后均通过 TLS 1.2、TLS 1.3、主机名错误和不受信任证书检查。
 
@@ -283,6 +297,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | Windows | `windows/main.cpp`，取回 291 个链接输入文件 | 校验并解包 36 份基线 ZIP |
 | Linux | `linux/main.cpp`，取回 226 个链接输入文件 | 校验并解包 24 份基线 ZIP |
 | Android | `android/Browser.java`，取回 226 个链接输入文件 | 校验并解包 24 份基线 ZIP |
+
+[三端缓存检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52850842253)在每个平台通过 10 项预检和 57 项文件改动测试。新增的两个宿主实现文件和三份双账户测试都不改变内核指纹。[Windows 实际构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52849929448)在更新目录权限后复用了原链接包，重新编译并验证了应用。
 
 [轻量预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846044926)在每个平台通过了 10 项检查和 52 项文件改动测试。新增的 Linux 来宾测试不会改变浏览内核指纹。[Linux 实际重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)复用了 `52829545574` 的内核，CLI 从 90,353,960 字节压缩到 34,073,352 字节。
 
@@ -750,6 +766,8 @@ Windows 和 Android 在文件提交成功后通过 [core/site_updates.hpp](core/
 ### Windows 跨窗口更新
 
 同一次 Windows 登录中，打开两个使用同一配置目录的窗口。若它们访问相同协议、主机和端口的网站，一个窗口提交的 `localStorage` 更改可触发另一个窗口的 `storage` 事件。页面可以通过事件更新显示。`sessionStorage` 仍只属于原来的标签。两个窗口若同时写同一个键，以最后一次成功提交的内容为准。
+
+[双账户测试](#windows-双账户验证)中的浏览器以 `--check-http` 启动，此模式关闭跨窗口通知。[独立检查程序](tests/windows_accounts.cpp)让两个登录会话使用相同的目录标识，各自启动两个进程运行正式的通知代码。每个会话都收到了本会话的 256 轮有序通知和回执，清空标记也一致。完整窗口的交互由下方同一账户的测试覆盖。
 
 [宿主间共享内存](windows/storage_updates.hpp)保留最近 32 条通知，按来源或嵌入分区合并更新，包含写入页网址、是否清空的标记和适用的分区摘要，不传递网站数据的键和值。来源网址可能含查询参数。脚本写入和清空时，接收窗口只通知对应的同源页面或已登记该分区的页面。用户清理时另发不含网址的提示，让各页检查文件是否仍在。窗口处理不及时导致旧通知被覆盖时，第一方页面按当前来源补读，可能只能报告来源根网址。嵌入页可能需要重新加载才能看到被覆盖的修改。系统不支持目录标识或共享内存初始化失败时，同窗口通知仍有效，其他窗口可能要重新加载页面。详见[系统接口与权限](DEPENDENCIES.md#windows-跨窗口存储通知)。
 
