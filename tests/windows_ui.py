@@ -620,7 +620,7 @@ if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
                 if names == [oversize]:
                     warning = find(None, '#32770', 'My Mini Browser')
                     find(warning, 'Static', '16 MiB')
-                    post(user.GetDlgItem(warning, IDOK), BM_CLICK)
+                    post(warning, WM_CLOSE)
                 wait('file dialog dismissed', lambda: user.IsWindowEnabled(main) and not windows(None, '#32770'))
 
             exercise(visit_form, select, check_form)
