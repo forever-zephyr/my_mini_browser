@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_downloads:
-        description: Test auto with real Actions downloads after host and engine edits (requires retained kits and baselines)
+        description: Test auto after host edits, engine edits and simulated kit expiry (requires live kits and baselines)
         type: boolean
         default: false
 permissions:
@@ -48,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: python3 ci/oci/readiness.py "$TARGET"
-      - name: Verify real hit and miss downloads on Windows
+      - name: Verify Windows cache hits, misses and simulated kit expiry with real downloads
         if: inputs.verify_downloads && matrix.target == 'windows'
         shell: cmd
         env:
@@ -56,7 +56,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
           python tests\kernel_downloads.py windows
-      - name: Verify real hit and miss downloads for ELF
+      - name: Verify ELF cache hits, misses and simulated kit expiry with real downloads
         if: inputs.verify_downloads && matrix.target != 'windows'
         env:
           GH_TOKEN: ${{ github.token }}

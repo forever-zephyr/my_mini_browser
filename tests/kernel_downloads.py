@@ -1,4 +1,4 @@
-"""Exercise the production Actions cache selector with two independent checkouts."""
+"""Exercise Actions cache selection after source changes and link kit expiry."""
 from contextlib import chdir
 import os
 from pathlib import Path
@@ -6,10 +6,40 @@ import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import engine_cache
+import kernel_store
 from engine_cache import files, fingerprint, toolchain
 from kernel_inputs import CACHE, read_lock, verify_all
+
+
+def prepare_after_expiry(target, tag, output):
+    # Receipts live for 90 days, but their ZIPs only live for 14. Change the
+    # returned expiry flag in memory. Never modify or delete an Actions artifact.
+    api = engine_cache.api
+    expired = set()
+
+    def age_kit(path, *args):
+        if path.startswith("artifacts/"):
+            assert path not in expired, "Attempted to download an expired link kit"
+        data = api(path, *args)
+        if path.startswith("runs/") and "/artifacts?" in path:
+            items = data["artifacts"]
+            assert any(i["name"] == "receipt-" + tag and not i["expired"] for i in items)
+            for item in items:
+                if item["name"] == tag and not item["expired"]:
+                    expired.add(f"artifacts/{item['id']}/zip")
+                    item["expired"] = True
+        return data
+
+    with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+          patch.object(engine_cache, "api", age_kit),
+          patch.object(kernel_store, "fetch", side_effect=AssertionError("Expected the retained baseline"))):
+        engine_cache.prepare(target, "auto")
+    assert len(expired) == 1, "Expected a live link kit and its independent receipt"
+    print("Simulated kit expiry with a matching fingerprint and a live receipt", target, flush=True)
 
 
 def verify(target):
@@ -19,21 +49,21 @@ def verify(target):
     original = fingerprint(target, tools)
     baseline = read_lock(target)
     marker = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-    for hit in (True, False):
+    for scenario in ("host", "engine", "expired"):
+        hit = scenario == "host"
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for folder in ("ci", "core", ".github/workflows", Path(host).parent):
                 shutil.copytree(folder, root / folder, ignore=shutil.ignore_patterns("__pycache__"))
             with chdir(root):
                 assert fingerprint(target, tools) == original
-                # Both checkouts contain current host edits. They must survive
-                # both restoration paths, including a simultaneous engine edit.
+                # Host edits must survive all restoration paths.
                 edits = [Path(host), Path("core/site_files.cpp")]
                 if target == "windows":
                     edits.append(Path("windows/page_access.hpp"))
                 if target == "android":
                     edits.extend((Path("android/host.cpp"), Path("android/PageService.java")))
-                if not hit:
+                if scenario == "engine":
                     edits.append(Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py"))
                 expected = {}
                 for edit in edits:
@@ -42,12 +72,15 @@ def verify(target):
                     edit.write_bytes(data)
                     expected[edit] = data
                 tag = fingerprint(target, tools)
-                assert (tag == original) == hit, edits
+                assert (tag == original) == (scenario != "engine"), edits
                 names = ", ".join(map(str, edits))
                 print("Testing auto after editing", names, "expected hit", hit, flush=True)
                 output = root / "selection.txt"
-                subprocess.run([sys.executable, "ci/engine_cache.py", "prepare", target, "--mode", "auto"],
-                               env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True, timeout=480)
+                if scenario == "expired":
+                    prepare_after_expiry(target, tag, output)
+                else:
+                    subprocess.run([sys.executable, "ci/engine_cache.py", "prepare", target, "--mode", "auto"],
+                                   env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True, timeout=480)
                 lines = output.read_text(encoding="utf-8").splitlines()
                 assert lines == ["tag=" + tag, "hit=" + str(hit).lower()], (edits, lines)
                 for edit, data in expected.items():
@@ -74,7 +107,8 @@ def verify(target):
                     result = f"Prepared a rebuild from {len(baseline)} verified baseline ZIPs"
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                    print(f"\n- `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
+                    case = "simulated kit expiry" if scenario == "expired" else scenario + " edits"
+                    print(f"\n- {case} · `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
 
 
 if __name__ == "__main__":
