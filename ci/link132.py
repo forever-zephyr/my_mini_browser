@@ -64,6 +64,8 @@ def verify_network(path):
     print("Web Storage cache from boundary-16.obj:", path, flush=True)
     for symbol, index in (("GetCookiesString@RestrictedCookieManagerImpl", 17),
                           ("clientHandshakeMessage@WebSocketHandshake", 18),
+                          ("DidStartLoadingResponseBody@BodyLoaderClient", 19),
+                          ("WillFollowRedirect@BodyLoaderClient", 19),
                           ("attachCookieTransfer@mbnet", 13)):
         if not any(symbol in line and f"boundary-{index}.obj" in line for line in table):
             sys.exit(f"Missing {symbol} from boundary-{index}.obj in {path}")
@@ -88,7 +90,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(19)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(20)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

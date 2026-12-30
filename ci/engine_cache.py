@@ -55,7 +55,7 @@ def files(target):
     paths = [Path("net")]
     if target == "windows":
         combined = Path("combined")
-        paths += [combined / f"boundary-{i}.obj" for i in range(19)]
+        paths += [combined / f"boundary-{i}.obj" for i in range(20)]
         paths += [combined / f"part{i}.lib" for i in range(12)]
         paths += [combined / f"kernel{i}.{suffix}" for i in range(20) for suffix in ("lib", "txt", "network")]
         paths += list(combined.glob("kernel*.defaults"))
