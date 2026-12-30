@@ -1,32 +1,34 @@
 #pragma once
 #include <windows.h>
 #include <aclapi.h>
-#include <sddl.h>
-#include <userenv.h>
-#include <string>
+#include <cstring>
 #include <vector>
-#pragma comment(lib,"userenv.lib")
 
 namespace page_access {
-// Derive a stable, per-user name for the website data ACE. This is a SID
-// calculation only. No AppContainer profile is created or registered.
+// This is a restricting SID, never an account or an AppContainer. Use an
+// application tag in the null authority and the full account identifier to
+// keep this ACE stable across launches and separate between accounts.
 struct StorageSid {
+    alignas(DWORD) BYTE bytes[SECURITY_MAX_SID_SIZE]{};
     PSID value{};
     StorageSid() {
         HANDLE token{};
         if (!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token)) return;
         alignas(TOKEN_USER) BYTE user[sizeof(TOKEN_USER)+SECURITY_MAX_SID_SIZE];
-        DWORD bytes{};
-        BOOL ok=GetTokenInformation(token,TokenUser,user,sizeof(user),&bytes);
+        DWORD size{};
+        BOOL ok=GetTokenInformation(token,TokenUser,user,sizeof(user),&size);
         CloseHandle(token);
-        LPWSTR id{};
-        if (!ok || !ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(user)->User.Sid,&id)) return;
-        auto name=std::wstring(L"MMB.Site.")+id;
-        LocalFree(id);
-        if (FAILED(DeriveAppContainerSidFromAppContainerName(name.c_str(),&value))) value=nullptr;
+        if (!ok) return;
+        auto account=reinterpret_cast<TOKEN_USER*>(user)->User.Sid;
+        DWORD length=GetLengthSid(account);
+        DWORD words=1+length/sizeof(DWORD);
+        SID_IDENTIFIER_AUTHORITY authority=SECURITY_NULL_SID_AUTHORITY;
+        if (words>SID_MAX_SUB_AUTHORITIES || !InitializeSid(bytes,&authority,BYTE(words))) return;
+        *GetSidSubAuthority(bytes,0)=0x4d4d4201; // MMB, format 1
+        std::memcpy(GetSidSubAuthority(bytes,1),account,length);
+        if (IsValidSid(bytes)) value=bytes;
     }
     StorageSid(const StorageSid&)=delete;
-    ~StorageSid() { if (value) FreeSid(value); }
 };
 inline PSID storageSid() {
     static StorageSid sid;

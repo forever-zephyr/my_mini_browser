@@ -12,7 +12,7 @@ def verify_imports(path):
     # Direct imports measured on the native x64 builds. A new DLL needs
     # review even if it happens to be installed on a hosted Windows image.
     allowed = set(("kernel32 user32 advapi32 dbghelp ws2_32 shell32 ole32 psapi gdi32 winmm "
-                   "shlwapi imm32 comdlg32 usp10 crypt32 wldap32 comctl32 userenv").split())
+                   "shlwapi imm32 comdlg32 usp10 crypt32 wldap32 comctl32").split())
     report = subprocess.check_output(["dumpbin", "/dependents", str(path)], text=True, errors="replace")
     imports = set(re.findall(r"^\s*([\w.\-]+)\.dll\s*$", report.lower(), re.MULTILINE))
     print(path, "DLL imports:", sorted(imports), flush=True)
