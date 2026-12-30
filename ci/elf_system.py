@@ -2,6 +2,7 @@
 import re
 from view_defaults import prepare_browser_sources
 from site_data import prepare_keys
+from cookie_adapter import prepare_context
 
 
 def cut(code, start, end, replacement=""):
@@ -13,6 +14,7 @@ def services(root, target, units, changed, patch, *, gui):
     # Android uses the Linux bitmap host inventory, but has a GUI lifecycle.
     changed.update(prepare_browser_sources(root, gui=gui))
     changed.add(prepare_keys(root))
+    changed.update(prepare_context(root))
     base = "base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base/"
     for src in ("rand_util_posix.cc", "files/file_util_posix.cc", "posix/safe_strerror.cc", "log_message.cc",
                 "logging.cc", "strings/cstring_builder.cc", "strings/safe_sprintf_allocator.cc",

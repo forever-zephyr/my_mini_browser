@@ -16,11 +16,13 @@ def prepare(root):
     replace("namespace mbnet {", """#include "net/cookies/canonical_cookie.h"
 #include "net/cookies/cookie_util.h"
 #include "net/cookies/parsed_cookie.h"
+#include "services/network/public/cpp/resource_request.h"
 namespace mbnet {""")
     begin = source.index("static bool domainMatch(")
     end = source.index("void WebCookieJarImpl::setCookiesFromDOM(", begin)
     adapter = Path(__file__).with_name("cookie-adapter.inc").read_text(encoding="ascii")
-    replace(source[begin:end], adapter + "\n")
+    transfer = Path(__file__).with_name("cookie-transfer.inc").read_text(encoding="ascii")
+    replace(source[begin:end], adapter + "\n" + transfer + "\n")
     begin = source.index("    std::string cookieJarFullPath", source.index("void WebCookieJarImpl::setCookiesFromDOM("))
     end = source.index("\n}", begin)
     replace(source[begin:end], """    const auto now = base::Time::Now();
@@ -42,7 +44,7 @@ namespace mbnet {""")
     if (curl_easy_setopt(handle, CURLOPT_SHARE, m_curlShareHandle) == CURLE_OK) {
         WTF::Locker<WTF::RecursiveMutex> lock(*sharedResourceMutex(CURL_LOCK_DATA_COOKIE));
         syncProfile(handle);
-        if (mayUpdateFromScript(handle, *entry, url.ProtocolIs("https")) &&
+        if (mayUpdateCookie(handle, *entry, url.ProtocolIs("https"), false) &&
             curl_easy_setopt(handle, CURLOPT_COOKIELIST, line.c_str()) == CURLE_OK)
             syncProfile(handle);
     }
@@ -77,16 +79,107 @@ namespace mbnet {""")
     source = path.read_bytes().decode("latin1").replace("\r\n", "\n")
     begin = source.index("static std::string getDefaultCookiesFullpath()")
     end = source.index("\n}", begin)
-    replace(source[begin:end], """void syncResponseCookies(CURLSH* share);
+    replace(source[begin:end], """void attachCookieTransfer(CURL*, int, CURLSH*, const ::network::ResourceRequest&);
+int cookieTransferJob(CURL*);
+void receiveCookie(CURL*, const char*, size_t);
+void closeCookieTransfer(CURL*);
 
 static std::string getDefaultCookiesFullpath()
 {
     return {};""")
-    replace("    job->m_hasCallResponse = true;", """    if (totalSize >= 11 && curl_strnequal(ptr, "Set-Cookie:", 11)) {
-        CURLSH* share = job->m_pageNetExtraData ? job->m_pageNetExtraData->getCurlShareHandle() : nullptr;
-        if (!share) share = WebURLLoaderManager::sharedInstance()->getCurlShareHandle();
-        syncResponseCookies(share);
-    }
+    replace("    job->m_hasCallResponse = true;", """    if (totalSize >= 11 && curl_strnequal(ptr, "Set-Cookie:", 11))
+        receiveCookie(job->m_handle, ptr + 11, totalSize - 11);
     job->m_hasCallResponse = true;""")
+    replace("            std::string key = it.name();", """            std::string key = it.name();
+            if (base::EqualsCaseInsensitiveASCII(key, "Cookie") || base::EqualsCaseInsensitiveASCII(key, "Cookie2"))
+                continue;""")
+    replace("    curl_easy_setopt(job->m_handle, CURLOPT_PRIVATE, jobId);\n", "")
+    begin = source.index("    if (info->pageNetExtraData && info->pageNetExtraData->getCurlShareHandle()) {")
+    end = source.index("    curl_easy_setopt(job->m_handle, CURLOPT_DNS_CACHE_TIMEOUT", begin)
+    replace(source[begin:end], """    CURLSH* profile = m_shareCookieJar->getCurlShareHandle();
+    if (info->pageNetExtraData && info->pageNetExtraData->getCurlShareHandle()) {
+        profile = info->pageNetExtraData->getCurlShareHandle();
+        job->m_pageNetExtraData = info->pageNetExtraData;
+    }
+    attachCookieTransfer(job->m_handle, jobId, profile, *job->firstRequest());
+""")
+    end = source.index('\n    if ("GET" == info->method)', source.index("setCookiePath(job->m_handle, cookieJarFullPath);"))
+    begin = source.rindex("\n    {\n", 0, end)
+    if source[begin:end].count("setCookiePath(") != 1:
+        raise ValueError("Review cookie path initialization")
+    replace(source[begin:end], "\n")
+    begin = source.index("        char* info = NULL;\n        CURLcode err = curl_easy_getinfo(handle, CURLINFO_PRIVATE")
+    end = source.index("        DCHECK(jobId > 0);", begin)
+    replace(source[begin:end], "        int jobId = cookieTransferJob(handle);\n")
+    replace("curl_easy_cleanup(job->m_handle);", "closeCookieTransfer(job->m_handle);")
+    replace("    curl_easy_cleanup(handle);", "    closeCookieTransfer(handle);")
+    begin = source.index("        curl_easy_setopt(job->m_handle, CURLOPT_PRIVATE, nullptr);")
+    end = source.index("\n    }", begin)
+    # removeFromCurlOnIoThread has already released the handle.
+    replace(source[begin:end], "")
+    path.write_bytes(source.encode("latin1"))
+
+    # beginNavigation builds a fresh network request instead of using Blink's
+    # subresource conversion. The parent document supplies the ancestor chain.
+    path = root / "content/renderer/WebLocalFrameClientImpl.cpp"
+    source = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+    replace("    request->method = info->url_request.HttpMethod().Utf8();", """    request->method = info->url_request.HttpMethod().Utf8();
+    request->is_outermost_main_frame = frame->IsOutermostMainFrame();
+    if (auto* parent = frame->Parent(); parent && parent->IsWebLocalFrame()) {
+        const auto document = parent->ToWebLocalFrame()->GetDocument();
+        if (!document.IsNull()) request->site_for_cookies = document.SiteForCookies();
+    }""")
     path.write_bytes(source.encode("latin1"))
     return name
+
+
+def prepare_context(root):
+    manager = "content/browser/RestrictedCookieManagerImpl.cpp"
+    handshake = "mbnet/websocket/WebSocketHandshake.cpp"
+    path = root / manager
+    code = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+
+    def guard(method, body):
+        nonlocal code
+        result, function = method.split()
+        marker = f"{result} RestrictedCookieManagerImpl::{function}("
+        if code.count(marker) != 1:
+            raise ValueError("Review cookie method " + method)
+        index = code.index(marker)
+        index = code.index("\n{\n", index) + 3
+        code = code[:index] + body + "\n" + code[index:]
+
+    guard("bool GetCookiesString", """    if (!site_for_cookies.IsFirstPartyWithSchemefulMode((GURL)url, true)) {
+        *out_cookies = WTF::String::FromUTF8("");
+        *out_version = 0;
+        return true;
+    }""")
+    guard("bool SetCookieFromString", """    if (!site_for_cookies.IsFirstPartyWithSchemefulMode((GURL)url, true))
+        return true;""")
+    guard("void GetAllForUrl", """    if (!siteForCookies.IsFirstPartyWithSchemefulMode((GURL)url, true)) {
+        std::move(callback).Run(WTF::Vector<::network::mojom::blink::CookieWithAccessResultPtr>());
+        return;
+    }""")
+    guard("void SetCanonicalCookie", """    if (!site_for_cookies.IsFirstPartyWithSchemefulMode((GURL)url, true) || cookie.IsPartitioned()) {
+        std::move(callback).Run(false);
+        return;
+    }""")
+    if code.count("*out_cookies_enabled = true;") != 1:
+        raise ValueError("Review cookie access reporting")
+    code = code.replace("*out_cookies_enabled = true;",
+                        "*out_cookies_enabled = site_for_cookies.IsFirstPartyWithSchemefulMode((GURL)url, true);")
+    path.write_bytes(code.encode("latin1"))
+    path = root / handshake
+    code = path.read_bytes().decode("latin1").replace("\r\n", "\n")
+    before = "    WebCookieJarImpl* cookieJar = (WebCookieJarImpl*)toCookieJar(window);"
+    if code.count(before) != 1 or code.count("namespace mbnet {") != 1:
+        raise ValueError("Review WebSocket cookie lookup")
+    code = code.replace("namespace mbnet {", """#include "third_party/blink/renderer/core/dom/document.h"
+#include "net/cookies/site_for_cookies.h"
+namespace mbnet {""")
+    code = code.replace(before, """    auto* document = window.document();
+    if (!document || !document->SiteForCookies().IsFirstPartyWithSchemefulMode((GURL)url, true))
+        return {};
+""" + before)
+    path.write_bytes(code.encode("latin1"))
+    return manager, handshake

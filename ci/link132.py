@@ -62,6 +62,12 @@ def verify_network(path):
     if not any("GetCachedArea@StorageNamespace" in line and "boundary-16.obj" in line for line in table):
         sys.exit(f"Missing partitioned Web Storage cache in {path}")
     print("Web Storage cache from boundary-16.obj:", path, flush=True)
+    for symbol, index in (("GetCookiesString@RestrictedCookieManagerImpl", 17),
+                          ("clientHandshakeMessage@WebSocketHandshake", 18),
+                          ("attachCookieTransfer@mbnet", 13)):
+        if not any(symbol in line and f"boundary-{index}.obj" in line for line in table):
+            sys.exit(f"Missing {symbol} from boundary-{index}.obj in {path}")
+        print("Cookie context", symbol, index, path, flush=True)
     if path.name == "MyMiniBrowser.exe":
         if not any(" mmbPageTrust " in line and "boundary-3.obj" in line for line in table):
             sys.exit("Missing page CA bundle transfer")
@@ -82,7 +88,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(17)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(19)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

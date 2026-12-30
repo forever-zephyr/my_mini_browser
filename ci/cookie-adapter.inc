@@ -10,18 +10,6 @@ static void syncProfile(CURL* handle)
     profileSync(handle);
 }
 
-// Response headers arrive while curl owns the network handle. Read the
-// shared jar through a different, idle handle before notifying the page.
-void syncResponseCookies(CURLSH* share)
-{
-    if (!profileSync || !share) return;
-    CURL* reader = curl_easy_init();
-    if (!reader) return;
-    if (curl_easy_setopt(reader, CURLOPT_SHARE, share) == CURLE_OK)
-        syncProfile(reader);
-    curl_easy_cleanup(reader);
-}
-
 static std::string formatForCurl(const ::net::CanonicalCookie& entry, base::Time now)
 {
     // Zero means "until the end of the session" in the Netscape format.
@@ -30,7 +18,8 @@ static std::string formatForCurl(const ::net::CanonicalCookie& entry, base::Time
     if (entry.IsPersistent())
         expires = entry.ExpiryDate() <= now ? 1 : entry.ExpiryDate().ToTimeT();
     const std::string fields[] = {
-        entry.Domain(), entry.IsDomainCookie() ? "TRUE" : "FALSE", entry.Path(),
+        (entry.IsHttpOnly() ? "#HttpOnly_" : "") + entry.Domain(),
+        entry.IsDomainCookie() ? "TRUE" : "FALSE", entry.Path(),
         entry.SecureAttribute() ? "TRUE" : "FALSE", base::NumberToString(expires),
         entry.Name(), entry.Value()
     };
@@ -69,7 +58,7 @@ struct CurlCookieFields {
     }
 };
 
-static bool mayUpdateFromScript(CURL* handle, const ::net::CanonicalCookie& entry, bool https)
+static bool mayUpdateCookie(CURL* handle, const ::net::CanonicalCookie& entry, bool https, bool fromHTTP)
 {
     // CURLOPT_COOKIELIST imports records directly. Preserve existing HTTP-only
     // settings and settings that require HTTPS when updating via the DOM.
@@ -80,7 +69,7 @@ static bool mayUpdateFromScript(CURL* handle, const ::net::CanonicalCookie& entr
     for (const curl_slist* item = list; item; item = item->next) {
         const char* line = item->data;
         CurlCookieFields existing;
-        if (existing.read(line) && (existing.httpOnly || (existing.secure && !https)) &&
+        if (existing.read(line) && ((existing.httpOnly && !fromHTTP) || (existing.secure && !https)) &&
             existing.domain == entry.Domain() && existing.path == entry.Path() && existing.name == entry.Name()) {
             allowed = false;
             break;
