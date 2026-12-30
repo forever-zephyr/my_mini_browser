@@ -68,6 +68,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[三端复核 52669425129](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669425129)核对 Windows `641499a`、Linux 和 Android `a1f4cde` 的 ZIP 和程序摘要、APK 中的三份文件、两端 ELF 符号、76 份清单、118 份文本及 41 份去重声明。Windows 链接映射另由 GUI 构建核对。复核材料和再分发前需确认的组件见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-30　Windows [`641499a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668334343) 将页面进程降到低完整性。宿主核对并嵌入网页控件，标签栏快捷键在宿主执行。独立测试确认页面可以写网站目录，不能改写普通测试配置或附件。[压缩包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52668988360)验证四个实际页面进程、恢复、文件保存和公开网页。[旧偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669003612)及[网站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52669014087)验证重启升级与拒绝异常锁文件。仍需收紧[文件读取和网络权限](README.md#windows-原型)，实测焦点在网页时的键盘操作。
 - 2026-12-30　`a1f4cde` 将持久 Cookie 移到当前用户或配置目录，保留原程序目录中的旧文件。[回环阅读页](README.md#保存和清除持久-cookie)在 Linux 通过 22 次访问检查，Windows 与 Android 14 模拟器各通过 14 次。覆盖 HTTP 和脚本写入、重启和清除，Linux 另验目录隔离、并发合并和自然到期。用例使用虚构的阅读偏好，未测试真实登录。
 - 2026-12-30　[三端复核 52663964028](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52663964028)核对 Windows `0109750`、Linux 和 Android `a1f4cde` 的文件及 ZIP 摘要、76 份清单、118 份文本和 41 份去重首段声明。Windows GUI 链接映射和两份 ELF 符号表均确认包含 `mmbCookieProfile`。复核材料与剩余许可工作见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
