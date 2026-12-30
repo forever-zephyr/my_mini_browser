@@ -34,8 +34,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。Linux 已验证两个进程同时占用剩余配额时只有一次写入成功，另一进程报告警告。Windows 和 Android 已验证同站不同端口的嵌入页分步补写，也验证了两个同源标签争用配额。第三页读到先保存的一项，原页面释放空间后，另一页自动补写。长时间并发编辑仍待验证。
 - **跨站嵌入页存储分区 · implemented**　[内核适配](ci/site_data.py)在 Blink 查找缓存前按顶层网站和祖先链选择存储区。[三端验证](README.md#跨站嵌入页存储分区)覆盖两个网站嵌入同一来源、跨站嵌套、同站换端口、重开与清理。界面清理时，页面只检查各自的文件。Linux 另验父子域和 HTTP、HTTPS 区分。Storage Access API 授权行为未验证。
 - **嵌入页跨标签更新 · implemented**　[Windows 和 Android](README.md#嵌入页跨标签更新) 在同一嵌入分区的文件提交后通知其他标签。Windows 也支持跨窗口更新。四页测试覆盖双向编辑、删除、清空、会话隔离和重启读回。直接访问同一组件及从其他网站嵌入时都没有收到无关事件。快速写入可能合并，通知积压时可能需要刷新。
-- **网站数据保存失败提示 · implemented**　[存储后端](ci/site-data.inc)按页面进程统计未能提交的存储区，保留待补写内容。Windows 和 Android 在标题和标签中提醒，Linux 输出带时间戳的警告。三端已通过[配额边界、写入失败和恢复测试](README.md#网站数据未保存)，仅 Linux 验证了实际空间不足。
+- **网站数据保存失败提示 · implemented**　[存储后端](ci/site-data.inc)按页面进程统计未能提交的存储区，保留待补写内容。Windows 和 Android 在标题和标签中提醒，Linux 输出带时间戳的警告。三端已通过[配额边界、写入失败和恢复测试](README.md#网站数据未保存)，Linux 和 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358) 还在容量受限的独立卷上验证了空间不足时保留旧稿和清理临时文件。
 - **手动重试保存 · implemented**　[Windows 菜单](windows/settings.inc)和 [Android 菜单](android/Browser.java)在所选标签有待写数据时提供重试。命令送达前核对页面进程或标签身份。[存储后端](ci/site-data.inc)在 Blink 线程用弱引用逐项补写，失败时保留提示和内容，成功后通知其他同源标签。已验证文件不可写、恢复后重试、嵌入页和重启读回。网页进程退出后无法补写。
+- **关闭前保护网页草稿 · implemented**　[Windows](windows/tabs.inc) 与 [Android](android/Pages.java) 检查还可重试的 `localStorage` 修改，关闭时检查当前标签，退出时包含后台页。可取消、保持页面重试，或明确放弃。若确认期间另一个标签开始报告写入失败，旧确认失效。[两端测试](README.md#网站数据未保存)核对保存失败、恢复后补写、重启和明确放弃。普通表单和系统强制结束不在保护范围内。
 - **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
@@ -83,11 +84,13 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 POST 重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Windows 和 Android 磁盘写满及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 POST 重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 存储空间不足及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Windows NTFS 空间不足测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358)在新建的 128 MiB 虚拟盘上验证了写入失败、旧文件不变、原页重试和重启读回。测试只调整临时卷的挂载权限，应用沿用原页面权限。
+- 2026-12-31　`341cbe6` 在[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52792838335) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791039343) 验证了关闭确认及两页同时重试。[内核复用](README.md#内核缓存实测)沿用 `c980909` 的链接输入。[开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791692607)与[安装版本 1 到 2 的覆盖测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791710292)通过。
 - 2026-12-31　`7533281` 将 Android 安装版本号改为 2，新版通过 [10 组应用回归](README.md#010-dev-开发包)。[复核 52786936893](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786936893)核对新版 APK、源码、清单和签名前的输入记录。与前一批相比，DEX 和原生库摘要不变。[升级测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786517789)完成 8 次请求，验证 `240c1e2` 的持久偏好按 Strict 迁移、网页草稿编辑后重启读回、导出配置不含网站数据，以及签名冲突和降级时保留现有安装。
 - 2026-12-30　`7c46b5e` 增加[三端 OCI 故障切换测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52783900502)。固定链接包、关闭发布时，验证连接被拒绝后的严格停止和自动回退。三份链接包、84 份原始 ZIP 均从 Actions 恢复并核对成功。
 - 2026-12-30　`c980909` 修复了[跨站进入后连续刷新和跳转后刷新](README.md#刷新前进后退与重新访问)多发 Strict 偏好的问题。Windows、Linux 和 Android 14 模拟器分别通过 [8、9 和 10 组应用回归](README.md#010-dev-开发包)。[复核 52782188179](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52782188179)核对三端包、APK 成员、导航符号、76 份编译清单、118 份文本和 41 份去重声明。

@@ -34,6 +34,12 @@ Windows 和 Android 来自 `341cbe6`，在关闭标签和退出时会提醒用�
 | `mmb` | 34,068,600 | `34fde191b4df7fa434192f652101b934bda07e95305707404ae0a4d82ecc8c4b` |
 | `MiniBrowser-dev.apk` | 95,875,592 | `cf7804710c7b43eb2b33e08e1f5b5bf2777a75475b17064e44d9b535b24ddb04` |
 
+#### 开发包 `341cbe6` 的验证记录
+
+- Windows x64 的 GUI 由 71,878,656 字节压至 28,582,400 字节。压缩后通过[关闭和退出保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52792838335)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791053411)、[配额与重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791012650)、[NTFS 空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358)、[多标签争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791032739)、[窗口交互与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791121580)。
+- Android 的[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790482039)和[ARM64 独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844/job/163403038073)通过检查。Android 14 模拟器通过[关闭和退出保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791039343)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790968293)、[配额与重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790930991)、[多标签争用](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790949977)、[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791101224)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791139968)、[页面进程恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791163254)、[覆盖安装](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791710292)。进程恢复测试首次运行在安装前遇到模拟器内存不足，同一 APK 在新模拟器通过。真机仍待验证。
+- [开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791692607)检查了上表的 ZIP、可执行文件和 APK 摘要。Android 的原生库与 `7533281` 相同，DEX 新增了关闭和退出选项。详见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
+
 #### Android 开发包 `7533281` 的验证记录
 
 [Android 宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785259729)和[重链后的 ARM64 独立程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785276148/job/163384889929)通过检查。Android 14 模拟器通过[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785788551)、[页内历史](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785910050)、[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785826399)、[顶层导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786216128)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785895515)、[持久偏好与按范围清理](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785747356)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785765715)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785807479)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785924160)。[WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52785943659) 使用带临时证书的副本。[覆盖安装](#android-覆盖安装与数据保留)使用临时重签的两个版本，真机仍待验证。
@@ -224,6 +230,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 #### 内核缓存实测
 
+`341cbe6` 修改了 Windows 窗口和 Android 界面。用 `cache_mode=auto` 构建时，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790494298) 从运行 `52779595049` 复用链接包，用时 2 分 10 秒。[Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52790516844) 从运行 `52779576443` 复用链接包，用时 1 分 49 秒。两次均使用 Actions 归档，重新编译应用并执行平台检查。计时包含作业间隔，不含首次排队。
+
 提交 `74ec597` 固定了开发包 `c980909` 的三份链接包记录。[临时 OCI 仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781651093)先核对构建来源，再上传 84 份基线文件和三份链接包。禁用恢复代码对 Actions 归档的读取后，三端均能凭 Git 中的记录拉回原包并解压。链接包大小分别为 Windows 277,446,853 字节、Linux 168,167,996 字节和 Android 185,866,760 字节。 这三份链接包的 Actions 副本预计在北京时间 2027-01-13 23:24 至 23:26 到期。Git 中的校验记录只保存元数据。
 
 关闭 `publish` 并选择 `pinned` 时，还会执行[仓库不可达测试](tests/kernel_fallback.py)。[三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52783900502)让 ORAS 连接一个拒绝请求的回环端口。对于已固定的链接包和基线，`hub` 均在查询 Actions 前停止。`auto` 则从空目录开始，分别从 Actions 下载并验证匹配的链接包和基线归档，合计三份链接包及 84 份原始 ZIP。日志中这一步的 `connection refused` 是预期现象。
@@ -364,6 +372,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 这项保护只覆盖页面进程已报告且还能重试的修改。“曾有网站数据未保存”是历史提示，不会阻止关闭。刷新、跳转到其他网页、操作系统回收进程或断电仍有可能丢失内容。
 
+在桌面兼容性工作流中选择 Windows，或使用 Android 模拟器工作流，两者均选择 `suite=closeguard`，可用[回环网页](tests/storage_limits.py)复测。[旧 Windows 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52789972386)和[旧 Android 包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52789954865)在显示未保存提示后仍可直接关闭标签。[新版 Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52792838335) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791039343) 验证了取消、写入条件未恢复时重试、后台页阻止退出，以及确认期间新增待保存标签。恢复写入后一并重试，重启时读回两页各自的修改。再次阻止写入并明确放弃，重开仍能读到此前保存的内容。
+
 - Windows 在窗口和标签标题中显示提示。Android 在页面标题和标签列表中显示，并将有待保存数据的页面排除在“释放内存”之外。每个页面进程分别统计失败的存储区，所有待写入更改都提交成功后，当前未保存提示才会消失。
 - [存储区](ci/site-data.inc)在销毁时会再尝试提交。若仍失败，数据可能丢失，仍在运行的本标签进程会显示“曾有网站数据未保存”。关闭标签、强制退出或系统结束进程后无法依靠该提示恢复内容。
 - Linux 在网页进程结束前检查保存状态。若仍有失败，在标准错误输出一条带时间戳的 `[mmb] Warning: website data not saved`。已提取的标题或正文仍写入标准输出。导航和提取成功时退出码仍为 0。需要确认持久化的脚本应另行检查警告并重新读回。
@@ -388,7 +398,9 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在 Windows 桌面兼容性和 Android 模拟器工作流中选择 `suite=contention`，用[三个同源标签](tests/storage_contention.py)验证并发写入。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52737096234) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52736561750)都通过了测试。两个标签同时写入不同键，各自尝试用完最后六个 UTF-16 码元。第三个标签读到其中一项，只有未能保存的标签显示警告。已保存的标签释放空间后，另一标签收到更新并自动补写，无需再次编辑。两页收到对方的存储事件，重启后两项修改均可读回。
 
-只有 Linux 测试实际用尽了临时文件系统的可写空间。Windows 和 Android 的整盘写满、跨站分区、断电和长时间并发编辑仍待验证。
+Windows 桌面兼容性工作流另可选择 `suite=diskfull`。[Windows 实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52795658358)在 128 MiB 的[一次性 NTFS 虚拟盘](tests/windows_diskfull.ps1)上只留 4,034,560 字节，尝试用 6,291,476 字节的新文件替换旧稿。首次保存和从退出对话框重试都失败，旧文件逐字节不变，目录没有残留临时文件。释放空间后原页面补写成功，重新启动再读回全部内容。
+
+[挂载时的设备权限](https://learn.microsoft.com/windows-server/administration/windows-commands/attach-vdisk)与 NTFS 文件权限分别生效。测试卷只向系统、管理员和当前登录会话开放。测试在预留空间前先用[浏览器页面启动器](tests/windows_volume.cpp)在普通目录和挂载目录分别验证锁定、写入、改名和删除。测试不会更改浏览器的权限。Android 实际空间不足、断电及长时间并发编辑仍待验证。
 
 ### 网站阅读偏好
 
@@ -756,7 +768,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
 
-[Android 14 模拟器实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786517789)使用[回环阅读页](tests/android_upgrade.py)核对了 8 次请求。不同签名的新版被拒绝后，旧版仍能读到原稿。同一测试证书的新版覆盖安装后，应用 UID 和首次安装时间不变，主页、书签、125% 缩放和中文草稿均保留，页面会话数据已清除。旧版持久偏好在跨站链接中按 Strict 处理，新写入的 Lax 偏好正常发送。降级被拒绝后，重启仍能读到编辑后的草稿。系统文件选择器导出的配置逐字节匹配预期。此次未使用固定签名密钥，工作流未上传测试 APK。
+[Android 14 模拟器实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52791710292)使用[回环阅读页](tests/android_upgrade.py)核对了 8 次请求。不同签名的新版被拒绝后，旧版仍能读到原稿。同一测试证书的新版覆盖安装后，应用 UID 和首次安装时间不变，主页、书签、125% 缩放和中文草稿均保留，页面会话数据已清除。旧版持久偏好在跨站链接中按 Strict 处理，新写入的 Lax 偏好正常发送。降级被拒绝后，重启仍能读到编辑后的草稿。系统文件选择器导出的配置逐字节匹配预期。此次未使用固定签名密钥，工作流未上传测试 APK。
 
 ### Android WebDAV 同步
 
