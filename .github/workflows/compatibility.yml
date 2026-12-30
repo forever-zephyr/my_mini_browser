@@ -71,6 +71,11 @@ jobs:
       - name: Render an application with modules, canvas, history and JSON requests
         if: matrix.suite == 'webapp'
         run: python3 tests/webapp.py ./mmb
+      - name: Check page socket policy and refusal when filters are unavailable
+        if: matrix.suite == 'webapp'
+        run: |
+          clang++ -std=c++20 -Wall -Wextra tests/linux_no_filter.cpp -o no-filter
+          python3 tests/linux_network.py ./mmb ./no-filter
       - name: Verify Web Storage after normal and immediate CLI exits
         if: matrix.suite == 'storage'
         run: python3 tests/site_data.py ./mmb
@@ -85,6 +90,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends gdb
           fi
           python3 tests/realtime.py ./mmb
+          python3 tests/realtime.py ./mmb --tcp-only
       - name: Check two clients against a TLS Apache DAV filesystem
         if: matrix.suite == 'apache'
         run: |

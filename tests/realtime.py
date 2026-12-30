@@ -160,9 +160,11 @@ if __name__ == '__main__':
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(cert, key)
         for context in (None, tls):
-            with site(context) as (_, url):
+            with site(context) as (port, url):
                 env = dict(os.environ, MMB_CA_FILE=str(cert), XDG_CONFIG_HOME=temp, LOCALAPPDATA=temp)
                 args = ['--check-http'] if windows else ['-d', '--title', '--timeout', '12', '--wait-ms', '3000']
+                if not windows and '--tcp-only' in sys.argv[2:]:
+                    args.extend(['--tcp-only', '--allow-tcp-port', str(port)])
                 log = Path(temp) / 'gui-check.log'
                 if windows:
                     log.unlink(missing_ok=True)

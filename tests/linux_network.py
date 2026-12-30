@@ -86,6 +86,19 @@ with TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0), Site) a
         visit(first_url+"/fetch", (a, b), b"Fetch-42", tcp_only=True)
         assert other.visits == ["/title", "/value"]
         print("TCP-only direct navigation, redirect and Fetch verified with and without a port list", flush=True)
+        if len(sys.argv) == 3:
+            first.visits.clear()
+            launcher = Path(sys.argv[2]).resolve()
+            for flags in ([], ["--tcp-only"]):
+                result = run([launcher, app, "--title", *flags, first_url+"/title"], cwd=temp,
+                             env=dict(os.environ, XDG_CONFIG_HOME=temp), capture_output=True, timeout=12)
+                if not flags:
+                    assert result.returncode == 0 and result.stdout == b"Direct-42\n", result
+                else:
+                    assert result.returncode == 2 and not result.stdout, result
+                    assert b"Cannot install --tcp-only" in result.stderr and b"Loading page" not in result.stderr, result
+                assert first.visits == ["/title"], first.visits
+            print("Denied filter installation stopped TCP-only before HTTP without changing default browsing")
     finally:
         first.shutdown()
         other.shutdown()
