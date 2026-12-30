@@ -8,6 +8,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器用同一临时证书覆盖安装两个真实构建，验证保留主页、缩放、书签、持久偏好和网页草稿。核对签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
+
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
 - **刷新与页面重开 · implemented**　[导航适配](ci/cookie_adapter.py)在提交顶层文档时记录此前是否跨站。原生刷新保留该判定，脚本刷新和地址栏重新访问各自判断。[回归](tests/cookie_history.py)在 Windows、Android 14 模拟器各检查 19 次请求，Linux 用三个进程检查 9 次。重开后只读到持久偏好。
 
@@ -82,9 +85,10 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 POST 重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Windows 和 Android 磁盘写满及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
-3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
+3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　`7533281` 将 Android 安装版本号改为 2，新版通过 [10 组应用回归](README.md#010-dev-开发包)。[复核 52786936893](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786936893)核对新版 APK、源码、清单和签名前的输入记录。与前一批相比，DEX 和原生库摘要不变。[升级测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52786517789)完成 8 次请求，验证 `240c1e2` 的持久偏好按 Strict 迁移、网页草稿编辑后重启读回、导出配置不含网站数据，以及签名冲突和降级时保留现有安装。
 - 2026-12-30　`7c46b5e` 增加[三端 OCI 故障切换测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52783900502)。固定链接包、关闭发布时，验证连接被拒绝后的严格停止和自动回退。三份链接包、84 份原始 ZIP 均从 Actions 恢复并核对成功。
 - 2026-12-30　`c980909` 修复了[跨站进入后连续刷新和跳转后刷新](README.md#刷新前进后退与重新访问)多发 Strict 偏好的问题。Windows、Linux 和 Android 14 模拟器分别通过 [8、9 和 10 组应用回归](README.md#010-dev-开发包)。[复核 52782188179](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52782188179)核对三端包、APK 成员、导航符号、76 份编译清单、118 份文本和 41 份去重声明。
 - 2026-12-30　`74ec597` 固定[本批链接输入](ci/inputs/)。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781651093)在禁用归档读取后恢复了三端链接包。另用 [Actions 归档重链](README.md#内核缓存实测)，Windows、Linux、Android 分别节省 3 分 38 秒、2 分 17 秒、2 分 17 秒。没有向 Docker Hub 上传。
