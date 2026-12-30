@@ -140,12 +140,12 @@ void MB_CALL_TYPE title(mbWebView source, void*, const utf8* value) {
             mbPostToUiThreadDelay([](mbWebView,void*) {
                 // A new document inherits the 125% profile, not the pinch.
                 mbLoadHtmlWithBaseUrl(active,R"HTML(<!doctype html><script>
-                    const v=visualViewport;
+                    const v=visualViewport, initialScale=v.scale;
                     v.onscroll=v.onresize=()=>document.title='Next-'+
-                      [v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop].map(Math.round).join('-');
+                      [initialScale*1000,v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop].map(Math.round).join('-');
                     v.onresize();</script>)HTML","https://example.org/next");
             },nullptr,150);
-        } else if (phase==8 && !std::strcmp(value,"Next-1000-480-320-0-0")) {
+        } else if (phase==8 && !std::strcmp(value,"Next-1000-1000-480-320-0-0")) {
             title_ok=true;
             mbExitMessageLoop();
         }

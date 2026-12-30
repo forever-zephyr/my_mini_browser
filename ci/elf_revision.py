@@ -99,6 +99,22 @@ def revise(root, target, units, *, android):
                 raise RuntimeError("Review Android layout zoom and navigation")
             return code[:start] + body.replace(device, "webWiew->SetZoomFactorOverride(") + code[end:]
         patch("content/browser/MbWebview.cpp", layout_zoom)
+        # The first inline script can read the previous document's pinch
+        # scale until layout resolves the pending page scale constraints.
+        # Follow Width()/Height() on a pending reset only. Do not force a
+        # scale of one or clear history state for same-document navigation.
+        def viewport_scale(code):
+            marker = "double VisualViewport::ScaleForVisualViewport() const\n{\n    return Scale();"
+            if code.count(marker) != 1:
+                raise RuntimeError("Review visual viewport scale exposed to scripts")
+            return code.replace(marker, """double VisualViewport::ScaleForVisualViewport() const
+{
+    if (IsActiveViewport() && GetPage().GetPageScaleConstraintsSet().NeedsReset()) {
+        if (Document* document = LocalMainFrame().GetDocument())
+            document->UpdateStyleAndLayout(DocumentUpdateReason::kJavaScript);
+    }
+    return Scale();""")
+        patch("third_party/blink/renderer/core/frame/visual_viewport.cc", viewport_scale)
         editing = Path(__file__).with_name("android-editing.inc").read_text(encoding="ascii")
         # Route touch displacements through the existing per-view UI entry.
         # The high word of the 64-bit argument distinguishes this from a

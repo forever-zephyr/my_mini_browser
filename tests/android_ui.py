@@ -148,11 +148,12 @@ class Page(BaseHTTPRequestHandler):
                 #hit{position:absolute;left:47vw;top:50vh;width:5vw;height:6vh;background:#df4422}
               </style><div id="hit"></div>
               <script>
-                const v=window.visualViewport;
+                const v=window.visualViewport, initialScale=v.scale;
                 let taps=0,hits=0,timer;
                 function report(){
-                  document.title='Lens-'+[v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop,taps,hits]
-                    .map(Math.round).join('-');
+                  const state=[v.scale*1000,v.width,v.height,v.pageLeft,v.pageTop,taps,hits];
+                  if(location.search)state.push(initialScale*1000);
+                  document.title=(location.search?'NextLens-':'Lens-')+state.map(Math.round).join('-');
                 }
                 function moved(){
                   document.title='Changing';
@@ -391,10 +392,12 @@ def pinch_page(server):
     url = 'http://127.0.0.1:8765/pinch'
     visit(url)
 
-    def read(label):
-        title = find('·  Lens-', 35).get('text')
-        state = tuple(map(int, title.split('Lens-', 1)[1].split('-')))
-        print(label, 'scale/1000, width, height, left, top, taps, hits:', state, flush=True)
+    def read(label, *, next_document=False):
+        marker = 'NextLens-' if next_document else 'Lens-'
+        title = find('·  '+marker, 35).get('text')
+        state = tuple(map(int, title.split(marker, 1)[1].split('-')))
+        fields = 'scale/1000, width, height, left, top, taps, hits'
+        print(label, fields+(', initial scale/1000' if next_document else ''), state, flush=True)
         return state
 
     initial = read('Original')
@@ -470,8 +473,8 @@ def pinch_page(server):
     assert abs(moved[4]-layout[2]*(y-start-dy)/(2*height)) < 4, moved
     assert abs(moved[0]-2000) < 30 and moved[5:] == (1, 1), moved
     visit(url+'?next')
-    fresh = read('New document')
-    assert fresh == (*layout[:3], 0, 0, 0, 0) and server.pinch_visits == 3, fresh
+    fresh = read('New document', next_document=True)
+    assert fresh == (*layout[:3], 0, 0, 0, 0, 1000) and server.pinch_visits == 3, fresh
     print('Pinch focus, rendered target, hit test, tab isolation, panning and reset verified', flush=True)
 
 
