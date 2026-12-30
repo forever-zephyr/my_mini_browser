@@ -20,6 +20,8 @@ extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
+using HeapReport = void (*)(bool, bool, size_t, size_t, size_t, size_t, int64_t);
+extern "C" void mmbTrimHiddenHeap(mbWebView, bool, HeapReport);
 
 // Each bound page service owns one view for its entire lifetime. Only the
 // Activity handles profiles and combines the committed navigation lists.
@@ -107,6 +109,12 @@ bool createTab() {
     return true;
 }
 struct Command { int kind, x, y, value; std::string text; };
+void reportHeap(bool pressure, bool collected, size_t used, size_t remaining,
+                size_t committed, size_t retained, int64_t micros) {
+    __android_log_print(ANDROID_LOG_INFO,"MiniBrowser",
+        "Hidden V8 heap pressure=%d collected=%d used=%zu/%zu physical=%zu/%zu us=%lld",
+        pressure, collected, used, remaining, committed, retained, static_cast<long long>(micros));
+}
 void MB_CALL_TYPE execute(void* ptr, void*) {
     // Only this page's MiniBlink UI thread owns the current scroll sequence.
     static bool scrolling=false,pinching=false;
@@ -124,6 +132,9 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         pinching=false;
     }
     switch (kind) {
+    case 21:
+        if (detached) mmbTrimHiddenHeap(view,x!=0,value?reportHeap:nullptr);
+        break;
     case 20:
         if (detached) {
             auto sizes=page.frames.compact();

@@ -100,7 +100,8 @@ def revise(root, target, units, *, android):
             if body.count(device) != 2:
                 raise RuntimeError("Review Android layout zoom and navigation")
             return code[:start] + body.replace(device, "webWiew->SetZoomFactorOverride(") + code[end:]
-        patch("content/browser/MbWebview.cpp", layout_zoom)
+        heap = Path(__file__).with_name("android-heap.inc").read_text(encoding="ascii")
+        patch("content/browser/MbWebview.cpp", lambda code: layout_zoom(code) + "\n" + heap)
         # The first inline script can read the previous document's pinch
         # scale until layout resolves the pending page scale constraints.
         # Follow Width()/Height() on a pending reset only. Do not force a

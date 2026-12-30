@@ -20,13 +20,30 @@ public class PageService extends Service {
     // A new Service instance can be created in the same Linux process.
     // MiniBlink can be started only once there, even if the host restarts.
     private static boolean engineStarted;
-    private boolean foreground,stopping;
+    private boolean foreground,hidden,stopping;
     // Ignore brief detaches during rotation or fast tab switches. The
     // compression itself runs on the engine queue, away from both loopers.
     private final Runnable compact=()->{
         if (!stopping && !foreground)
             Browser.dispatch(20,0,0,android.util.Log.isLoggable("MiniBrowserFrames",android.util.Log.DEBUG)?1:0,null);
     };
+    // A paused Activity can still be visible. Only an explicit document
+    // visibility change starts the timer, never a surface detach alone.
+    private final Runnable idleHeap=()->trimHeap(false);
+    private void trimHeap(boolean pressure) {
+        if (stopping || foreground || !hidden || host==null) return;
+        ui.removeCallbacks(idleHeap);
+        Browser.dispatch(21,pressure?1:0,0,
+            android.util.Log.isLoggable("MiniBrowserHeap",android.util.Log.DEBUG)?1:0,null);
+    }
+
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // UI_HIDDEN by itself is a visibility change, not memory pressure.
+        // Android 14+ no longer issues the legacy RUNNING_* levels.
+        if (level>=TRIM_MEMORY_BACKGROUND || (level>=TRIM_MEMORY_RUNNING_LOW && level<TRIM_MEMORY_UI_HIDDEN))
+            trimHeap(true);
+    }
 
     @Override public IBinder onBind(Intent intent) { return inbox.getBinder(); }
 
@@ -40,6 +57,7 @@ public class PageService extends Service {
         if (host!=null) {
             ui.removeCallbacks(pump);
             ui.removeCallbacks(compact);
+            ui.removeCallbacks(idleHeap);
             Browser.dispatch(15,0,0,0,null);
             ui.postDelayed(this::terminate,1500);
         }
@@ -90,7 +108,10 @@ public class PageService extends Service {
             } catch (IOException e) { terminate(); }
             break;
         case VISIBILITY:
+            hidden=msg.arg1==0;
             Browser.dispatch(17,msg.arg1,0,0,null);
+            ui.removeCallbacks(idleHeap);
+            if (hidden) ui.postDelayed(idleHeap,15000);
             break;
         case HIDE:
             foreground=false;
