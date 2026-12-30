@@ -11,6 +11,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
 - **系统选择文件上传 · implemented**　[内核适配](ci/file_picker.py)只接受用户在顶层 HTTP(S) 页面发起的选择。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 向原标签传递文件名和数据，上限为 16 个文件、合计 16 MiB。[两端回归](README.md#从系统选择文件上传)验证了单选、多选、取消、超限、控件被替换和页面跳转。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838104592)还验证了在系统选择器中转至横屏选取 16 MiB，恢复竖屏后重选。暂不支持目录、拍照和按 `accept` 筛选。
 - **Windows 后台读取上传文件 · implemented**　[读取线程](windows/upload.inc)分块读取所选文件并在后台准备匿名映射。用户可取消，超过 30 秒自动放弃。切换标签和导航会使旧结果失效。[字节锁回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)核对了 16 MiB 上限、取消后保留原选择、重新选择和退出。网络共享与失去响应的存储驱动仍待验证。
+- **Android 后台读取上传文件 · in progress**　[安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)将用户选择的文件交给[单独的读取线程](android/Pages.java)。读取可手动取消，30 秒超时，不占用配置和 WebDAV 的线程。[慢速文档测试](tests/android_documents.py)通过独立的系统文档服务检查暂停、截断和重试。
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
@@ -97,6 +98,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Android 安装版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52839759625)复用 `52829519679` 的内核，重新链接应用。[三端缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52840652483)每个平台通过 10 项检查和 46 项文件改动测试，新增的文档服务不改变内核指纹。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838526066)通过，Windows 使用 `f5b7a2a`。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838292513) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838104592)共用测试服务，均已核对 16 MiB 上传和重新选择后的 65,539 字节。
 - 2026-12-31　[Windows 开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837428129)更新至 `f5b7a2a`，复用了系统文件选择的内核。新增读取进度提示和取消按钮，压缩后通过[慢速读取与上传](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)。
 - 2026-12-31　[缓存预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836017625)每个平台通过 10 项检查和 40 项文件改动测试。用离线响应验证目标仓库的账号、名称及私有状态。[默认读取和故障回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52836032827)使用真实 Actions 归档和临时 OCI 仓库，未连接 Docker Hub。
