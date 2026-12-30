@@ -21,7 +21,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 手动休眠 · implemented**　[标签管理](android/Pages.java)和[原生界面](android/Browser.java)允许用户确认释放后台网页的进程。保留标签、标题和地址，未保存的表单、脚本状态和页内历史会丢失。确认时跳过已换地址、加载中、有附件待处理或网站数据待补写的标签。选回后需要手动重新访问。模拟器已验证，真机内存和恢复耗时待测。
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
 - **Android 多页资源 · in progress**　[页面服务](android/PageService.java)断开画面 1 秒后尝试[压缩最后一帧](README.md#android-后台位图压缩)，保留页面进程，不写入文件。`suite=frames` 核对双页像素和交互，`suite=frameheap` 在临时副本的同一组进程中比较压缩前后的原生堆分配。文档持续隐藏 15 秒后，按 V8 已用堆或外部内存的 16 MiB 阈值[回收脚本内存](README.md#android-后台脚本内存)。`suite=pageheap` 核对前台保护、隐藏页压力回收、快速切回和按 Home 键后的应用恢复。`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量长期占用、内存压力下的行为和切回延迟。
-- **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。第三方嵌入和多个页面同时写满配额的行为仍待验证。
+- **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。Linux 已验证两个进程同时占用剩余配额时只有一次写入成功，另一进程报告警告。Windows 和 Android 已验证同站不同端口的嵌入页分步补写，同源多页争用配额及跨站分区仍待验证。
 - **网站数据保存失败提示 · implemented**　[存储后端](ci/site-data.inc)按页面进程统计未能提交的存储区，保留待补写内容。Windows 和 Android 在标题和标签中提醒，Linux 输出带时间戳的警告。三端已通过[配额边界、写入失败和恢复测试](README.md#网站数据未保存)，仅 Linux 验证了实际空间不足。
 - **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
@@ -70,11 +70,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区、Windows 和 Android 磁盘写满及多页同时接近配额时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 Cookie 的跨站规则、缓存、第三方分区、Windows 和 Android 磁盘写满及这两端同源多页争用剩余配额时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733279753) 和 [Android 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52733294161)在主页面已补写、嵌入页仍未保存时继续显示提醒。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52734276770)验证两进程写满同一来源配额后，保留已提交数据，释放配额并重新写入后能读回两项修改。[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52732851326)核对了 `92f3541` 的开发包、链接符号、76 份编译清单、118 份文本和 41 份去重的首段声明。
 - 2026-12-30　`92f3541` 在三端通过 [10 MiB 配额和保存失败回归](README.md#网站数据未保存)。Linux 在只剩 3 MiB 空间时保留旧文件，恢复空间后写入并读回超过 6 MiB 的文件。Windows 和 Android 模拟器验证同页继续编辑可补写，重启读回两次修改。Android 还验证未保存标签不参与手动休眠。
 - 2026-12-30　Android `4f284d9` 完成[四轮多标签验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725343378)，累计打开并关闭 12 个动态标签，每轮原页都能继续交互。浏览、输入法、附件、网站数据、Apache WebDAV、公网 HTTPS 和 WS/WSS [回归记录](README.md#010-dev-开发包)已更新。[三端复核 52727146361](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52727146361)核对了摘要、76 份清单、118 份文本、41 份去重声明和 Android 回收入口。
 - 2026-12-30　Android `4f284d9` 通过[四轮脚本堆回收验证](README.md#android-后台脚本内存)。切换标签后注入 `RUNNING_CRITICAL` 时每次收回约 32 MiB 已用堆，页面进程与表单内容保留。普通隐藏时一轮跳过，三轮回收耗时约 91 至 589 毫秒。最后一轮按 Home 键后注入 `BACKGROUND`，回收耗时约 44 毫秒。重新打开应用后原文档仍可操作。四页模拟器合计 PSS 仍约 1 GiB，包含换出量。
