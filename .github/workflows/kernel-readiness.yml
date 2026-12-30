@@ -14,6 +14,7 @@ jobs:
     runs-on: ${{ matrix.target == 'windows' && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 8
     env:
+      PYTHONIOENCODING: utf-8
       HUB_CONFIGURED: ${{ secrets.DOCKERHUB_TOKEN != '' }}
       PUBLISH_ENABLED: ${{ vars.DOCKERHUB_PUBLISH == 'true' }}
     steps:

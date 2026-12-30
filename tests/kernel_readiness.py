@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import kernel_store
 from oci import readiness
 
 
@@ -74,6 +75,25 @@ class Readiness(unittest.TestCase):
         self.assertIn("Reuse the matching link kit", report)
         self.assertIn("Reviewed build · receipt | Unavailable", report)
         self.assertIn("`pinned` · incomplete", report)
+
+    def test_prefer_longest_retained_successful_baseline(self):
+        name = "kernel-inputs-" + kernel_store.key("linux")
+        def archive(run, day):
+            return dict(self.item(run, name), expires_at=f"2027-02-{day:02}T00:00:00Z")
+        runs = [archive(49, 1), archive(47, 4), archive(48, 2), archive(46, 3)]
+        runs[1]["expired"] = True
+        def lookup(path):
+            if path.startswith("artifacts?"):
+                return dict(artifacts=runs)
+            self.assertIn(path, ("runs/46", "runs/48"))
+            return dict(path=".github/workflows/kernel-inputs.yml", head_repository=dict(full_name="test/repo"),
+                        head_branch="main", event="workflow_dispatch",
+                        conclusion="failure" if path == "runs/46" else "success")
+        with (patch.dict(os.environ, GITHUB_REPOSITORY="test/repo"),
+              patch.object(kernel_store, "api", side_effect=lookup)):
+            self.assertEqual(kernel_store.find_archive("linux"), runs[2])
+            runs.clear()
+            self.assertIsNone(kernel_store.find_archive("linux"))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Verified transport for the locked inputs. The registry never defines trust."""
 import argparse
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,9 @@ MEDIA = "application/vnd.mmb.kernel.inputs.v1"
 def find_archive(target):
     name = "kernel-inputs-" + key(target)
     results = api("artifacts?name=" + name + "&per_page=100")
-    for archive in results["artifacts"]:
+    # IDs and API order can disagree with retention, especially after reruns.
+    candidates = sorted(results["artifacts"], key=lambda a: datetime.fromisoformat(a["expires_at"]), reverse=True)
+    for archive in candidates:
         if archive["name"] != name or archive["expired"]:
             continue
         run_id = archive["workflow_run"]["id"]
