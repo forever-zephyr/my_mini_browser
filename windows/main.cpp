@@ -94,6 +94,7 @@ void refreshCaption() {
     else if (!selected->caption.empty()) caption += L"    ·    " + wide(selected->caption.c_str()).substr(0, 180);
     SetWindowTextW(window, caption.c_str());
 }
+#include "../ci/win32-shortcut.inc"
 void title(DesktopTab* tab,const char* text) {
     tab->caption=text ? std::string(text).substr(0,768) : "";
     labelTab(tab);
@@ -111,12 +112,12 @@ void title(DesktopTab* tab,const char* text) {
     }
     if (tabCheck==1 && tab->caption=="Mini-42") {
         tabCheck=2;
-        PostMessageW(window,WM_COMMAND,addTab,0);
+        if (!checkShortcut(tabBar,'T')) PostMessageW(window,WM_CLOSE,0,0);
         return;
     }
     if (tabCheck==2 && tab->caption=="Other-100") {
         tabCheck=3;
-        PostMessageW(window,WM_COMMAND,closeTab,0);
+        if (!checkShortcut(closeButton,'W')) PostMessageW(window,WM_CLOSE,0,0);
         return;
     }
     if (tabCheck==3 && tab->caption=="Retained-43") {
@@ -237,14 +238,14 @@ void layout() {
     InvalidateRect(window, nullptr, TRUE);
 }
 namespace renderer { void shortcut(ipc::Op op); }
-LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fromPage) {
     if (m == WM_KEYDOWN && w == 'L' && (GetKeyState(VK_CONTROL) & 0x8000)) {
-        if (h==field) PostMessageW(window, focusAddress, 0, 0);
+        if (!fromPage) PostMessageW(window, focusAddress, 0, 0);
         else renderer::shortcut(ipc::Op::addressKey);
         return 0;
     }
     if (m==WM_KEYDOWN && (GetKeyState(VK_CONTROL)&0x8000) && (w=='T'||w=='W'||w==VK_TAB)) {
-        if (h==field) PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
+        if (!fromPage) PostMessageW(window,WM_COMMAND,w=='T'?addTab:w=='W'?closeTab:cycleTab,0);
         else renderer::shortcut(w=='T'?ipc::Op::newTabKey:w=='W'?ipc::Op::closeTabKey:ipc::Op::nextTabKey);
         return 0;
     }

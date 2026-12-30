@@ -113,7 +113,8 @@ int run(std::wstring_view arg) {
                            std::max(1L,client.right),std::max(1L,client.bottom));
     if (!view) return 23;
     if (!(control=mbGetHostHWND(view))) return 27;
-    if (!SetWindowSubclass(control,edit,1,0)) return 28;
+    // Only the page control routes shortcuts through the renderer's channel.
+    if (!SetWindowSubclass(control,edit,1,1)) return 28;
     InterlockedExchange(&channel->startup,4);
     mbSetLocalStorageFullPath(view,storage.c_str());
     mbOnTitleChanged(view,title,nullptr);
