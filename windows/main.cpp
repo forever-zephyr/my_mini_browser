@@ -603,6 +603,16 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         // A filesystem without stable directory IDs still supports local
         // updates and ordinary reads on the next navigation.
         if (!checking) storageUpdates.open(profile.c_str());
+    } catch (const page_access::SharedData& error) {
+        if (checking) std::fprintf(stderr,"Cannot prepare page storage: %s\n",error.what());
+        else {
+            auto message=std::wstring(L"无法确认以下位置仅供本账户使用，浏览器已停止启动。\n\n")+
+                error.item+L"\n\n请先备份 %LOCALAPPDATA%\\MyMiniBrowser。"
+                L"在“属性”中的“安全”选项卡检查所有者和共享授权，恢复为本账户私有后重新打开。"
+                L"浏览器不会自动撤销共享权限。";
+            MessageBoxW(nullptr,message.c_str(),L"My Mini Browser",MB_OK|MB_ICONERROR);
+        }
+        return 16;
     } catch (const std::exception& error) {
         if (checking) std::fprintf(stderr,"Cannot prepare page storage: %s (%lu)\n",error.what(),GetLastError());
         else MessageBoxW(nullptr,L"无法为网页准备本机存储。请检查本地应用数据目录的权限和文件类型。",

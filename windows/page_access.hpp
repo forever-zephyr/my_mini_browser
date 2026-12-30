@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <aclapi.h>
 #include <cstring>
+#include <stdexcept>
 #include <vector>
 
 namespace page_access {
@@ -109,6 +110,49 @@ struct Local {
     void* value{};
     ~Local() { if (value) LocalFree(value); }
 };
+
+struct SharedData : std::runtime_error {
+    const wchar_t* item;
+    explicit SharedData(const wchar_t* name) : std::runtime_error("Shared browser data"),item(name) {}
+};
+
+// Existing profiles may predate the protected directory ACL. Inspect the
+// owner and grants without changing them. Even an inherit-only grant can
+// expose the next file created during an atomic replacement. Do not attempt
+// to calculate effective rights for arbitrary groups and conditional ACEs.
+inline void requirePrivate(HANDLE object,const wchar_t* item,bool website) {
+    Local descriptor;
+    PSID owner=nullptr;
+    PACL acl=nullptr;
+    DWORD error=GetSecurityInfo(object,SE_FILE_OBJECT,OWNER_SECURITY_INFORMATION|DACL_SECURITY_INFORMATION,
+                                &owner,nullptr,&acl,nullptr,&descriptor.value);
+    auto user=accountSid();
+    auto page=website?storageSid():nullptr;
+    if (error || !user || (website && !page))
+        throw std::runtime_error("Cannot inspect browser data permissions");
+    auto trusted=[&](PSID sid) {
+        return sid && (EqualSid(sid,user) || IsWellKnownSid(sid,WinLocalSystemSid) ||
+                       IsWellKnownSid(sid,WinBuiltinAdministratorsSid));
+    };
+    if (!trusted(owner) || !acl || !IsValidAcl(acl)) throw SharedData(item);
+    // On directories the first three file bits mean list, add-file and
+    // add-subdirectory. Traverse or read-attributes alone do not expose data.
+    constexpr DWORD sensitive=FILE_READ_DATA|FILE_WRITE_DATA|FILE_APPEND_DATA|FILE_READ_EA|FILE_WRITE_EA|
+        FILE_DELETE_CHILD|FILE_WRITE_ATTRIBUTES|DELETE|WRITE_DAC|WRITE_OWNER|
+        GENERIC_ALL|GENERIC_READ|GENERIC_WRITE|MAXIMUM_ALLOWED;
+    for (DWORD i=0;i<acl->AceCount;++i) {
+        void* raw{};
+        if (!GetAce(acl,i,&raw)) throw SharedData(item);
+        auto* entry=static_cast<ACCESS_ALLOWED_ACE*>(raw);
+        if (entry->Header.AceType==ACCESS_DENIED_ACE_TYPE) continue;
+        if (entry->Header.AceType!=ACCESS_ALLOWED_ACE_TYPE) throw SharedData(item);
+        if (!(entry->Mask&sensitive)) continue;
+        PSID sid=&entry->SidStart;
+        if (trusted(sid) || (page && EqualSid(sid,page))) continue;
+        if ((entry->Header.AceFlags&INHERIT_ONLY_ACE) && IsWellKnownSid(sid,WinCreatorOwnerSid)) continue;
+        throw SharedData(item);
+    }
+}
 
 // The directory handle is opened with MAXIMUM_ALLOWED so SetSecurityInfo
 // does not propagate to existing children. Only newly created files inherit

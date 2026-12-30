@@ -72,17 +72,41 @@ struct Handle {
     HANDLE value=INVALID_HANDLE_VALUE;
     ~Handle() { if (value!=INVALID_HANDLE_VALUE) CloseHandle(value); }
 };
+// Check the old profile before creating locks or upgrading a single grant.
+// A complete pass avoids partially upgrading an installation on refusal.
+void checkExistingFile(const fs::path& path,const wchar_t* item,bool website,bool draft=false) {
+    Handle file{CreateFileW(path.c_str(),READ_CONTROL|FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT|FILE_FLAG_BACKUP_SEMANTICS,nullptr)};
+    if (file.value==INVALID_HANDLE_VALUE) {
+        if (GetLastError()==ERROR_FILE_NOT_FOUND) return;
+        throw std::runtime_error(busy);
+    }
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file.value,&info) || (info.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT))
+        throw std::runtime_error(busy);
+    // A directory with a draft-like name is not a site record. The existing
+    // migration also skips multiply linked drafts without changing them.
+    if (draft && (info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)) return;
+    if ((info.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY) || (!draft && info.nNumberOfLinks!=1))
+        throw std::runtime_error(busy);
+    page_access::requirePrivate(file.value,item,website);
+}
 struct Directory {
     fs::path root;
     Handle dir, lock;
-    bool open(const fs::path& path,bool writing,bool cookies=false,bool prepare=false) {
+    enum class Purpose { normal, profile, upgrade };
+    bool open(const fs::path& path,bool writing,bool cookies=false,Purpose purpose=Purpose::normal) {
         root=path;
+        bool prepare=purpose==Purpose::upgrade;
+        DWORD access=prepare?MAXIMUM_ALLOWED:FILE_READ_ATTRIBUTES;
+        if (purpose==Purpose::profile) access|=READ_CONTROL;
         // Preparing permissions can obtain DELETE through MAXIMUM_ALLOWED.
         // Keep the directory pinned against rename while inspecting its
         // children. Wait for another host to release its short-lived handle.
         const auto deadline=GetTickCount64()+(prepare?2000:200);
         for (;;) {
-            dir.value=CreateFileW(root.c_str(),prepare?MAXIMUM_ALLOWED:FILE_READ_ATTRIBUTES,
+            dir.value=CreateFileW(root.c_str(),access,
                     FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,
                     FILE_FLAG_BACKUP_SEMANTICS|FILE_FLAG_OPEN_REPARSE_POINT,nullptr);
             if (dir.value!=INVALID_HANDLE_VALUE) break;
@@ -159,7 +183,10 @@ struct Directory {
             if (!ReadFile(file.value,cookies->data(),size,&got,nullptr) || got!=size ||
                     !recognizedCookies(*cookies)) throw std::runtime_error(busy);
         } else if (!match(0,magic) && (size<legacy.size()*2 || !match(DWORD(size-legacy.size()),legacy))) return 0;
-        if (prepare && !page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
+        if (prepare) {
+            page_access::requirePrivate(file.value,L"LocalStorage 网站记录",true);
+            if (!page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
+        }
         if (remove) {
             FILE_DISPOSITION_INFO disposition{TRUE};
             if (!SetFileInformationByHandle(file.value,FileDispositionInfo,&disposition,sizeof(disposition)))
@@ -264,11 +291,23 @@ struct Directory {
 void preparePageStorage(const fs::path& profile) {
     Directory parent,storage;
     if (!profile.is_absolute()) throw std::runtime_error(busy);
-    if (!page_access::createPrivateDirectory(profile.c_str()) || !parent.open(profile,false))
+    if (!page_access::createPrivateDirectory(profile.c_str()) ||
+        !parent.open(profile,false,false,Directory::Purpose::profile))
         throw std::runtime_error(busy);
+    page_access::requirePrivate(parent.dir.value,L"MyMiniBrowser 配置目录",false);
+    checkExistingFile(profile/L"settings.mmb",L"settings.mmb 配置文件",false);
+    checkExistingFile(profile/L"settings.mmb.dav",L"settings.mmb.dav 同步记录",false);
     const auto root=profile/L"LocalStorage";
-    if (!page_access::createPrivateDirectory(root.c_str()) || !storage.open(root,false,false,true))
+    if (!page_access::createPrivateDirectory(root.c_str()) ||
+        !storage.open(root,false,false,Directory::Purpose::upgrade))
         throw std::runtime_error(busy);
+    page_access::requirePrivate(storage.dir.value,L"LocalStorage 网站目录",true);
+    for (auto name:{cookieLock,".mmb-data.lock"})
+        checkExistingFile(root/name,L"LocalStorage 锁文件",true);
+    checkExistingFile(root/cookieName,L"LocalStorage 持久 Cookie",true);
+    storage.each([&](const std::string& name) {
+        if (!file_origin(name).empty()) checkExistingFile(root/name,L"LocalStorage 网页存储文件",true,true);
+    });
     // Create the two stable locks before the page starts. Files created
     // subsequently by a low-integrity page receive its own level by default.
     for (auto name:{cookieLock,".mmb-data.lock"}) {
@@ -277,8 +316,10 @@ void preparePageStorage(const fs::path& profile) {
         BY_HANDLE_FILE_INFORMATION info{};
         if (file.value==INVALID_HANDLE_VALUE || !GetFileInformationByHandle(file.value,&info) ||
             info.nNumberOfLinks!=1 || info.nFileSizeHigh || info.nFileSizeLow ||
-            (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)) ||
-            !page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
+            (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT)))
+            throw std::runtime_error(busy);
+        page_access::requirePrivate(file.value,L"LocalStorage 锁文件",true);
+        if (!page_integrity::allowStorageWrites(file.value)) throw std::runtime_error(busy);
     }
     // Older browser versions created medium-integrity files. Use the same
     // file type, link count and format checks as the site data manager.
