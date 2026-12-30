@@ -60,6 +60,13 @@ with ThreadingHTTPServer(("127.0.0.1", 0), Files) as server, TemporaryDirectory(
             result = fetch("/redirect")
             assert result.returncode == 0 and not result.stdout and dest.read_bytes()==payload, result
             assert server.received == ["/redirect", "/file"], server.received
+            restricted = Path(temp)/"tcp-only.bin"
+            result = run([app, "--tcp-only", "--allow-tcp-port", str(server.server_port),
+                          "--timeout", "12", "--download", restricted, base+"/redirect"],
+                         cwd=temp, capture_output=True, timeout=25)
+            assert result.returncode == 0 and not result.stdout and restricted.read_bytes() == payload, result
+            assert server.received == ["/redirect", "/file"] * 2
+            print("TCP-only redirect and attachment verified", len(payload), "bytes", flush=True)
             dest.write_bytes(b"preserve")
             assert fetch("/file").returncode != 0 and dest.read_bytes()==b"preserve"
             assert fetch("/document", "other.bin").returncode != 0

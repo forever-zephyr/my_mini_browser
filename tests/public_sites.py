@@ -34,12 +34,14 @@ for url, title, snippet in cases:
     with TemporaryDirectory() as home:
         env = dict(HOME=home, PATH="/usr/bin:/bin", LANG="C.UTF-8", MMB_FONT_DIR="/usr/share/fonts")
         for args, match in [(["--title"], title), ([], snippet),
-                            (["--allow-tcp-port", "443", "--title"], title)]:
+                            (["--allow-tcp-port", "443", "--title"], title),
+                            (["--tcp-only", "--allow-tcp-port", "53", "--allow-tcp-port", "443", "--title"], title)]:
             result = run([app, "-d", "--timeout", "35", *args, url], cwd=home, env=env,
                          capture_output=True, timeout=45)
-            constrained = "--allow-tcp-port" in args
+            ports = args.count("--allow-tcp-port")
             if (result.returncode or match.casefold() not in result.stdout.decode().casefold()
-                    or (constrained and b"outbound TCP ports: 1" not in result.stderr)):
+                    or (ports and f"outbound TCP ports: {ports}".encode() not in result.stderr)
+                    or (b"Page network sockets restricted to TCP" in result.stderr) != ("--tcp-only" in args)):
                 if not failures:
                     diagnose(result.stderr.decode(errors="replace"))
                 failures.append((url, args, result.returncode, len(result.stdout)))
