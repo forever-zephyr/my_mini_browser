@@ -25,7 +25,7 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
-            "Restarting page slot ": True, "Test exit ": False,
+            "Restarting page slot ": True, "MiniBrowserFrames": True, "Test exit ": False,
             "Holding retired second page": False, "Test attachment channel ": False,
             "org/minibrowser/mmb/testime/": False}
     if target != "windows":
@@ -44,6 +44,9 @@ for target, package in evidence["packages"].items():
             assert symbols["matches"][function] == int(target == "linux"), symbols
         for function in ("mmbScroll", "mmbPinch", "mmbEdit"):
             assert symbols["matches"][function] == int(target == "android"), symbols
+        if target == "android":
+            for function in ("mmb_net_compress2", "mmb_net_uncompress"):
+                assert symbols["matches"][function] == 1, (target, function, symbols["matches"])
         assert not symbols["matches"]["DefaultPlatformWrap"]
         assert not symbols["matches"]["nodeCreateDefaultPlatform"]
 print("Verified package links, commit IDs, member sizes, ZIP and executable hashes against README")
@@ -63,6 +66,7 @@ for row in evidence["inventories"]:
             assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
+                    "content/viz/OffscreenDisplayClient.cpp",
                     "third_party/blink/common/input/web_gesture_event.cc",
                     "third_party/blink/renderer/core/frame/visual_viewport.cc"} <= set(path.read_text().splitlines())
 for target in evidence["packages"]:

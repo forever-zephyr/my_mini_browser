@@ -18,6 +18,10 @@
 
 Portions of this software are copyright © 2026 The FreeType Project (www.freetype.org). All rights reserved.
 
+### Android 后台位图
+
+[画面缓存](android/page-frame.hpp)复用上表的 zlib 1.4。[源码构建](ci/elf-network.sh)为网络归档中的函数加上 `mmb_net_` 前缀。宿主使用同批头文件和归档里的 `mmb_net_compress2` 和 `mmb_net_uncompress`，不引入系统压缩库。压缩级别为 `Z_BEST_SPEED`，临时输出和最终保留的压缩数据各限 1 MiB，zlib 内部工作区另计。仅在进程内保存从本页画面生成的数据。
+
 ### Android 附件保存
 
 [宿主](android/AttachmentTransfer.java)使用 Android 自带的 [ParcelFileDescriptor.createPipe](https://developer.android.com/reference/android/os/ParcelFileDescriptor#createPipe()) 创建一对管道端点。[标签管理](android/Pages.java)通过 Binder 向对应页面服务发送写端。原生代码用 NDK 的 `fstat` 和 `S_ISFIFO` 核对类型。宿主用 [Os.poll 和 Os.read](https://developer.android.com/reference/android/system/Os) 等待并分段读取，收到的数据先暂存于打开后即删除目录项的缓存文件。

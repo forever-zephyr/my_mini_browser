@@ -20,7 +20,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **开发包复核 · implemented**　[开发包表](README.md#010-dev-开发包)列出当前版本、体积和下载地址。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包含对应提交、源码清单、包及文件摘要，另核对 APK 的清单、DEX、原生库和已知测试标记。下方历史构建体积只用于追溯。签名、稳定分发和许可工作仍在进行。
 - **Android 手动休眠 · implemented**　[标签管理](android/Pages.java)和[原生界面](android/Browser.java)允许用户确认释放后台网页的进程。保留标签、标题和地址，未保存的表单、脚本状态和页内历史会丢失。确认时跳过已换地址、加载中或有附件待处理的标签。选回后需要手动重新访问。模拟器已验证，真机内存和恢复耗时待测。
 - **后台页面 · implemented**　Windows 最小化、Android Activity 停止显示以及两端切换标签时，宿主通知 Blink 更新文档可见性并暂停合成。回到前台后原有动画继续，同源标签仍能收取存储事件。未承诺暂停所有定时器或网络请求。
-- **Android 多页资源 · in progress**　`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
+- **Android 多页资源 · in progress**　[页面服务](android/PageService.java)断开画面 1 秒后尝试[压缩最后一帧](README.md#android-后台位图压缩)，保留页面进程，不写入文件。`suite=memory` 对照模拟器 APK 的常驻和换出量及 ARM64 运行器上静态 NDK 程序的四进程采样。两种运行环境不同，仍需在真机测量多页内存和后台恢复。
 - **网页存储 · in progress**　`localStorage` 在脚本检查点按键合并并写入磁盘，`sessionStorage` 只留在本标签。三端已验证重开和清空。Linux 已验证并发写入与旧数据迁移。Windows 已验证[独立窗口并发写入不同键和重启读回](README.md#windows-验证记录)。Windows 和 Android 在同一宿主的同源标签间发送更新和删除事件，快速连续修改可能合并。网页数据不参与配置同步。第三方嵌入和存储空间不足时的行为仍待验证。
 - **Windows 跨窗口更新 · implemented**　[独立窗口](README.md#windows-跨窗口更新)在同一次登录中共用配置目录时，同源页面可接收写入、删除和清空事件。[共享内存](windows/storage_updates.hpp)保留最近 32 条通知，落后时按来源补读。快速更新可能合并，初始化失败时只保证同窗口通知。已验证交替写入、同时修改同一个键及重启读回。多账户和长时间运行待测。
 - **页面进程权限 · in progress**　[Linux 页面规则](linux/page_files.hpp)从 Landlock ABI 3 起限制文件读写，ABI 4 起禁止显式 TCP 绑定并支持按目标端口限制连接，ABI 6 起限制跨域信号和抽象 Unix 套接字。Windows [页面启动器](windows/process.inc)使用低完整性受限令牌和每页独立的单进程作业。[额外的访问检查](README.md#windows-页面权限)排除当前用户标识，单独授权网站目录和识别过的记录。Windows 仍可读取授权给共享组的文件及使用网络，Android 的[附件目标文件](README.md#android-保存附件)由主进程写入，页面服务仍共用应用 UID。三端均缺完整沙箱。
@@ -74,6 +74,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，验证固定签名下的升级和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-30　Android `2d3fcb9` 复用静态 zlib 压缩后台画面，重新连接时直接还原到共享内存。[ARM64 原生检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52713911325)核对逐字节恢复、局部和并发刷新及压缩失败时保留原图。
 - 2026-12-30　Android `45ed34c` [首次冷启动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)在页面服务自动重试后收到主页请求，未读到预期标题。补充帧回执和屏幕像素检查后，同一 APK 在[两台模拟器](README.md#android-冷启动与显示)各通过 8 次冷启动，均未重试。[第四页连续开关 4 次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52710853653)也通过。最初的退出原因仍待查。
 - 2026-12-30　Android `45ed34c` 再次通过[八项传输测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708727891)。[三端复核 52709729793](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52709729793)核对新版 APK、Windows `c03fc08` 及 Linux `46689c8` 的下载和摘要。DEX 包含正式传输类，未发现四个已知测试标记。复核材料包括 76 份编译清单、118 份文本和 41 份去重声明。
 - 2026-12-30　Android `45ed34c` 修正了在系统文件选择器横屏后重复询问是否保存附件的问题。[普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708714555)验证旋转后只确认一次，保存并读回 16 MiB，恢复竖屏后继续浏览。[上一版的八项传输测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52706323584)还验证了写端迟迟不关闭和回执缺失时的超时处理。
