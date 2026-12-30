@@ -36,7 +36,7 @@ Windows 和 Linux 来自 `aba1264`，Android 来自 `4f284d9`。三端都支持[
 
 - Windows 使用 [19 个源码分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52573923329)和[重编的第 15 号分片](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52578536184)重新链接。UPX 将程序从 71,858,176 字节压缩至 28,568,576 字节。已验证[窗口交互、进程恢复和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721352468)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721369171)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721381916)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721112959)、[前台键盘](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721396079)及[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721410744)。
 - Linux 基于 `072b619` 重编网页通信、Blob 读取、视图和网站数据等文件。UPX 将静态程序从 90,329,384 字节压缩至 34,053,836 字节。已验证[公开网页、动态应用、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721154331)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721169955)、[持久 Cookie 和 DNS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721181904)及 [WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720884237)。
-- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117/job/163180252261)检查静态 NDK 程序。Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725357253)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725296625)、[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725282387)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725311125)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725498303)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725589020)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725467990)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725557425)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725573754)。另见[多页内存与恢复](#android-后台脚本内存)和早前版本的[冷启动记录](#android-冷启动与显示)。真机稳定性仍待确认。
+- Android 基于 `5a2a6ff` 的全量构建重链，未启用互斥锁跟踪。[ARM64 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117/job/163180252261)检查静态 NDK 程序。Android 14 模拟器通过[浏览、配置、旋转和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725357253)、[后台画面恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725296625)、[页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725282387)、[手动休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725311125)、[附件保存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725498303)、[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725589020)、[逐站存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725467990)、[持久 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725454912)、[Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725480731)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725557425)。带临时回环证书的副本另测了 [WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725573754)。另见[多页内存与恢复](#android-后台脚本内存)和早前版本的[冷启动记录](#android-冷启动与显示)。真机稳定性仍待确认。
 
 ### 早期开发包，仅用于追溯
 
@@ -580,18 +580,26 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 收到 `TRIM_MEMORY_BACKGROUND` 或更高等级，以及旧系统的 `RUNNING_LOW` 或 `RUNNING_CRITICAL` 时，隐藏页会取消待执行的检查并直接请求回收。单独收到 `UI_HIDDEN` 不会提前回收。Android 14 起系统不再自动发送这些 `RUNNING_*` 通知。[模拟器测试](tests/android_ui.py)通过 `am send-trim-memory` 注入信号。真机在实际内存压力下的通知和恢复耗时待测。
 
-在 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725254258)上运行 `suite=pageheap`，网页每次点击创建三份各含 1,048,576 个数值的数组，隐藏时解除引用并向回环服务发回执。下表来自普通 APK 的 `MiniBrowserHeap` 诊断，记录同一页面进程在调用前后的 V8 已用堆。每轮都在前台注入过 `RUNNING_LOW`，均未触发回收。
+在 Android 14 模拟器上运行 `suite=pageheap`，网页每次点击创建三份各含 1,048,576 个数值的数组，隐藏时解除引用并向回环服务发回执。下表来自普通 APK 的 `MiniBrowserHeap` 诊断。每行记录同一页面进程两次隐藏时的 V8 已用堆和回收耗时。第一次等待 15 秒，第二次注入 `RUNNING_CRITICAL`。四轮都在前台注入过 `RUNNING_LOW`，均未触发回收。
 
-| 测试 | 普通隐藏，字节 | 模拟后台压力，字节 | 压力回收耗时 |
-| --- | ---: | ---: | ---: |
-| [第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725254258) | 已降至 384,652，跳过 | 33,940,268 → 382,912 | 50.093 毫秒 |
-| [第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725271000) | 38,325,484 → 382,784 | 33,939,548 → 382,912 | 42.235 毫秒 |
+| 测试 | 普通隐藏，字节 | 耗时（毫秒） | 模拟后台压力，字节 | 耗时（毫秒） |
+| --- | ---: | ---: | ---: | ---: |
+| [第一轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725254258) | 已降至 384,652 | 跳过 | 33,940,268 → 382,912 | 50.093 |
+| [第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725271000) | 38,325,484 → 382,784 | 588.654 | 33,939,548 → 382,912 | 42.235 |
+| [第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52726806813) | 38,325,484 → 382,784 | 90.855 | 33,939,548 → 382,912 | 19.697 |
+| [第四轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52727915107) | 38,325,484 → 382,784 | 222.129 | 33,939,548 → 382,912 | 27.736 |
 
-第二轮普通隐藏时，回收占用了内核线程 588.654 毫秒。这期间切回可能要等回收结束。两轮小首页的已用堆均为 10,996 字节，均跳过主动回收。两轮都确认提前处理压力后没有再次定时回收，恢复后原进程仍在，脚本数组、输入框、画面和点击正常，测试文档只加载了一次。
+第二轮普通隐藏时，回收占用了内核线程 588.654 毫秒。这期间切回可能要等回收结束。四轮小首页的已用堆均为 10,996 字节，均跳过主动回收。四轮都确认提前处理压力后没有再次定时回收，恢复后原进程仍在，脚本数组、输入框、画面和点击正常，测试文档只加载了一次。
+
+第三、四轮还做了快速切回测试，离开页面后分别用 8.34 秒和 8.67 秒读到原文档恢复可见的标题，再等 17 秒仍未出现新的堆回收记录。这个时间包含打开标签列表、切换和自动化读取界面的过程，不能当作页面自身的恢复耗时。
+
+第四轮最后按 Home 键返回桌面，等网页报告隐藏后，测试向该页进程注入 `BACKGROUND`。V8 已用堆从 25,550,000 字节降至 383,120 字节，耗时 43.706 毫秒。再次打开应用后，原文档仍能交互。这次验证了收到通知后的处理，系统自行发出通知的时机和频率仍待真机测量。
 
 [旧包对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724440868)中，网页解除引用后再等 19 秒，页面进程的常驻与换出 PSS 合计也从 281,057 降至 258,872 KiB、从 327,711 降至 295,001 KiB。V8 也会自行回收，进程内存还受系统调度影响。表中的堆变化不能直接折算为相对旧版节省的整机内存。
 
 [多页采样](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725325067)中，ARM64 转译模拟器上应用及页面的合计 PSS 从单页的 299,577 KiB 增至四页的 1,060,504 KiB（常驻 499,557，换出 560,947），关回一页后为 288,862 KiB。同批独立静态 NDK 程序在 ARM64 Linux 运行器上分别为 55,860、94,759、55,868 KiB。后者没有 Android 界面和指令转译，两组数据都不能预测真机占用。
+
+另一次[四轮多页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52725343378)累计开关 12 个动态标签。原页进程保留，文档只请求一次，每轮都能继续点击。四页合计 PSS 最高采样为 1,093,427 KiB，关回一页后依次为 289,491、290,049、288,608 和 288,311 KiB。四轮采样覆盖了反复切页和关闭，长期趋势仍待观察。
 
 ### Android 后台位图压缩
 
@@ -610,7 +618,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 | [`45ed34c`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52712504746) | 281,087 | 437,486 | 604,824 | 1,042,310 | 290,195 |
 | [`2d3fcb9`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52714059804) | 281,230 | 504,707 | 555,676 | 1,060,383 | 290,189 |
 
-新版三个后台位图共 6,778,212 字节，压缩后共 33,173 字节。仅位图数据减少了约 6.43 MiB。四页合计 PSS 在这两次采样中反而高了 18,073 KiB，跨模拟器的单轮数据不能证明应用总内存下降。[同批 ARM64 静态对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52714059804/job/163143151396)四进程的常驻 PSS 为 94,466 KiB，未运行 APK 或这段后台缓存逻辑。真机占用和切换耗时仍待测量。
+`2d3fcb9` 的三个后台位图共 6,778,212 字节，压缩后共 33,173 字节。仅位图数据减少了约 6.43 MiB。四页合计 PSS 在这两次采样中反而高了 18,073 KiB，跨模拟器的单轮数据不能证明应用总内存下降。[同批 ARM64 静态对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52714059804/job/163143151396)四进程的常驻 PSS 为 94,466 KiB，未运行 APK 或这段后台缓存逻辑。真机占用和切换耗时仍待测量。
 
 为分开观察原生堆分配和系统换出，[测试副本](ci/android-test-copy.sh)只推迟 Java 的压缩回调，保留普通 APK 的原生库。选择 `suite=frameheap`，等四页都加载后，在同一组进程里先采样，再允许三个后台页压缩并重新采样。下表单位为 KiB。原生堆取自 Android 14 `dumpsys meminfo` 的 Native Heap 行中 Heap Alloc 一列。整组 PSS 还包含宿主和前台页。
 

@@ -40,7 +40,7 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [`--allow-ip`](linux/page_ip.hpp)复用静态 curl 的 [CURLOPT_OPENSOCKETFUNCTION](https://curl.se/libcurl/c/CURLOPT_OPENSOCKETFUNCTION.html)。[固定版本的连接实现](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/lib/cf-socket.c)将解析出的候选地址交给应用，回调对不匹配的地址返回 `CURL_SOCKET_BAD`。curl 可以继续尝试其他候选地址。该选项不替换域名、证书校验或系统解析器。
 
-[Linux 构建补丁](ci/linux_page_ip.py)仅作用于运行器的固定源码副本，在 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 的四处 curl 初始化路径接入回调。[符号和清单复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52722399447)确认 Linux 重编了这三个文件，链接结果各有一个 `mmbPageSocketPolicy` 和 `mmbConfigurePageSocket` 定义。主进程 WebDAV 使用独立句柄。该改动未新增第三方运行库。
+[Linux 构建补丁](ci/linux_page_ip.py)仅作用于运行器的固定源码副本，在 `WebURLLoaderManager.cpp`、`WebURLLoaderManagerUtil.cpp` 和 `websocket/SocketStreamHandleCurl.cpp` 的四处 curl 初始化路径接入回调。[符号和清单复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52727146361)确认 Linux 重编了这三个文件，链接结果各有一个 `mmbPageSocketPolicy` 和 `mmbConfigurePageSocket` 定义。主进程 WebDAV 使用独立句柄。该改动未新增第三方运行库。
 
 [DNS 测试](tests/linux_dns.sh)使用运行器上的 util-linux 和 iproute2 创建独立挂载及网络命名空间，切回普通用户后运行 [Python 回环服务](tests/linux_dns.py)和实际 CLI。测试工具和[拒绝安装过滤器的启动器](tests/linux_no_filter.cpp)均不随开发包分发。
 
@@ -52,15 +52,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ## 三端开发构建的复核材料
 
-[运行 52722399447](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52722399447)复核了 [Windows `aba1264`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720150242)、[Linux `aba1264`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720114020) 和 [Android `aba1264`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720134401) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52722399447/artifacts/18229531140)，SHA-256 为 `3f19f01afa94720002c524dc01f4c3948104894cb61c7358ffa56c6714ef2999`，预计北京时间 2027-01-29 17:36 到期。
+[运行 52727146361](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52727146361)复核了 [Windows `aba1264`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720150242)、[Linux `aba1264`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52720114020) 和 [Android `4f284d9`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724853117) 的开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52727146361/artifacts/18231600146)，SHA-256 为 `55a8a7c65562410591a62ad73eb0ed5c1172559772a4f08e9d672cfb54214415`，预计北京时间 2027-01-29 18:06 到期。
 
-Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer` 两个类名、自动重试和后台位图诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟和测试输入法的五个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer` 两个类名、自动重试标记及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟和测试输入法的五个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
 | `AndroidManifest.xml` | 3,076 | `a15b3ae93795ded69a1997960f7249204b325f36e3e0d95a5868b8806c801af5` |
-| `classes.dex` | 95,424 | `587c3afcd84fa350c16a118c959ad34ca8773fabadbc4a28fe4ed2aeacf682c2` |
-| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `f16b784017e91829e140f2eebeaab7c089b786d3bd18c82350e40658a6670613` |
+| `classes.dex` | 96,164 | `ae2dfac82932b5f4ee7fdd92a0326eea364443a8d71d899f847fb86fa0e85d28` |
+| `lib/arm64-v8a/libmmb.so` | 95,750,392 | `1f45b3d139f496fa20da55a3e5fa42cbe7e38dc2605f88602139b926e42b6759` |
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。
@@ -71,6 +71,7 @@ Android 复核还记录开发 APK 内下列文件的大小和 SHA-256。DEX 包�
 - Linux、Android 已按开发包运行号确认重编清单包含 `mojo_lite.cc`、`system/wait.cc`、`content/browser/DomStorageProviderImpl.cpp` 和 `content/browser/MbWebview.cpp`。三端均在运行器副本的 `MbWebview.cpp` 中[调整了网页缩放](ci/view_defaults.py)，只将配置倍率应用到布局。三端宿主另行编译本项目的 [core/site_files.cpp](core/site_files.cpp)，用于列出和清理本地存储，管理配置目录中的持久 Cookie。Windows 的[令牌和文件权限](windows/page_integrity.hpp)及[窗口挂载](windows/channel.hpp)使用 Windows 系统 API，未新增第三方库。宿主源码不计入上述内核分片。
 - [Cookie 适配脚本](ci/cookie_adapter.py)修改固定源码副本中的 `mbnet/cookies/WebCookieJarCurlImpl.cpp` 与 `mbnet/WebURLLoaderManager.cpp`，沿用已有的 [Chromium Cookie 解析器](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/net/cookies/canonical_cookie.cc)和 [curl 存储实现](https://github.com/curl/curl/blob/e84766b621302deca6061aa5687a24e73bfaabbe/lib/cookie.c)，没有引入额外依赖。内核启用内存存储，三端宿主注册[本地持久化回调](core/cookie_store.inc)。Windows 的两个链接映射均确认脚本写入函数来自 `boundary-13.obj`。GUI 映射还核对同一对象的 `mmbCookieProfile`。Linux 和 Android 的重编清单均包含这两个源码文件，ELF 符号复核检查 `WebCookieJarImpl::setCookiesFromDOM` 和 `mmbCookieProfile`。两端程序还各自包含一个 `mini::sites::cookieScopes` 和一个 `mini::sites::eraseCookieScope` 定义。Windows 宿主在替换部分清理后的记录前，为临时文件设置与网页存储相同的权限和低完整性标签。[界面与读写验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52721381916)确认其他范围的记录仍然可以更新。
 - Android 另核对了五个重编文件。`content/viz/OffscreenDisplayClient.cpp` 使用本项目的[画面队列](core/frame.hpp)。原生库的符号表中 `mmb_net_compress2` 和 `mmb_net_uncompress` 各有一个函数定义。`mbvip/core/mb.cpp` 和 `content/renderer/PlatformEventHandler.cpp` 接入本项目的[输入法](ci/android-editing.inc)、[滚动与双指手势](ci/android-scroll.inc)。[Android 补丁](ci/elf_revision.py)在 `third_party/blink/common/input/web_gesture_event.cc` 保持触屏缩放和平移的先后顺序，在 `third_party/blink/renderer/core/frame/visual_viewport.cc` 处理新文档首次读倍率时尚未完成的布局，并在 `MbWebview.cpp` 将用户设定的布局倍率与设备显示倍率分开。
+- [Android 后台脚本回收](ci/android-heap.inc)只追加到运行器的 Android `MbWebview.cpp` 副本。复核的 Android ELF 中有一个 `mmbTrimHiddenHeap` 定义，Linux 中没有。该函数调用固定树中 [V8 的低内存通知](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/v8/src/api/api.cc#L10259)，没有增加第三方库。系统通知等级依据 [AOSP 的 ComponentCallbacks2](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/content/ComponentCallbacks2.java)。[模拟器检查](tests/android_ui.py)使用 Android 14 的 [am send-trim-memory](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerShellCommand.java)，[系统服务](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/am/ActivityManagerService.java)对前台进程允许注入的等级有限制。
 - `comparison.tsv` 逐文件对照三端清单的路径并集，比较平台补丁应用前的原始字节。差异可能包含换行或格式变化。`path_match` 的 `same_path`、`candidate`、`unresolved` 分别表示同名路径、异名候选和缺少参照。下表的字节比较和声明比较均含候选。`headers/` 按 SHA-256 去重，收录了 41 份文件开头的声明。
 
 | 组件及比对依据 | 同路径 | 异名候选 | 缺少参照 | 全文字节相同 | 全文字节不同 | 首段声明相同 |
