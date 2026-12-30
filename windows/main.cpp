@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <cstdio>
+#include <cstdint>
 #include "mb.h"
 #include "../core/webdav.hpp"
 #include "../core/site_files.hpp"
@@ -26,7 +27,7 @@ namespace {
 HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton;
 HFONT font, icons;
 int dpi = 96;
-bool checking, verified, quitting, editingAddress, confirmingClose;
+bool checking, verified, quitting, editingAddress, confirmingLeave;
 std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
@@ -43,6 +44,7 @@ struct DesktopTab {
     PageProcess worker;
     HWND child{};
     mini::Navigation nav{visits};
+    std::uint64_t navigationRevision{};
     std::string caption;
     std::vector<std::string> pendingStorage;
     std::set<std::string,std::less<>> storageTopics;
@@ -153,7 +155,8 @@ void labelTab(DesktopTab* tab) {
         return;
     }
 }
-void visit(std::string url);
+bool allowLeave(const wchar_t* action,bool exitAll=false);
+void visit(std::string url,const wchar_t* action=L"访问");
 
 int px(int n) { return MulDiv(n, dpi, 96); }
 std::wstring wide(const char* value) {
@@ -245,8 +248,13 @@ bool ensurePage() {
     layout();
     return true;
 }
-void visit(std::string url) {
-    if (url.empty() || !ensurePage()) return;
+void visit(std::string url,const wchar_t* action) {
+    if (url.empty()) return;
+    if (!allowLeave(action)) {
+        if (selected && !editingAddress) reflectNavigation();
+        return;
+    }
+    if (!ensurePage()) return;
     editingAddress=false;
     // Keep focus on the visible host while the loading page is hidden.
     // Focusing the address field again cancels the pending handoff.
@@ -256,6 +264,7 @@ void visit(std::string url) {
     selected->worker.send(ipc::Op::load,url);
 }
 void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
+    ++tab->navigationRevision;
     bool pending=tab->nav.loading;
     tab->nav.commit(url,back,forward);
     labelTab(tab);
@@ -302,10 +311,10 @@ void attachment(DesktopTab* tab,mini::Attachment file) {
 }
 void home() {
     if (!settings.home.empty()) {
-        visit(settings.home);
+        visit(settings.home,L"回主页");
         return;
     }
-    if (!ensurePage()) return;
+    if (!allowLeave(L"回主页") || !ensurePage()) return;
     SetWindowTextW(field, L"");
     selected->nav.dismiss();
     reflectNavigation();
@@ -370,7 +379,7 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
 #include "tabs.inc"
 LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (quitting && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==syncDone || m==WM_NOTIFY)) return 0;
-    if (confirmingClose && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==WM_NOTIFY)) return 0;
+    if (confirmingLeave && (m==WM_COMMAND || m==WM_CLOSE || m==navigate || m==WM_NOTIFY)) return 0;
     switch (m) {
     case WM_ACTIVATE:
         if (!quitting && selected && LOWORD(w)!=WA_INACTIVE && !HIWORD(w)) {
@@ -474,15 +483,17 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case commands:
             if (!selected->worker.process) return 0;
-            if (selected->nav.error.empty()) selected->worker.send(ipc::Op::back);
-            else { selected->nav.dismiss(); reflectNavigation(); }
+            if (!selected->nav.error.empty()) { selected->nav.dismiss(); reflectNavigation(); }
+            else if (allowLeave(L"后退")) selected->worker.send(ipc::Op::back);
             return 0;
-        case commands+1: selected->worker.send(ipc::Op::forward); return 0;
+        case commands+1:
+            if (allowLeave(L"前进")) selected->worker.send(ipc::Op::forward);
+            return 0;
         case retryVisit:
         case commands+2:
             if (!selected->worker.process && selected->nav.requested.empty()) home();
             else if (!selected->nav.error.empty()) visit(selected->nav.requested);
-            else selected->worker.send(ipc::Op::reload);
+            else if (allowLeave(L"刷新")) selected->worker.send(ipc::Op::reload);
             return 0;
         case commands+3: home(); return 0;
         case commands+4: PostMessageW(h,navigate,0,0); return 0;
@@ -512,7 +523,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         visit(url); return 0;
     }
     case WM_CLOSE:
-        if (!allowClose(true)) return 0;
+        if (!allowLeave(L"退出",true)) return 0;
         quitting=true;
         ShowWindow(h,SW_HIDE);
         selected=nullptr;

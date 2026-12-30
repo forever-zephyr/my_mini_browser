@@ -40,7 +40,7 @@ public final class Browser extends Activity {
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74;
     private DavForm dav;
-    private AlertDialog downloadDialog;
+    private AlertDialog downloadDialog,leaveDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
     private EditText address;
@@ -171,12 +171,14 @@ public final class Browser extends Activity {
         retry.setTextSize(16); failure.addView(retry,-1,dp(56));
         failure.setVisibility(View.GONE); content.addView(failure,-1,-1);
         LinearLayout bar=row();
-        back=action("‹","后退",()->send(2)); next=action("›","前进",()->send(3));
+        back=action("‹","后退",()->requestNavigation(2,"后退",null));
+        next=action("›","前进",()->requestNavigation(3,"前进",null));
         tabButton=action("1","标签页",this::showTabs);
         tabButton.setTextSize(16);
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                action("↻","刷新",()->{ if (failed) retryPage(); else send(4); }),tabButton,action("⋯","菜单",this::menu)})
+                action("↻","刷新",()->{ if (failed) retryPage(); else requestNavigation(4,"刷新",null); }),
+                tabButton,action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
         setContentView(root); page.requestFocus();
@@ -224,6 +226,7 @@ public final class Browser extends Activity {
     @Override protected void onDestroy() {
         if (dav!=null) dav.dialog.dismiss();
         if (downloadDialog!=null) downloadDialog.dismiss();
+        if (leaveDialog!=null) leaveDialog.dismiss();
         if (!isChangingConfigurations()) pages.close();
         super.onDestroy();
     }
@@ -285,10 +288,6 @@ public final class Browser extends Activity {
         page.setKeyboardMode(failed || loading?0:tab.keyboard);
         if (!tab.download.isEmpty()) offerDownload(tab);
     }
-    private void send(int op) {
-        page.stopScroll();
-        if (!command(op,0,0,0,null)) notice("内核正在启动");
-    }
     private void showTabs() {
         if (tabTitles.length==0) { notice("内核正在启动"); return; }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle("标签页")
@@ -330,37 +329,58 @@ public final class Browser extends Activity {
     }
     private void requestClose(boolean exitAll) {
         if (!exitAll && pages.index()!=selectedTab) { notice("当前标签已变化，请重新确认"); return; }
-        Pages.ClosePlan plan=pages.planClose(exitAll);
+        Pages.LeavePlan plan=pages.planLeave(exitAll);
         if (!exitAll && plan.count()==0) { finishClose(plan); return; }
+        confirmLeave(plan,exitAll?"退出":"关闭",()->finishClose(plan));
+    }
+    private void confirmLeave(Pages.LeavePlan plan,String action,Runnable proceed) {
+        if (leaveDialog!=null) return;
         AlertDialog.Builder dialog=new AlertDialog.Builder(this).setNegativeButton("取消",null);
         if (plan.count()==0) {
             dialog.setMessage("关闭所有标签页并退出？未保存的页面内容会丢失。")
                 .setPositiveButton("退出",(d,k)->finishClose(plan));
         } else {
             dialog.setTitle(plan.count()+" 个标签页有未保存的网站数据")
-                .setMessage((exitAll?"退出浏览器":"关闭当前页")+"可能会丢失草稿。"
-                    +"可以重试保存并保留页面。请在网站数据未保存的提示消失后再关闭。")
+                .setMessage((plan.exitAll?"退出浏览器":action)+"可能会丢失草稿。"
+                    +"重试保存会保留页面。请等未保存提示消失后，再执行刚才的操作。")
                 .setNeutralButton("重试保存",(d,k)->{
                     if (!isFinishing() && !isDestroyed() && !plan.retry())
                         notice("页面状态已变化，请重新查看保存状态");
                 })
-                .setPositiveButton(exitAll?"仍然退出":"仍然关闭",(d,k)->finishClose(plan));
+                .setPositiveButton("仍然"+action,(d,k)->{
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!plan.current()) { notice("页面状态已变化，请重新确认"); return; }
+                    proceed.run();
+                });
         }
-        dialog.show();
+        leaveDialog=dialog.show();
+        leaveDialog.setOnDismissListener(d->leaveDialog=null);
     }
-    private void finishClose(Pages.ClosePlan plan) {
+    private void finishClose(Pages.LeavePlan plan) {
         if (isFinishing() || isDestroyed()) return;
-        if (!plan.apply()) { notice("页面状态已变化，请重新确认"); return; }
+        if (!plan.closeTabs()) { notice("页面状态已变化，请重新确认"); return; }
         if (plan.exitAll) {
             ui.removeCallbacks(pump);
             finishAndRemoveTask();
         } else prepareSwitch();
     }
-    private void openHome() { if (home.isEmpty()) send(10); else navigate(home); }
-    private void navigate(String url) {
+    private void openHome() { requestNavigation(home.isEmpty()?10:1,"回主页",home); }
+    private void navigate(String url) { requestNavigation(1,"访问",url); }
+    private void requestNavigation(int op,String action,String url) {
+        if (leaveDialog!=null) return;
+        if (!pages.canRetryStorage(activeTab)) { performNavigation(op,url); return; }
+        try {
+            if (op==1 && address(utf(url)).length==0) throw new IllegalArgumentException();
+        } catch(IllegalArgumentException e) { notice("请输入有效的 HTTP 或 HTTPS 网址"); return; }
+        // Capture the intended destination. Never resume the navigation from
+        // a retry callback or read a changed address field after confirmation.
+        confirmLeave(pages.planLeave(false),action,()->performNavigation(op,url));
+    }
+    private void performNavigation(int op,String url) {
         try {
             page.stopScroll();
-            if (!command(1,0,0,0,utf(url))) { notice("内核正在启动"); return; }
+            if (!command(op,0,0,0,op==1?utf(url):null)) { notice("内核正在启动"); return; }
+            if (op!=1) return;
             address.setText(url);
             if (!page.requestFocus()) content.requestFocus();
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(page.getWindowToken(),0);
@@ -368,7 +388,7 @@ public final class Browser extends Activity {
     }
     @Override public void onBackPressed() {
         if (address.hasFocus()) { address.setText(current); page.requestFocus(); }
-        else if (back.isEnabled()) send(2);
+        else if (back.isEnabled()) requestNavigation(2,"后退",null);
         else if (tabTitles.length>1) requestClose(false);
         else if (Build.VERSION.SDK_INT<31 && pages.canRetryStorage(activeTab)) requestClose(true);
         else super.onBackPressed();

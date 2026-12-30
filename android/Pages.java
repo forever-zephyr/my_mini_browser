@@ -54,6 +54,7 @@ final class Pages {
         final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
         final Set<String> storageTopics=new HashSet<>();
         String title="",url="",error="",pending;
+        long navigationRevision;
         int flags=4,keyboard;
         String download="",size="";
         long offer,answeredOffer;
@@ -248,6 +249,9 @@ final class Pages {
                 return true;
             }
             title=values[0];
+            // The service includes fresh history entries even if a page
+            // navigates away and returns to the same URL between updates.
+            if (values.length>9 || !url.equals(values[1])) ++navigationRevision;
             url=values[1];
             if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
@@ -370,6 +374,7 @@ final class Pages {
                 replacement.bind();
                 return true;
             }
+            ++tab.navigationRevision;
             if (!tab.ready) { tab.pending=tab.url=url; dirty=true; return true; }
             ui.removeCallbacks(tab.timeout);
             tab.url=url;
@@ -387,24 +392,25 @@ final class Pages {
     }
     // The picker can stay open across service callbacks. An old confirmation
     // must never discard edits from a new page or an additional unsaved tab.
-    final class ClosePlan {
+    final class LeavePlan {
         private final Tab active=selected;
-        private final Map<Tab,String> targets=new LinkedHashMap<>();
+        private final Map<Tab,Long> targets=new LinkedHashMap<>();
         private final Set<Tab> unsaved=new LinkedHashSet<>();
         final boolean exitAll;
-        ClosePlan(boolean all) {
+        LeavePlan(boolean all) {
             exitAll=all;
             for (Tab tab:tabs) if (all || tab==active) {
-                targets.put(tab,tab.url);
+                targets.put(tab,tab.navigationRevision);
                 if (tab.canRetryStorage()) unsaved.add(tab);
             }
         }
         int count() { return unsaved.size(); }
-        private boolean current() {
-            if (active!=selected || (!exitAll && (active==null || tabs.size()<2))) return false;
+        boolean current() {
+            if (active!=selected || (!exitAll && active==null)) return false;
             if (exitAll && tabs.size()!=targets.size()) return false;
             for (Tab tab:tabs) if (exitAll || tab==active)
-                if (!tab.url.equals(targets.get(tab)) || tab.canRetryStorage()!=unsaved.contains(tab))
+                if (!Long.valueOf(tab.navigationRevision).equals(targets.get(tab)) ||
+                        tab.canRetryStorage()!=unsaved.contains(tab))
                     return false;
             return true;
         }
@@ -414,8 +420,8 @@ final class Pages {
             for (Tab tab:unsaved) if (!tab.command(RETRY_STORAGE,0,0,0,null)) sent=false;
             return sent;
         }
-        boolean apply() {
-            if (!current()) return false;
+        boolean closeTabs() {
+            if (!current() || (!exitAll && tabs.size()<2)) return false;
             if (exitAll) close();
             else {
                 int index=tabs.indexOf(active);
@@ -426,7 +432,7 @@ final class Pages {
             return true;
         }
     }
-    ClosePlan planClose(boolean all) { return new ClosePlan(all); }
+    LeavePlan planLeave(boolean all) { return new LeavePlan(all); }
     // Snapshot the individual generations and addresses shown to the user.
     // A page can change while the confirmation dialog is open.
     final class SleepPlan {

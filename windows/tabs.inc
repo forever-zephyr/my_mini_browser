@@ -52,10 +52,12 @@ bool createTab() {
 
 // A native dialog pumps messages. Keep polling page state, and discard the
 // decision if the target processes, addresses or unsaved tabs have changed.
-bool allowClose(bool exitAll) {
+bool allowLeave(const wchar_t* action,bool exitAll) {
+    if (!exitAll && !selected) return false;
     struct Target {
         HWND child;
         DWORD process;
+        std::uint64_t navigationRevision;
         std::string url,requested;
         bool unsaved;
         bool operator==(const Target&) const = default;
@@ -64,7 +66,7 @@ bool allowClose(bool exitAll) {
         std::vector<Target> targets;
         for (const auto& tab:tabs) if (exitAll || tab.get()==selected) {
             auto process=tab->worker.process;
-            targets.push_back({tab->child,process?GetProcessId(process):0,tab->nav.current,
+            targets.push_back({tab->child,process?GetProcessId(process):0,tab->navigationRevision,tab->nav.current,
                                tab->nav.requested,tab->canRetryStorage()});
         }
         return targets;
@@ -74,24 +76,27 @@ bool allowClose(bool exitAll) {
     for (const auto& item:before) if (item.unsaved) ++count;
     if (!count) return true;
     const auto title=std::to_wstring(count)+L" 个标签页有未保存的网站数据";
+    const auto instruction=exitAll ? std::wstring(L"退出浏览器可能会丢失草稿") :
+        std::wstring(action)+L"可能会丢失当前页的草稿";
+    const auto proceed=std::wstring(L"仍然")+action;
     constexpr int retryId=101, discardId=102;
     const TASKDIALOG_BUTTON choices[]={{IDCANCEL,L"取消"},{retryId,L"重试保存"},
-                                      {discardId,exitAll?L"仍然退出":L"仍然关闭"}};
+                                      {discardId,proceed.c_str()}};
     TASKDIALOGCONFIG dialog{};
     dialog.cbSize=sizeof(dialog);
     dialog.hwndParent=window;
     dialog.dwFlags=TDF_ALLOW_DIALOG_CANCELLATION;
     dialog.pszWindowTitle=title.c_str();
     dialog.pszMainIcon=TD_WARNING_ICON;
-    dialog.pszMainInstruction=exitAll?L"退出浏览器可能会丢失草稿":L"关闭当前页可能会丢失草稿";
-    dialog.pszContent=L"可以重试保存并保留页面。请在网站数据未保存的提示消失后再关闭。";
+    dialog.pszMainInstruction=instruction.c_str();
+    dialog.pszContent=L"重试保存会保留页面。请等未保存提示消失后，再执行刚才的操作。";
     dialog.cButtons=3;
     dialog.pButtons=choices;
     dialog.nDefaultButton=IDCANCEL;
     int choice=IDCANCEL;
-    confirmingClose=true;
+    confirmingLeave=true;
     HRESULT result=TaskDialogIndirect(&dialog,&choice,nullptr,nullptr);
-    confirmingClose=false;
+    confirmingLeave=false;
     if (FAILED(result) || choice==IDCANCEL) return false;
     if (before!=snapshot()) { MessageBeep(MB_ICONWARNING); return false; }
     if (choice==discardId) return true;
@@ -107,7 +112,7 @@ bool allowClose(bool exitAll) {
 }
 
 void closeCurrentTab() {
-    if (tabs.size()<=1 || !allowClose(false)) return;
+    if (tabs.size()<=1 || !allowLeave(L"关闭")) return;
     int index=TabCtrl_GetCurSel(tabBar);
     if (index<0 || size_t(index)>=tabs.size() || tabs[index].get()!=selected) return;
     auto closing=std::move(tabs[index]);
