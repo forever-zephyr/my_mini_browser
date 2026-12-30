@@ -34,6 +34,12 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,068,600 | `34fde191b4df7fa434192f652101b934bda07e95305707404ae0a4d82ecc8c4b` |
 | `MiniBrowser-dev.apk` | 95,875,592 | `05fc33c3728ee491198b16708e74e84dc4d7813a4905eb39a63848da5f2e9b86` |
 
+#### 开发包 `c980909` 的验证记录
+
+- Windows 的 GUI 从 71,875,072 字节压至 28,579,840 字节。通过[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780647021)、[顶层导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780665304)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780694368)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780702446)、[窗口与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780680931)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780724175)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780769560)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780748144)。
+- Linux 的静态程序从 90,341,672 字节压至 34,068,600 字节。通过[脚本刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780836723)、[顶层导航与 HTTPS 子域](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780844250)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780860231)、[持久偏好与旧文件迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780895858)、[公网、模块、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780877708)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780852130)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780876332)、[配额与空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780897299)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780832193)。
+- Android 的[静态 NDK 程序](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779576443/job/163366882029)在 ARM64 运行器验证。Android 14 模拟器通过[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780405105)、[顶层导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780426465)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780444905)、[持久偏好与按范围清理](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781880006)、[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780524434)、[页内历史](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780575009)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780551130)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780601989)、[WS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780630674)。[WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780651814) 使用带临时证书的测试副本。真机仍待验证。
+
 #### 开发包 `930f876` 和 `d730c91` 的验证记录
 
 - Windows 的 GUI 从 71,875,072 字节压至 28,579,840 字节。通过[顶层导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775500750)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773872301)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773856432)、[窗口与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774339297)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774356252)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774379809)和[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774396441)。
@@ -214,15 +220,31 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 #### 内核缓存实测
 
-提交 `d8e9db3` 固定了当前三端开发包对应的[链接包记录](ci/inputs/)。[按指定运行导入并恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775275201)验证了 Windows 的 277,412,317 字节、Linux 的 168,168,282 字节和 Android 的 185,865,497 字节。每个平台先向临时 OCI 仓库写入基线和实际链接包，再在恢复代码无法访问 Actions 归档时按 Git 记录拉回链接包，核对摘要和文件清单。此运行未向 Docker Hub 上传。
+提交 `74ec597` 固定了开发包 `c980909` 的三份链接包记录。[临时 OCI 仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781651093)先核对构建来源，再上传 84 份基线文件和三份链接包。禁用恢复代码对 Actions 归档的读取后，三端均能凭 Git 中的记录拉回原包并解压。链接包大小分别为 Windows 277,446,853 字节、Linux 168,167,996 字节和 Android 185,866,760 字节。 这三份链接包的 Actions 副本预计在北京时间 2027-01-13 23:24 至 23:26 到期。Git 中的校验记录只保存元数据。
 
-下表比较本轮生成链接包和在提交 `462416a` 上复用的两次手动构建。计时从首个实际作业开始，到最后一个实际作业结束，均含应用重链和平台检查。每种情况各测一次，不含排队时间。命中缓存的构建使用 GitHub Actions 归档，未测 Docker Hub 的传输速度。
+关闭 `publish` 并选择 `pinned` 时，还会执行[仓库不可达测试](tests/kernel_fallback.py)。[三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52783900502)让 ORAS 连接一个拒绝请求的回环端口。对于已固定的链接包和基线，`hub` 均在查询 Actions 前停止。`auto` 则从空目录开始，分别从 Actions 下载并验证匹配的链接包和基线归档，合计三份链接包及 84 份原始 ZIP。日志中这一步的 `connection refused` 是预期现象。
+
+下面的重链使用 Actions 归档。每种情况各测一次，从第一个作业开始计时，到最后一个实际作业结束，包括应用重链和平台检查。未向 Docker Hub 上传，也未测量它的传输速度。
 
 | 平台与校验记录 | 从固定基线重编适配代码 | 跨提交复用链接包 | 节省时间 |
 | --- | --- | --- | ---: |
-| [Windows x64](ci/inputs/link-windows.json) | [7 分 58 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772343696) | [2 分 29 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775767411) | 5 分 29 秒 |
-| [Linux x64](ci/inputs/link-linux.json) | [6 分 05 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773604327) | [4 分 08 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775718304) | 1 分 57 秒 |
-| [Android arm64](ci/inputs/link-android.json) | [5 分 09 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772325095) | [1 分 38 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775742105) | 3 分 31 秒 |
+| [Windows x64](ci/inputs/link-windows.json) | [5 分 32 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779595049) | [1 分 54 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781719050) | 3 分 38 秒 |
+| [Linux x64](ci/inputs/link-linux.json) | [6 分 37 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779547955) | [4 分 20 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781677189) | 2 分 17 秒 |
+| [Android arm64](ci/inputs/link-android.json) | [3 分 55 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779576443) | [1 分 38 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52781700841) | 2 分 17 秒 |
+
+复用后再次运行[刷新和重开测试](tests/cookie_history.py)。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52782428759) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52782432572) 各通过 19 次请求，[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52782508569) 通过 9 次。Windows 的检查程序和 GUI 均从缓存中的第 20 个适配对象 `boundary-19.obj` 链接了跟踪重定向与提交响应的两个函数。
+
+#### 早期内核缓存记录
+
+提交 `d8e9db3` 固定了前一批三端开发包的链接包记录。[按指定运行导入并恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775275201)验证了 Windows 的 277,412,317 字节、Linux 的 168,168,282 字节和 Android 的 185,865,497 字节。每个平台先向临时 OCI 仓库写入基线和实际链接包，再在恢复代码无法访问 Actions 归档时按 Git 记录拉回链接包，核对摘要和文件清单。此运行未向 Docker Hub 上传。
+
+下表比较该批次生成链接包和在提交 `462416a` 上复用的两次手动构建。计时从首个实际作业开始，到最后一个实际作业结束，均含应用重链和平台检查。每种情况各测一次，不含排队时间。命中缓存的构建使用 GitHub Actions 归档，未测 Docker Hub 的传输速度。
+
+| 平台 | 从固定基线重编适配代码 | 跨提交复用链接包 | 节省时间 |
+| --- | --- | --- | ---: |
+| Windows x64 | [7 分 58 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772343696) | [2 分 29 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775767411) | 5 分 29 秒 |
+| Linux x64 | [6 分 05 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773604327) | [4 分 08 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775718304) | 1 分 57 秒 |
+| Android arm64 | [5 分 09 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772325095) | [1 分 38 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775742105) | 3 分 31 秒 |
 
 上一轮从提交 `0e558ec` 生成链接包。[校验记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52769699531)在提交 `0505a46` 上经临时仓库复核。故意改动 SHA-256 最后一位时，标签不变，验证仍在解包前拒绝该包。`auto` 随后尝试 Actions，`hub` 直接报告失败。下表保留上一轮的计时数据。
 
@@ -400,7 +422,15 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 [本机文件](core/cookie_store.inc)使用 `MMBC2` 保存每条记录的策略。旧的 `MMBC1` 没有这项信息，正常同步时保留仍有效的偏好并按 Strict 迁移。单独清理旧文件中的一个范围时保留其余记录的原格式。文件没有加密，不建议用开发包处理敏感信息。
 
-[导航测试](tests/cookie_navigation.py)使用虚构的阅读偏好，逐次核对方法、表单内容、服务器收到的记录以及页面脚本能读取的内容。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775500750)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775498377) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775503695) 各验证 25 次请求，包括只改策略、保持值和到期时刻不变，再重启检查。Linux 另用隔离 DNS 和临时证书验证 25 次跨协议和 HTTPS 子域请求。尚未验证完整登录流程及所有历史导航情形。
+[导航测试](tests/cookie_navigation.py)使用虚构的阅读偏好，逐次核对方法、表单内容、服务器收到的记录以及页面脚本能读取的内容。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780665304)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780844250) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780426465) 各验证 25 次请求，包括只改策略、保持值和到期时刻不变，再重启检查。Linux 另用隔离 DNS 和临时证书验证 25 次跨协议和 HTTPS 子域请求。
+
+### 刷新、前进后退与重新访问
+
+从其他网站点链接进入阅读页后，Windows 和 Android 的刷新按钮会保留这次访问的跨站判定。连续刷新，或先经其他网站跳转再回到原站，测试页的刷新请求也只带那一项 Lax 偏好。页面自己调用 `location.reload()` 时按当前文档判断。在地址栏重新输入同一地址，会开始一次独立访问。
+
+[阅读页测试](tests/cookie_history.py)设置两项持久偏好和一项会话偏好。旧版 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52778773626) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52778787116) 在首次刷新、重复刷新和跳转后刷新时都多发了两项 Strict 偏好。修复后的 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780647021) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780405105) 各通过 19 次请求，包含前进、后退和手动重新访问。Windows 页面进程退出、Android 后台标签休眠后，再打开只读到两项持久偏好。
+
+[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52780836723) 没有刷新按钮。三个独立进程共验证 9 次请求，覆盖跨站链接、302 往返后的脚本刷新和重新打开。三端均未覆盖 POST 表单重提、所有历史记录恢复方式或完整登录流程。
 
 ### 保存和清除持久 Cookie
 
