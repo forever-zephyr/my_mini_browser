@@ -12,7 +12,8 @@ constexpr bool checking=true;
 
 int wmain(int argc,wchar_t** argv) {
     if (argc==1) {
-        if (!_wgetenv(L"MMB_TEST_VOLUME") || !_wgetenv(L"GITHUB_ACTIONS")) return 1;
+        if (!GetEnvironmentVariableW(L"MMB_TEST_VOLUME",nullptr,0) ||
+            !GetEnvironmentVariableW(L"GITHUB_ACTIONS",nullptr,0)) return 1;
         PageProcess page;
         if (!page.start(nullptr) || WaitForSingleObject(page.process,10000)!=WAIT_OBJECT_0) return 2;
         DWORD code{};
@@ -22,8 +23,10 @@ int wmain(int argc,wchar_t** argv) {
     }
     if (argc!=3 || std::wstring_view(argv[1])!=L"--renderer") return 4;
     auto* link=ipc::map(reinterpret_cast<HANDLE>(_wcstoui64(argv[2],nullptr,10)));
-    if (!link || !link->host || !_wgetenv(L"LOCALAPPDATA")) return 5;
-    const auto root=std::wstring(_wgetenv(L"LOCALAPPDATA"))+L"\\MyMiniBrowser\\LocalStorage";
+    wchar_t profile[MAX_PATH]{};
+    DWORD count=GetEnvironmentVariableW(L"LOCALAPPDATA",profile,MAX_PATH);
+    if (!link || !link->host || !count || count>=MAX_PATH) return 5;
+    const auto root=std::wstring(profile)+L"\\MyMiniBrowser\\LocalStorage";
     auto error=[](int stage){ return (stage<<16)|int(GetLastError()&0xffff); };
     if (GetFileAttributesW(root.c_str())==INVALID_FILE_ATTRIBUTES) return error(1);
     const auto path=root+L"\\.mmb-data.lock";

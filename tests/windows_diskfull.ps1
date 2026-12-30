@@ -24,11 +24,17 @@ try {
     if (!$volume.DriveLetter -or $volume.FileSystemLabel -ne 'MMB-Test' -or $volume.Size -gt 128MB) {
         throw 'Unexpected test volume'
     }
-    $env:MMB_TEST_VOLUME = "$($volume.DriveLetter):\"
+    $mount = New-Item -ItemType Directory -Path (Join-Path $directory.FullName 'volume')
+    $partition | Add-PartitionAccessPath -AccessPath $mount.FullName
+    $env:MMB_TEST_VOLUME = $mount.FullName
     python tests/windows_ui.py MyMiniBrowser.exe diskfull
     if ($LASTEXITCODE -ne 0) { throw 'NTFS storage check failed' }
 } finally {
-    if ($mounted) { Dismount-DiskImage -ImagePath $image }
+    if ($mount) {
+        $partition | Remove-PartitionAccessPath -AccessPath $mount.FullName -ErrorAction Continue
+        Remove-Item -LiteralPath $mount.FullName
+    }
+    if ($mounted) { Dismount-DiskImage -ImagePath $image | Out-Null }
     if (Test-Path -LiteralPath $image) { Remove-Item -LiteralPath $image }
     Remove-Item -LiteralPath $script
     Remove-Item -LiteralPath $directory.FullName

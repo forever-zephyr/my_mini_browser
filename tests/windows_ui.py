@@ -898,7 +898,7 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
     volume = None
     if sys.argv[2] == 'diskfull':
         volume = Path(os.environ['MMB_TEST_VOLUME'])
-        assert os.path.ismount(volume) and volume == Path(volume.anchor)
+        assert volume.is_absolute() and volume.name == 'volume' and os.path.ismount(str(volume))
         assert 64*1024**2 < shutil.disk_usage(volume).total <= 128*1024**2
     with page_directory(volume) as temp, storage_limits.site() as store:
         folder = Path(temp)/'MyMiniBrowser'/'LocalStorage'
@@ -950,6 +950,22 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
 
         pending = storage_limits.warning
         if volume:
+            def preflight(directory):
+                site = Path(directory)/'MyMiniBrowser'/'LocalStorage'
+                lock = site/'.mmb-data.lock'
+                print('NTFS lock and directory labels and grants',
+                      [(low_label(p), website_grants(p)) for p in (lock, site)], flush=True)
+                subprocess.run([Path('volume-check.exe').resolve()], cwd=directory,
+                               env=dict(os.environ, LOCALAPPDATA=directory), check=True, timeout=20)
+
+            with page_directory() as control:
+                print('Checking the regular profile first', flush=True)
+                with running(Path(sys.argv[1]).resolve(), control, control) as app:
+                    main = find(None, 'MiniBrowserHost', '新标签页')
+                    wait('control renderer', visible_page)
+                    preflight(control)
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=15) == 0
             print('Temporary NTFS volume', shutil.disk_usage(temp), flush=True)
             for stage in ('seed', 'large', 'read-large'):
                 with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
@@ -957,11 +973,7 @@ if sys.argv[2:] in (['closeguard'], ['diskfull']):
                     field = find(main, 'Edit', '')
                     first = wait('first renderer', visible_page)
                     if stage == 'seed':
-                        lock = folder/'.mmb-data.lock'
-                        print('NTFS lock and directory labels and grants',
-                              [(low_label(p), website_grants(p)) for p in (lock, folder)], flush=True)
-                        subprocess.run([Path('volume-check.exe').resolve()], cwd=temp,
-                                       env=dict(os.environ, LOCALAPPDATA=temp), check=True, timeout=20)
+                        preflight(temp)
                     if stage == 'large':
                         path, = folder.glob('*.localsto')
                         before, files = path.read_bytes(), set(folder.iterdir())
