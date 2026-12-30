@@ -3,6 +3,7 @@
 void selectTab(int index) {
     if (index<0 || size_t(index)>=tabs.size()) return;
     auto* next=tabs[index].get();
+    editingAddress=false;
     if (GetForegroundWindow()==window) SetFocus(window);
     if (selected && selected!=next) {
         selected->worker.visible(false);

@@ -170,7 +170,8 @@ void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
     labelTab(tab);
     if (tab!=selected) return;
     reflectNavigation();
-    if (pending && !tab->nav.loading && GetFocus()==window) tab->worker.send(ipc::Op::focus);
+    if (pending && !tab->nav.loading && !editingAddress && GetFocus()==window)
+        tab->worker.send(ipc::Op::focus);
 }
 void failed(DesktopTab* tab,const char* url,int reason) {
     if (reason==-3) return;
@@ -265,8 +266,9 @@ LRESULT CALLBACK edit(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR fr
     if (fromPage && m==WM_SETFOCUS) mbSetFocus(renderer::view);
     if (fromPage && m==WM_KILLFOCUS) mbKillFocus(renderer::view);
     if (h==field && m==WM_SETFOCUS) editingAddress=true;
-    if (h==field && m==WM_KILLFOCUS && w &&
-            (HWND(w)==window || IsChild(window,HWND(w)))) editingAddress=false;
+    // Windows can move focus through the top-level window when minimizing.
+    // Only another child, a navigation or a tab change ends address editing.
+    if (h==field && m==WM_KILLFOCUS && w && IsChild(window,HWND(w))) editingAddress=false;
     if (h == field && m == WM_KEYDOWN && w == VK_RETURN) {
         PostMessageW(window, navigate, 0, 0);
         return 0;
