@@ -14,7 +14,7 @@ on:
         type: choice
         description: Browsing, WebSocket, storage, limits or preferences. Embeds, contention, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, partitions, embeds, limits, preferences, contention, visibility, keyboard]
+        options: [standard, websocket, storage, partitions, embeds, limits, preferences, cookiecontext, contention, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -87,6 +87,9 @@ jobs:
       - name: Check the Web Storage quota and a real out-of-space write
         if: matrix.suite == 'limits'
         run: bash tests/storage_limits.sh ./mmb
+      - name: Check cookie access across frame trees, credential modes and redirects
+        if: matrix.suite == 'cookiecontext'
+        run: python3 tests/cookie_context.py ./mmb
       - name: Verify first-party preferences in JavaScript and HTTP requests
         if: matrix.suite == 'preferences'
         run: |
@@ -152,6 +155,9 @@ jobs:
       - name: Check concurrent tabs at the storage quota and automatic retry
         if: inputs.suite == 'contention'
         run: python tests/windows_ui.py MyMiniBrowser.exe contention
+      - name: Check cookie access across frame trees, credential modes and redirects
+        if: inputs.suite == 'cookiecontext'
+        run: python tests/windows_ui.py MyMiniBrowser.exe cookiecontext
       - name: Verify first-party preferences in the Windows browser
         if: inputs.suite == 'preferences'
         run: python tests/windows_ui.py MyMiniBrowser.exe preferences

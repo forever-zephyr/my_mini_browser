@@ -529,6 +529,25 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['cookiecontext']:
+    from cookie_context import scenario
+    from windows_startup import running
+    with page_directory() as temp, scenario() as rounds:
+        for steps in rounds:
+            with running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+                main = find(None, 'MiniBrowserHost', '新标签页')
+                field = find(main, 'Edit', '')
+                first = wait('first renderer', visible_page)
+                for url, expected in steps:
+                    assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+                    post(field, WM_KEYDOWN, 13)
+                    wait(expected, lambda: expected in text(main) or 'Context-error-' in text(main))
+                    print('Windows cookie context', url, ascii(text(main)), flush=True)
+                    assert expected in text(main) and text(field) == url and visible_page() == first
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
 if sys.argv[2:] == ['preferences']:
     import preferences
     import preference_profile

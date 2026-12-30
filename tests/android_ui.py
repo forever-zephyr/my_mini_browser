@@ -2220,6 +2220,21 @@ try:
             visibility_check()
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'cookiecontext':
+            from cookie_context import scenario
+            with scenario(reverse=adb) as rounds:
+                for index, steps in enumerate(rounds):
+                    if index:
+                        reopen()
+                    current = processes()
+                    for url, title in steps:
+                        visit(url)
+                        find('·  '+title, 35, stop='Context-error-')
+                        assert find('android.widget.EditText').get('text') == url
+                        assert processes() == current
+                        print('Android cookie context', url, title, flush=True)
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'preferences':
             import preferences
             with preferences.site() as reader:
