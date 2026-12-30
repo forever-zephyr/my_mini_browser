@@ -40,7 +40,9 @@ Windows、Android 在刷新或前进后退需要再次发送表单时，会先�
 
 - Windows `57cf808` 从 71,887,872 字节压至 28,585,984 字节，压缩后通过[表单重提](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814756496)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814770281)、[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814785325)、[窗口与附件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814802429)和[导航草稿保护](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814815451)。
 - Linux `d1f02c6` 从 90,353,960 字节压至 34,072,512 字节，压缩后通过[脚本刷新表单](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813014126)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813026879)、[刷新与重开](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813042976)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813059416) 和 [公网 HTTPS、附件、模块和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814859170)。
-- Android `8de6889` 通过[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815009255)和 [ARM64 独立页面检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815020257)。与上一批安装版本 2 的 APK 相比，更新了表单重提确认和页面历史处理。
+- Android `8de6889` 通过[宿主与帧传递](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815009255)和 [ARM64 独立页面检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815020257)。与上一批安装版本 2 的 APK 相比，更新了表单重提确认和页面历史处理。 Android 14 模拟器已通过[浏览、配置、生命周期和输入法](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815469650)、[跨站导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815437661)、[刷新与重新访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815453927)以及[两条覆盖安装路径](#android-覆盖安装与数据保留)。
+- Android [首次表单检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815424020)在打开首页时连续两次退出，未进入表单操作。同一 APK 随后通过[表单复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816563857)和 [8 次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816576980)。详见[故障与复测范围](#android-冷启动与显示)。
+- [开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815890068)核对了三端包及编译清单、Android 表单确认界面标记、Linux 和 Android 内核的表单入口。解压后的 APK 成员大小和摘要见[复核记录](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### Windows `5bfd6b9` 和 Android `c9d44c0` 的验证记录
 
@@ -237,6 +239,10 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 #### 构建前检查可复用的内核
 
 在 `main` 手动运行[内核指纹与归档检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/kernel-readiness.yml)。各平台使用与构建相同的工具链计算指纹。打开运行摘要，可看到只使用 Actions 归档时能否复用链接包、是否需要从基线重编，以及各份文件的到期时间（UTC）。
+
+[预检中的文件变化测试](tests/kernel_fingerprint.py)对运行器上的临时源码副本逐项修改，再用构建时的指纹函数检查结果。修改窗口、应用清单、升级脚本、测试和说明文档都能保留指纹。内核补丁、共享头文件和编译器的变化会使原指纹失效。更换某一平台基线的摘要只影响该平台。预检不会改动 Git 中的校验记录。
+
+[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818287758)在每个平台检查了 29 项文件编辑、一个新增补丁、三份独立基线及编译器变化。随后使用实际工具链查询 Actions，匹配到 Windows `52812786887`、Linux `52811565340`、Android `52811550993`。它们都能用于当前构建，Git 中的旧记录对应更早的指纹。 [回环仓库实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818333046)在禁止读取 Actions 归档的恢复阶段，凭核对过的记录还原三份链接包和 84 份基线 ZIP，并拒绝了摘要错误的文件。发布作业已跳过。
 
 - `Current fingerprint` 对应当前代码和工具链可匹配的构建。`Reviewed build` 对应 Git 中选定的构建。同一指纹可能有多次构建，请按运行号区分。
 - 首次导入当前版本时，先看 `First Docker Hub import for this checkout`。指纹匹配且已复核的包和记录都在时，可选 `pinned`。如果只剩其他匹配的构建，摘要会给出可供复核的运行号，请先关闭 `publish` 验证。若没有可导入的包，摘要会提示重编或先恢复基线。
@@ -826,7 +832,9 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
 
-[Android 14 模拟器实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52802535377)使用[回环阅读页](tests/android_upgrade.py)核对了 8 次请求。不同签名的新版被拒绝后，旧版仍能读到原稿。同一测试证书的新版覆盖安装后，应用 UID 和首次安装时间不变，主页、书签、125% 缩放和中文草稿均保留，页面会话数据已清除。旧版持久偏好在跨站链接中按 Strict 处理，新写入的 Lax 偏好正常发送。降级被拒绝后，重启仍能读到编辑后的草稿。系统文件选择器导出的配置逐字节匹配预期。此次未使用固定签名密钥，工作流未上传测试 APK。
+Android 14 模拟器分别通过了[版本 1 升到 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815607826)和[版本 2 升到 3](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815594106)。两次均由[回环阅读页](tests/android_upgrade.py)核对 8 次请求。不同签名的新版被拒绝后，旧版仍能读到原稿。使用相同临时证书覆盖安装后，应用 UID 和首次安装时间不变，主页、书签、125% 缩放和中文草稿均保留，页面会话数据已清除。降级被拒绝后，重启仍能读到编辑后的草稿。导出配置逐字节匹配预期，未使用长期签名密钥或上传重签的测试 APK。
+
+两条路径的区别在于跨站返回阅读页时发送了哪些偏好。版本 1 的 `MMBC1` 没有记录 SameSite，原来的颜色偏好按 Strict 迁移，跨站 GET 只携带升级后新增的 Lax 字号。版本 2 的 `MMBC2` 保留了颜色的 Lax 策略，跨站 GET 同时携带颜色和字号。两次均未发送 Strict 的排版偏好，该项只随同站请求发送，网页脚本也读不到这个 HttpOnly 值。
 
 ### Android WebDAV 同步
 
@@ -911,6 +919,10 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [手动休眠测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52714131799)使用另一组简单网页。释放三个后台页面后，合计 PSS 从 946,787 降到 299,010 KiB。休眠会丢失这些页面的运行状态。切回休眠标签只显示地址和标题，需要手动重新访问。
 
 ### Android 冷启动与显示
+
+`8de6889` 的[首次表单测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815424020)在内核就绪前两次退出，第一次退出后应用自动重试了一次。Android 14 x86_64 模拟器将 ARM64 代码转译执行，两个页面进程的 `RenderThreadImp` 都收到 `SIGSEGV`，栈中均有 `libndk_translation.so` 的 `ndk_translation_HandleNoExec`。日志不足以确定故障源头。测试现在看到“页面已退出”就直接报告失败。
+
+相同 APK 在另一台[模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816563857)完成了 26 次表单相关请求。[独立冷启动测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52816576980)中，准备阶段和 8 次重启都未触发自动重试，每次重启后主进程和页面进程均已更换。每轮只有一次主页请求，地址、可见标题和页面动画回执均匹配。尚未在真机复核。
 
 `45ed34c` 的[首次冷启动验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52708805701)未通过。准备阶段和第一次重新启动时，页面服务各在就绪前退出一次。两次自动重试都报告了内核就绪。第一次重新启动后，回环服务收到了一次主页请求，但自动化工具在 150 秒内未读到预期的 `Visit-3` 标题，最后一次也没有读到应用控件。系统崩溃记录包含 `RenderThreadImp` 和 `libndk_translation.so`。现有记录无法确定具体原因。
 

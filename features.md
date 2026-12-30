@@ -10,7 +10,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、303 和 307 重定向。尚未覆盖文件上传、子框架和真实交易流程。
 
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器用同一临时证书覆盖安装两个真实构建，验证保留主页、缩放、书签、持久偏好和网页草稿。核对签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815607826) 和[版本 2](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815594106) 覆盖安装版本 3，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
@@ -18,7 +18,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
 - **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
-- **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，分别列出匹配构建、已复核构建和基线的保留时间。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
+- **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，分别列出匹配构建、已复核构建和基线的保留时间。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。手动导入在选定的成功构建内核对原始记录与链接包，同一指纹后来产生新包也可复核旧包。
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线，不使用 Actions 归档。已在临时 OCI 仓库验证。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 已验证从 Actions 下载链接包和基线，`hub` 对已固定的包停止读取。私有仓库的登录、上传和回读仍待验证。默认不发布。
 - **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
@@ -46,7 +46,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Linux 页面仅用 TCP · implemented**　[`--tcp-only`](README.md#页面仅用-tcp)让 glibc 通过 TCP 解析域名，在引擎启动前用 [seccomp](linux/page_sockets.hpp) 拒绝新建 UDP 等网络套接字。无法安装时拒绝加载，可叠加 Landlock 目标端口限制。默认关闭，不限制主进程同步、已打开的描述符和出站地址。外部解析器需支持 TCP。
 - **Linux 网页地址限制 · implemented**　[`--allow-ip`](README.md#限制页面目标-ip)支持单个地址和网段，最多 64 条不同规则。页面进程[逐个核对 curl 的候选地址](linux/page_ip.hpp)，覆盖 HTTP(S)、跳转、子资源和 WS/WSS。默认不启用。该检查只作用于网页加载器，系统 DNS、宿主 WebDAV 和其他进程级网络接口不在其范围内。
 - **同步管道读取 · implemented**　[ci/pipe_wait.py](ci/pipe_wait.py) 修复读取已写完并关闭的 Mojo 数据管道时出现的等待。三端真实管道验证覆盖先写后读、先等后写。Android 在单页连续加载 40 份文档，整段和分段发送模块均返回 40 次回执。旧版多页加载偶尔停顿的原因还未确定。
-- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动，首次故障原因和真机表现仍待核实。
+- **Android 启动与恢复 · in progress**　[标签管理](android/Pages.java)在旧进程退出后才复用同一服务，等候时可取消。退出等待与绑定合计限时 45 秒，内核和内置首页分别限时 90、30 秒。服务已连接但尚未收到首条状态时，进程退出可自动重试一次。已就绪页面退出后只能手动重开。[模拟器验证](README.md#android-14-模拟器验证--1ef2ec6)覆盖普通包连续冷启动及临时副本连续退出。`45ed34c` 的[冷启动测试](README.md#android-冷启动与显示)也曾出现内核就绪前退出，自动重试后收到请求但未读到可见标题。同一 APK 随后通过 16 次冷启动，`8de6889` 也曾连续两次在启动时退出，随后同一 APK 通过[表单复测和 8 次冷启动](README.md#android-冷启动与显示)。故障原因和真机表现仍待核实。
 - **再分发许可 · in progress**　[复核记录](DEPENDENCIES.md)包含 76 份编译清单、118 份文本和 41 份去重的首段声明。V8、Abseil 和 libuv 共 1,061 个候选路径，10 个仅有异名参照，另有一个包装文件没有参照。需要核对实际链接代码、仅头文件依赖及对应的许可和重新链接材料。
 - **网络库 · implemented**　三端独立程序校验了同一组 curl、OpenSSL、zlib 和 Brotli 源码的运行时版本。仅启用 HTTP、HTTPS、WS 和 WSS。Windows 的内核分片复用需要匹配网络归档摘要，链接后再用映射表核对实际符号来源。
 - **网页通信 · implemented**　[真实网页](README.md#websocket-二进制消息)通过 WS 和 WSS 交换中文和二进制消息。三端均已验证带偏移的视图、组合 Blob、嵌套切片、64 KiB 帧、空消息、缓冲量归零及关闭顺序。Android 14 模拟器在普通包测 WS，临时证书副本测 WSS。文件型 Blob、大消息内存、长时间断线重连和真机待验证。
@@ -88,11 +88,13 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 ## 交付顺序
 三端已经能从源码构建开发包、执行页面脚本并读写配置。当前适合在可信页面上验证浏览和同步。以下工作决定何时可以扩大使用范围。
 
-1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证 POST 重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
+1. **页面权限与数据**　验证 Windows 多账户、共享组权限和长时间并行运行，继续收紧 Android 服务权限，核对 Linux 低版本内核的兼容性、网页加载器之外的网络访问以及默认模式下的 UDP 范围。继续验证文件上传、子框架表单重提及复杂历史恢复时的 SameSite 规则、分区 Cookie、缓存、大量嵌入分区同时写入时的通知与恢复、Android 真机空间不足、断电及多标签长期并发编辑时的行为，保持网页数据与可同步配置分离。
 2. **日常浏览**　在 Android 真机上测冷启动、连续切换四页、休眠再访问、中文输入及系统文件选择。用独立测试账户验证外部部署的 WebDAV 服务，包括系统证书、私有 CA 和版本冲突。继续检查复杂网页、登录流程和媒体播放。
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[轻量预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818287758)通过三端文件改动、编译器及独立基线检查。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52818333046)验证预检匹配的三份链接包和 84 份基线 ZIP，拒绝摘要不符的输入。发布作业已跳过。
+- 2026-12-31　Android 版本 1、2 分别[覆盖升级到版本 3](README.md#android-覆盖安装与数据保留)，核对偏好迁移、保留草稿和会话清理。[三端复核材料](DEPENDENCIES.md#三端开发构建的复核材料)已更新 APK 成员摘要、表单确认标记和 ELF 入口。
 - 2026-12-31　[开发包](README.md#010-dev-开发包)更新到 Windows `57cf808`、Linux `d1f02c6` 和 Android `8de6889`。Android 安装版本号升到 3，升级检查可以选择旧版 1 或 2。新增[重提确认](README.md#重新提交表单)的使用说明和二进制复核项。
 - 2026-12-31　[三端缓存实测](README.md#内核缓存实测)确认修改内核后从基线重编，命中后跳过适配代码编译并继续验证页面。新增单次 POST 回执检查，覆盖历史条目复制时的页面退出回归。[临时 OCI 恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813942227)和[拒绝连接后的回退](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813166415)均通过。未发布到 Docker Hub，未替换 Git 中的校验记录。
 - 2026-12-31　[内核预检](ci/oci/readiness.py)单独列出当前版本首次导入 Docker Hub 的参数。即使旧包仍能从 Actions 下载，指纹不符时也只建议核对匹配的运行号或重编。缺少基线时优先提示恢复归档。
