@@ -1,4 +1,7 @@
 """Exercise an actual registry with the original builder ZIPs, including a bad tag."""
+from contextlib import chdir
+from functools import partial
+import json
 import os
 from pathlib import Path
 import shutil
@@ -6,12 +9,15 @@ import subprocess
 import sys
 import tempfile
 import time
+from unittest.mock import patch
 from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import engine_cache
 from engine_cache import fingerprint
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
 from kernel_store import LOCAL, MEDIA, registry, restore_archive, transfer
+from oci import receipts
 from oci.verified_kit import download_kit, select_kit
 
 
@@ -48,14 +54,52 @@ def prepare_kit(target, folder):
     # With a build ID, use exactly the ZIP selected for publication. A
     # source-built shard still exercises single-layer transport on first setup.
     if os.getenv("KIT_RUN"):
-        return download_kit(target, os.environ["KIT_RUN"], folder)
+        row = download_kit(target, os.environ["KIT_RUN"], folder)
+        return row["tag"], row["sha256"], row
     folder.mkdir()
     name = next(iter(read_lock(target))) + ".zip"
     shutil.copyfile(CACHE / name, folder / "kernel.zip")
-    return fingerprint(target, {"cc": "test"}), {"kernel.zip": "sha256:" + digest(folder / "kernel.zip")}
+    return fingerprint(target, {"cc": "test"}), digest(folder / "kernel.zip"), None
 
 
-def exercise(target, folder, tag, expected):
+def check_recovery(target, row):
+    # Remove GitHub from the recovery path entirely. ORAS still transfers
+    # the real ZIP over HTTP, and the consumer checks its extracted members.
+    tag = row["tag"]
+    candidate = Path("candidate").resolve()
+    candidate.mkdir()
+    path = candidate / f"link-{target}.json"
+    def save(record):
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="ascii")
+    def different(value):
+        return value[:-1] + ("1" if value[-1] == "0" else "0")
+    with (patch.object(receipts, "LOCKS", candidate),
+          patch.dict(os.environ, DOCKERHUB_TOKEN="temporary-loopback-only"),
+          patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected GitHub request")),
+          patch.object(engine_cache, "transfer", partial(transfer, local=True)),
+          tempfile.TemporaryDirectory() as tmp, chdir(tmp)):
+        assert receipts.pinned_receipt(target, tag) is None
+        save(dict(row, baseline=different(row["baseline"])))
+        assert receipts.pinned_receipt(target, tag) is None
+        save(dict(row, commit="invalid"))
+        expect_rejection(lambda: receipts.read_pin(target))
+        # Same tag suffix, wrong full SHA-256. No file may be extracted.
+        save(dict(row, sha256=different(row["sha256"])))
+        expect_rejection(lambda: engine_cache.load_kit(target, tag, "hub"))
+        with patch.object(engine_cache, "find_receipt", return_value=None) as lookup:
+            assert not engine_cache.load_kit(target, tag, "auto")
+            lookup.assert_called_once_with(target, tag)
+        assert not list(Path.cwd().iterdir())
+        save(row)
+        assert receipts.pinned_receipt(target, different(tag)) is None
+        with patch.object(engine_cache, "find_receipt", return_value=None):
+            assert not engine_cache.load_kit(target, tag, "archive")
+        assert engine_cache.load_kit(target, tag, "auto")
+        assert list(engine_cache.files(target))
+    print("Recovered verified link kit without GitHub artifacts", target, row["run"], flush=True)
+
+
+def exercise(target, folder, tag, sha256, row):
     registry(target, publish=True, local=True)
     shutil.rmtree(CACHE)
     registry(target, local=True)
@@ -64,11 +108,18 @@ def exercise(target, folder, tag, expected):
     expect_rejection(lambda: select_kit(other, [item]))
     expect_rejection(lambda: select_kit(target, [item, item]))
     expect_rejection(lambda: select_kit(target, [dict(item, expired=True)]))
-    transfer(tag, folder, expected, publish=True, local=True)
+    ref = receipts.kit_reference(tag, sha256)
+    assert len(ref) <= 128
+    assert ref != receipts.kit_reference(tag, "f"*64 if sha256[0] != "f" else "0"*64)
+    expected = {"kernel.zip": "sha256:" + sha256}
+    transfer(ref, folder, expected, publish=True, local=True)
     shutil.rmtree(folder)
-    expect_rejection(lambda: transfer(tag, folder, {"kernel.zip": "sha256:" + "f"*64}, local=True))
+    expect_rejection(lambda: transfer(ref, folder, {"kernel.zip": "sha256:" + "f"*64}, local=True))
     assert not folder.exists()
-    transfer(tag, folder, expected, local=True)
+    if row:
+        check_recovery(target, row)
+    else:
+        transfer(ref, folder, expected, local=True)
     name = next(iter(read_lock(target))) + ".zip"
     with (CACHE / name).open("ab") as damaged:
         damaged.write(b"unexpected")
@@ -86,7 +137,7 @@ check_inputs(target)
 restore_archive(target)
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp) / "kit"
-    tag, expected = prepare_kit(target, folder)
+    tag, sha256, row = prepare_kit(target, folder)
     os.environ.pop("GH_TOKEN", None)
     config = Path(tmp) / "registry.yml"
     config.write_text(f"""version: 0.1
@@ -113,7 +164,7 @@ http:
                 time.sleep(0.1)
         else:
             raise TimeoutError("Registry did not start")
-        exercise(target, folder, tag, expected)
+        exercise(target, folder, tag, sha256, row)
     finally:
         server.terminate()
         server.wait(timeout=15)

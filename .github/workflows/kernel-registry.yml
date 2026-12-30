@@ -7,13 +7,13 @@ on:
         type: boolean
         default: false
       windows_build:
-        description: Optional Windows run that produced a link kit to verify and include
+        description: Windows link kit (build ID, pinned for the reviewed build, or blank to skip)
         type: string
       linux_build:
-        description: Optional Linux run that produced a link kit to verify and include
+        description: Linux link kit (build ID, pinned for the reviewed build, or blank to skip)
         type: string
       android_build:
-        description: Optional Android run that produced a link kit to verify and include
+        description: Android link kit (build ID, pinned for the reviewed build, or blank to skip)
         type: string
 permissions:
   actions: read
@@ -57,6 +57,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           KIT_RUN: ${{ inputs[format('{0}_build', matrix.target)] }}
         run: python3 tests/kernel_store.py "$TARGET"
+      - name: Keep a candidate receipt for review after the registry checks pass
+        if: inputs[format('{0}_build', matrix.target)] != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-receipt-${{ matrix.target }}
+          path: candidate/link-${{ matrix.target }}.json
+          if-no-files-found: error
+          retention-days: 14
   publish:
     if: inputs.publish && github.ref == 'refs/heads/main'
     needs: [registry, windows-client]

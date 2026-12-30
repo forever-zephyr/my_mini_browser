@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine_cache import download, find_receipt
 from kernel_inputs import TARGETS, api, digest
 from kernel_store import transfer
-from oci.receipts import kit_reference
+from oci.receipts import kit_reference, read_pin
 
 
 def select_kit(target, artifacts):
@@ -23,30 +23,37 @@ def select_kit(target, artifacts):
 
 
 def download_kit(target, run, folder):
+    pinned = None
+    if run == "pinned":
+        pinned = read_pin(target)
+        if not pinned:
+            raise ValueError(f"No reviewed receipt for the current {target} baseline")
+        run = pinned["run"]
     if not re.fullmatch("[1-9][0-9]*", run):
-        raise ValueError("Expected a numeric Actions build ID")
+        raise ValueError("Expected a numeric Actions build ID or pinned")
     item = select_kit(target, api(f"runs/{run}/artifacts?per_page=100")["artifacts"])
     tag = item["name"]
-    # Use the same provenance policy and the same newest successful receipt
-    # as every consumer. Never overwrite a newer kit with an older rebuild.
+    # Never use a checked-in record on its own to authorize publication.
     receipt = find_receipt(target, tag)
     if not receipt or receipt["run"] != run:
         raise ValueError("Select the latest successful build that produced this fingerprint")
+    if pinned is not None and pinned != receipt:
+        raise ValueError("Repository receipt does not match the successful build")
     folder.mkdir()
     path = folder / "kernel.zip"
     download(item, path)
     if digest(path) != receipt["sha256"]:
         raise ValueError("Kit does not match the independent build receipt")
     print("Verified prior link inputs", tag, "from", run, path.stat().st_size, flush=True)
-    return tag, {"kernel.zip": "sha256:" + receipt["sha256"]}
+    return receipt
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "kit"
         token = os.environ.pop("DOCKERHUB_TOKEN")
-        tag, expected = download_kit(os.environ["TARGET"], os.environ["KIT_RUN"], folder)
+        row = download_kit(os.environ["TARGET"], os.environ["KIT_RUN"], folder)
         os.environ.pop("GH_TOKEN", None)
         os.environ["DOCKERHUB_TOKEN"] = token
-        transfer(kit_reference(tag, expected["kernel.zip"].removeprefix("sha256:")),
-                 folder, expected, publish=True)
+        transfer(kit_reference(row["tag"], row["sha256"]), folder,
+                 {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)
