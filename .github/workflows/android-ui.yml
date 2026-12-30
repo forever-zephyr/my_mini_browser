@@ -15,6 +15,11 @@ on:
         type: choice
         options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, websocket, recovery, wss, storage, partitions, embeds, limits, contention, closeguard, navguard, formhistory, diskfull, preferences, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
+      upgrade_from:
+        description: For the upgrade suite, install the prior development version or the older cookie format first
+        type: choice
+        options: [previous, legacy]
+        default: previous
       sign_update:
         description: After the upgrade suite passes, separately sign only the reviewed current development APK with the configured key
         type: boolean
@@ -67,6 +72,7 @@ jobs:
     env:
       ANDROID_SERIAL: emulator-5554
       BUILD: ${{ inputs.build }}
+      UPGRADE_FROM: ${{ inputs.upgrade_from }}
     steps:
       - uses: actions/checkout@v4
         with:

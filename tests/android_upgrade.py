@@ -5,26 +5,35 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from threading import Thread
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ci'))
+from upgrade.apk import selected_build
 
+before_code = selected_build('before')[0]
+after_code = selected_build('after')[0]
 site = 'http://127.0.0.1:8767'
 index = 'http://localhost:8767'
 old = ['reader_color=amber']
 tab = old + ['reader_temporary=yes']
 new = old + ['reader_size=large']
+private = ['reader_layout=compact']
+# MMBC1 discarded SameSite, so only the preference written after migration
+# can cross sites. MMBC2 preserves the original Lax preference as well.
+cross_site = ['reader_size=large'] if os.environ.get('UPGRADE_FROM') == 'legacy' else new
 draft = '第一稿 📖\n第 7 页'
 edited = draft + '，已校对'
 # Request order also distinguishes a new launch from a stale title in a surviving Activity.
 plan = [
     ('write', site+'/story', [], tab),
-    ('setup', site+'/home', tab, tab),
-    ('intact', site+'/home', old, old),
-    ('migrated', site+'/home', old, old),
-    ('edit', site+'/story', old, new),
+    ('setup', site+'/home', tab + private, tab),
+    ('intact', site+'/home', old + private, old),
+    ('migrated', site+'/home', old + private, old),
+    ('edit', site+'/story', old + private, new),
     ('index', index+'/list', [], []),
-    ('return', site+'/return', ['reader_size=large'], new),
-    ('restart', site+'/home', new, new),
+    ('return', site+'/return', cross_site, new),
+    ('restart', site+'/home', new + private, new),
 ]
 
 
@@ -68,7 +77,8 @@ class Reader(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
         if label == 'write':
-            self.send_header('Set-Cookie', 'reader_color=amber; Path=/; Max-Age=3600')
+            self.send_header('Set-Cookie', 'reader_color=amber; SameSite=Lax; Path=/; Max-Age=3600')
+            self.send_header('Set-Cookie', 'reader_layout=compact; SameSite=Strict; HttpOnly; Path=/; Max-Age=3600')
         self.end_headers()
         self.wfile.write(body)
 
@@ -107,7 +117,7 @@ def exercise(ui):
         Thread(target=server.serve_forever, daemon=True).start()
         adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
         install('before.apk')
-        initial = identity(1)
+        initial = identity(before_code)
         ui.start()
         find('·  Mini Browser', 100)
         ui.visit(site+'/story')
@@ -130,13 +140,13 @@ def exercise(ui):
         adb('shell', 'am', 'force-stop', ui.package)
 
         install('after.original.apk', 'INSTALL_FAILED_UPDATE_INCOMPATIBLE')
-        assert identity(1) == initial
+        assert identity(before_code) == initial
         ui.start()
         check('intact')
         running = ui.processes()
         assert set(running) == {'host', 'page0'}
         install('after.apk')
-        assert identity(2) == initial
+        assert identity(after_code) == initial
         ui.start()
         check('migrated')
         assert not set(running.values()).intersection(ui.processes().values())
@@ -150,7 +160,7 @@ def exercise(ui):
         check('return')
         adb('shell', 'am', 'force-stop', ui.package)
         install('before.apk', 'INSTALL_FAILED_VERSION_DOWNGRADE')
-        assert identity(2) == initial
+        assert identity(after_code) == initial
         ui.start()
         check('restart')
         tap(find('菜单'))

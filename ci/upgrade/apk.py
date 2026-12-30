@@ -16,19 +16,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from notices import api, artifacts, read_member
 
 # Bind signing to the exact verified APK, including the original signature.
-# A new pair requires review in Git. Never sign a caller-supplied file or URL.
+# Each new version requires review in Git. Never sign a caller-supplied file or URL.
 BUILDS = {
-    "before": (1, 52762328390, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4",
+    "legacy": (1, 52762328390, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4",
                "008cbf9533a244e64f95d1c67c66041694c2a6a89852ec8a8284e0996f5ad724"),
-    "after": (2, 52801754437, "c9d44c05c32893f63f1468600a0858b26b78fb9d",
-              "058ecba0a8bbd53107d3bfd9b825feba2c5c7dc64eaef28dd5df26e4ec3242a5"),
+    "previous": (2, 52801754437, "c9d44c05c32893f63f1468600a0858b26b78fb9d",
+                 "058ecba0a8bbd53107d3bfd9b825feba2c5c7dc64eaef28dd5df26e4ec3242a5"),
+    "after": (3, 52815020257, "8de688957ad7c7d137243fd5b222754c3e3dbbd0",
+              "3f1d721c8aeaf2d132d2a0b679f4dda1a976e6e749d120d8e8dcddf23261029c"),
 }
 PACKAGE = "org.minibrowser.mmb.dev"
 MEMBERS = {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}
 
 
+def selected_build(which):
+    if which == "after":
+        return BUILDS["after"]
+    source = os.environ.get("UPGRADE_FROM", "previous")
+    if which != "before" or source not in ("previous", "legacy"):
+        raise ValueError("Choose an approved upgrade source")
+    return BUILDS[source]
+
+
 def fetch(which, work):
-    _, run, revision, expected = BUILDS[which]
+    _, run, revision, expected = selected_build(which)
     info = json.loads(api(f"actions/runs/{run}"))
     item = artifacts(run)["android-arm64-development"]
     if (info["event"] != "workflow_dispatch" or item["workflow"] != ".github/workflows/relink.yml"
@@ -63,7 +74,7 @@ def inspect_apk(path, code):
 
 def sign(which, work, store, alias, passwords, result):
     original = work / f"{which}.original.apk"
-    code, _, _, expected = BUILDS[which]
+    code, _, _, expected = selected_build(which)
     if hashlib.sha256(original.read_bytes()).hexdigest() != expected:
         raise ValueError("Refusing to sign an unreviewed APK")
     old_cert, contents = inspect_apk(original, code)
@@ -102,7 +113,7 @@ def prepare(work, test):
         store.write_bytes(base64.b64decode(encoded, validate=True))
         if test:
             after = sign("after", work, store, alias, passwords, work/"after.apk")
-            if before != after or BUILDS["before"][0] >= BUILDS["after"][0]:
+            if before != after or selected_build("before")[0] >= selected_build("after")[0]:
                 raise ValueError("Upgrade requires one certificate and increasing version codes")
         else:
             sign("after", work, store, alias, passwords, work/"MiniBrowser-update.apk")
