@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52772343696, "930f876c8e0e085672b200f4698db5b83b201b65", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52773604327, "d730c91fd39b5b085d65615acee9518b444f84d3", "linux-x64-development", "mmb"),
-    "android": (52772325095, "930f876c8e0e085672b200f4698db5b83b201b65", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52779595049, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52779547955, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "linux-x64-development", "mmb"),
+    "android": (52779576443, "c980909df3350307dcfbc82ee23c2811ebe37c9d", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -125,6 +125,9 @@ def symbol_evidence(platform, run):
                         ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
                         ("mbnet::attachCookieTransfer", b"_ZN5mbnet20attachCookieTransferE"),
                         ("content::markHostNavigation", b"_ZN7content18markHostNavigationE"),
+                        ("BodyLoaderClient::WillFollowRedirect", b"_ZN5mbnet16BodyLoaderClient18WillFollowRedirectE"),
+                        ("BodyLoaderClient::DidStartLoadingResponseBody", b"_ZN5mbnet16BodyLoaderClient27DidStartLoadingResponseBodyE"),
+                        ("CrossSiteDocument::Clone", b"_ZN5mbnet17CrossSiteDocument5CloneEv"),
                         ("RestrictedCookieManagerImpl::GetCookiesString", b"_ZN7content27RestrictedCookieManagerImpl16GetCookiesStringE"),
                         ("WebSocketChannelCurl::BlobLoader::DidFinishLoading",
                          b"_ZN5mbnet20WebSocketChannelCurl10BlobLoader16DidFinishLoadingE"),

@@ -45,6 +45,9 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["WebCookieJarImpl::setCookiesFromDOM"] > 0
         assert symbols["matches"]["mbnet::attachCookieTransfer"] == 1
         assert symbols["matches"]["content::markHostNavigation"] == 1
+        for function in ("BodyLoaderClient::WillFollowRedirect", "BodyLoaderClient::DidStartLoadingResponseBody",
+                         "CrossSiteDocument::Clone"):
+            assert symbols["matches"][function] == 1, (target, function, symbols["matches"])
         assert symbols["matches"]["RestrictedCookieManagerImpl::GetCookiesString"] == 2
         assert symbols["matches"]["WebSocketHandshake::clientHandshakeMessage"] == 1
         assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
@@ -85,7 +88,7 @@ for row in evidence["inventories"]:
                 "mojo/public/cpp/system/wait.cc", "mbnet/WebURLLoaderManager.cpp",
                 "mbnet/cookies/WebCookieJarCurlImpl.cpp", "content/browser/RestrictedCookieManagerImpl.cpp",
                 "content/renderer/WebLocalFrameClientImpl.cpp", "mbnet/websocket/WebSocketHandshake.cpp",
-                "content/renderer/BlobRegistryImpl.cpp",
+                "content/renderer/BlobRegistryImpl.cpp", "mbnet/LoaderFactoryImpl.cpp",
                 "mbnet/websocket/WebSocketChannelCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "linux":
             assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())

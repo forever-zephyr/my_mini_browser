@@ -16,23 +16,25 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-Windows 和 Android 来自 `930f876`，Linux 来自 `d730c91`。两次提交使用相同的内核代码。三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
+三端均来自 `c980909`。Windows 和 Android 已修复从其他网站进入页面后点击刷新时多发 Strict Cookie 的问题。三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 22:45 至 22:54 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-06 23:24 至 23:27 到期。页面权限隔离和再分发许可复核尚未完成。Android 开发包按次签名，升级前请导出要保留的配置。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 930f876](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772343696) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772343696/artifacts/18250951656)，运行 `MyMiniBrowser.exe` | `09d8274b19a7139d8037888ac727f0ecdcdc62fba3e7fde596e8a2b5a7ff62d4` |
-| [Linux x64 · d730c91](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773604327) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773604327/artifacts/18249664468)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `038723eda29b2ba9a101f61f688edd555cfdb3f0e0129351f8e66e643281ffcd` |
-| [Android arm64 · 930f876](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772325095) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52772325095/artifacts/18250935792)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `b67ed6a3000812570ae402ee7f6542fd4d2eb1effed7bdc2f42e542e49193bf2` |
+| [Windows x64 · c980909](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779595049) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779595049/artifacts/18253148888)，运行 `MyMiniBrowser.exe` | `24d74e1d9fb399992a785e26eb575701424bf2c879ff62167d99b78b06d657d6` |
+| [Linux x64 · c980909](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779547955) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779547955/artifacts/18254170269)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `f12fc6a26a1c57aaac7f07c3e1f396ad8faa1ab0af1ed98c76777cf35a0e1ce1` |
+| [Android arm64 · c980909](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779576443) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52779576443/artifacts/18252297959)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `01adff08fa67ff6965b67e3e4f3a9248ba8e640d22516369a54372aa6c422ea7` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,579,840 | `5636de5849357034f876c9111e9e90d1228d0336146beaad20ad7e0e02e4c118` |
-| `mmb` | 34,065,332 | `9d076612ae2ffcdae1421e1299c1a23606f2b022bd31245d4e19a8a82dfdbcb1` |
-| `MiniBrowser-dev.apk` | 95,875,592 | `f22aa01542cd1ba931b2db15bf6e73efb33000a22ecaa71ae479db3f02e2cb9d` |
+| `MyMiniBrowser.exe` | 28,579,840 | `8aa7df92bff49f8b9054cc7725779a0f365ed36c9c63c6eefd17d5402b880c84` |
+| `mmb` | 34,068,600 | `34fde191b4df7fa434192f652101b934bda07e95305707404ae0a4d82ecc8c4b` |
+| `MiniBrowser-dev.apk` | 95,875,592 | `05fc33c3728ee491198b16708e74e84dc4d7813a4905eb39a63848da5f2e9b86` |
+
+#### 开发包 `930f876` 和 `d730c91` 的验证记录
 
 - Windows 的 GUI 从 71,875,072 字节压至 28,579,840 字节。通过[顶层导航](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775500750)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773872301)、[持久偏好](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52773856432)、[窗口与公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774339297)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774356252)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774379809)和[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774396441)。
 - Linux 的静态程序从 90,333,480 字节压至 34,065,332 字节。通过[顶层导航与 HTTPS 子域](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52775498377)、[嵌入页与 Cookie](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774828738)、[持久偏好与旧文件迁移](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774803234)、[公网、模块、附件和 Apache WebDAV](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774848796)、[WS/WSS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774860798)、[网页存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774899609)、[嵌入分区](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774922731)和[配额与空间不足](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52774951259)。
