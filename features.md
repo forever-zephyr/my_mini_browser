@@ -15,6 +15,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
+- **Android 网页证书 · implemented**　版本 8 的[主进程](android/Browser.java)启动时只读取系统 CA，向每个页面服务传递只读共享内存描述符。HTTPS、WSS 和默认 WebDAV 共用这份证书，单次选择的 CA 只交给对应同步操作。[双页测试](README.md#android-安装版本-8-的网页证书)检查两个真实网站、页面进程和旧文件名。各进程仍共享应用 UID 和文件权限。
 - **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842653517) 和[版本 6](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52842640862) 覆盖安装版本 7，验证保留主页、缩放、书签、持久偏好和网页草稿。两轮各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
@@ -100,6 +101,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　Android 版本 8 的[旧版对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52855534864)与[新版双页检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857116488)均访问了两个公网 HTTPS 网站。只有版本 7 留下系统根证书文件。[加密 WebSocket 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857127537)在临时副本上通过。
 - 2026-12-31　[三端存储复测](README.md#复现三端网页存储测试)通过。Windows 复核了新窗口的独立会话，Linux 覆盖立即退出和延时退出，Android 14 模拟器用安装版本 7 验证了双页更新和按端口清理后重启。
 - 2026-12-31　[缓存下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52853554956)覆盖每端 60 项文件改动。三端修改应用时均命中，同时修改内核补丁时均恢复各自基线。六次恢复都保留了当前源码，未连接 Docker Hub。
 - 2026-12-31　Windows [4,096 次交替写入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852705531)耗时约 339 秒。两个宿主和两个可见页面的私有内存合计比首样增加 2,724 KiB，句柄减少 8 个。第三个窗口读回了最终值，同键争用后重启的结果也一致。
