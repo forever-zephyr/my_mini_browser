@@ -179,7 +179,7 @@ with tempfile.TemporaryDirectory() as folder:
         sites(one, 'example.org', ok=False)
         assert jar.read_bytes() == current+bad
     jar.write_bytes(current+b'S\t'+exact+b'N\t'+domain+b'L\t'+child)
-    assert sites(scopes).stdout == usage.stdout
+    assert sites(scopes).stdout == b'.example.org\t1\nexample.org\t1\nnews.example.org\t1\n'
     sites(one, 'news.example.org')
     assert jar.read_bytes() == current+b'N\t'+domain+b'S\t'+exact
     sites(clear_cookies)
