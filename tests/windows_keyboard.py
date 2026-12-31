@@ -29,7 +29,7 @@ class Editor(BaseHTTPRequestHandler):
           const counts = Array(events.length).fill(0);
           let down = '', pair = '';
           if (location.pathname === '/slow') {{
-            const named = e => e.keyCode + ':' + e.key + '/' + e.code;
+            const named = e => e.keyCode + ':' + e.key + '/' + e.code + '@' + e.location;
             document.addEventListener('keydown', e => {{
               if (field.value !== 'e') return;
               down = named(e);
@@ -74,16 +74,22 @@ def named_keys(keyboard, control, title, wait):
             33: 'PageUp', 34: 'PageDown', 45: 'Insert', 46: 'Delete',
             8: 'Backspace', 13: 'Enter', 27: 'Escape'}
     errors = {}
-    for vk, name in keys.items():
-        keyboard.press(control, vk)
+    for vk, name, scan in ([(vk, name, None) for vk, name in keys.items()] +
+                           [(37, 'ArrowLeft', 0xe04b), (13, 'Enter', 0x001c),
+                            (27, 'Escape', 0x0001), (13, 'NumpadEnter', 0xe01c)]):
+        if scan is None:
+            keyboard.press(control, vk)
+        else:
+            keyboard.scan(control, scan)
         label = wait('named key ' + name, lambda: title() if f' pair={vk}:' in title() else None)
         actual = label.split(' pair=')[-1]
-        expected = f'{vk}:{name}/{name}'
-        print('Win32 DOM key', name, ascii(actual), flush=True)
+        expected = f'{vk}:{keys[vk]}/{name}@{3 if name == "NumpadEnter" else 0}'
+        source = 'VK' if scan is None else hex(scan)
+        print('Win32 DOM key', name, source, ascii(actual), flush=True)
         if actual != expected + '>' + expected or 'Editor-slow-[e]' not in label:
-            errors[name] = actual
+            errors[name + ' ' + source] = actual
     assert not errors, ascii(errors)
-    print('Verified Win32 key and code for both edges of', len(keys), 'non-printing keys', flush=True)
+    print('Verified Win32 key, code and location for', len(keys), 'virtual keys and 4 scan codes', flush=True)
 
 
 class GuiThread(ct.Structure):
@@ -178,6 +184,12 @@ class Keyboard:
         self.send(target, sequence)
         label = {8: 'Backspace', 9: 'Tab', 13: 'Enter'}.get(key, str(key))
         print('Win32 input', ('Ctrl+' if ctrl else '') + ('Shift+' if shift else '') + label, flush=True)
+
+    def scan(self, target, scan):
+        # KEYEVENTF_SCANCODE, plus KEYEVENTF_EXTENDEDKEY for the E0 prefix.
+        flags = 8 | int(scan >> 8 == 0xe0)
+        self.send(target, [Input(1, Payload(key=Key(0, scan & 0xff, flags | edge)))
+                           for edge in (0, 2)])
 
     def type_text(self, target, text):
         # KEYEVENTF_UNICODE passes UTF-16 code units independently of layout.
