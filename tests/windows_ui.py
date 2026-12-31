@@ -933,6 +933,8 @@ if sys.argv[2:] == ['storage-burst']:
 
     def burst_heading(role, state):
         expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
+        if role == 'prime':
+            expected_count = COUNT
         expected = f'Burst-{role}-{state}-{expected_count}'
         try:
             wait(expected, lambda: expected in text(main) or 'Burst-'+role+'-error' in text(main), 50)
@@ -940,15 +942,16 @@ if sys.argv[2:] == ['storage-burst']:
             print('Windows embedded storage', separate, expected, ascii(text(main)), flush=True)
         assert expected in text(main)
 
-    def burst_load(role, state):
+    def burst_load(role, state, base=None):
         field = find(main, 'Edit', '')
-        url = home+'/'+role
+        url = (base or home)+'/'+role
         assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
         post(field, WM_KEYDOWN, 13)
         burst_heading(role, state)
         assert text(field) == url
 
-    for count, separate in ((COUNT, False), (COUNT, True), (OVERFLOW_COUNT, False)):
+    for count, separate, prime in ((COUNT, False, False), (COUNT, True, False),
+                                   (OVERFLOW_COUNT, False, False), (OVERFLOW_COUNT, False, True)):
         with page_directory() as temp, scenario(count=count) as home:
             def launch(stack):
                 global app
@@ -958,7 +961,11 @@ if sys.argv[2:] == ['storage-burst']:
                 app, main = launch(stack)
                 hosts = [(app, main)]
                 reader = wait('first renderer', visible_page)
+                if prime:
+                    # The same renderer leaves 40 origins and loads a new set.
+                    burst_load('prime', 'ready', stack.enter_context(scenario(prime=True)))
                 burst_load('reader', 'ready')
+                assert visible_page() == reader
                 if separate:
                     app, main = launch(stack)
                     hosts.append((app, main))

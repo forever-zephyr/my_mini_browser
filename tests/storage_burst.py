@@ -105,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scenario(reverse=None, *, overrun=False, count=COUNT):
+def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False):
     assert not overrun or count == COUNT
     with ExitStack() as stack:
         servers = []
@@ -113,6 +113,8 @@ def scenario(reverse=None, *, overrun=False, count=COUNT):
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.visits = []
             server.paths = ["/seed", "/recover", "/reopen"] if overrun else ["/reader", "/writer", "/reopen"]
+            if prime:
+                server.paths = ["/prime"]
             servers.append(server)
         root = servers[0]
         home = f"http://localhost:{root.server_port}"
