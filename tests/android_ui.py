@@ -2434,7 +2434,7 @@ try:
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
     if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust',
-                                      'upgrade', 'cookiestore', 'sitefiles', 'storage-long'):
+                                      'upgrade', 'cookiestore', 'sitefiles', 'storage-long', 'storage-parallel'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2627,6 +2627,11 @@ try:
                 find('·  Chapter-OK', 35, stop='Chapter-error-')
                 assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/reader/next'
             reader_profile()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'storage-parallel':
+            import android_parallel_storage
+            android_parallel_storage.exercise(sys.modules[__name__])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage-long':
