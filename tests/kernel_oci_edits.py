@@ -33,8 +33,10 @@ def check_edit_routing(target, folder, row):
 
     # Exercise one test tag before it exists, with a different ZIP, and
     # finally with the reviewed ZIP. Never touch the original build's tag.
-    for scenario in ("missing", "mismatch", "pinned", "discovered", "engine", "reverted", "forced"):
+    for scenario in ("missing", "mismatch", "pinned", "discovered", "stale-pin", "compiler",
+                     "engine", "reverted", "forced"):
         mode = "rebuild" if scenario == "forced" else "auto"
+        build_tools = {"cc": "next-compiler"} if scenario == "compiler" else tools
         if scenario == "mismatch":
             with TemporaryDirectory() as wrong:
                 sample = Path(wrong) / "kernel.zip"
@@ -55,10 +57,16 @@ def check_edit_routing(target, folder, row):
                 if scenario == "discovered":
                     pin.unlink(missing_ok=True)
                 else:
-                    pin.write_text(json.dumps(fixture), encoding="ascii")
+                    # Both tags exist and point to the same real ZIP. A stale
+                    # pin must not win even when its contents would pass every
+                    # digest check. read_kit below asserts the exact tag used.
+                    record = row if scenario == "stale-pin" else fixture
+                    pin.write_text(json.dumps(record), encoding="ascii")
                 assert engine_cache.fingerprint(target, tools) == original
-                edits = {host: host.read_bytes() + b"\n// edited host\n",
-                         other: other.read_bytes() + b"\n# edited another platform\n"}
+                edits = {}
+                if scenario != "compiler":
+                    edits[host] = host.read_bytes() + b"\n// edited host\n"
+                    edits[other] = other.read_bytes() + b"\n# edited another platform\n"
                 for path, data in edits.items():
                     path.write_bytes(data)
                 assert engine_cache.fingerprint(target, tools) == original
@@ -71,9 +79,9 @@ def check_edit_routing(target, folder, row):
                     if scenario == "reverted":
                         engine.write_bytes(saved)
                     edits[engine] = engine.read_bytes()
-                tag = engine_cache.fingerprint(target, tools)
-                hit = scenario in ("pinned", "discovered", "reverted")
-                assert (tag == original) == (scenario != "engine")
+                tag = engine_cache.fingerprint(target, build_tools)
+                hit = scenario in ("pinned", "discovered", "stale-pin", "reverted")
+                assert (tag == original) == (scenario not in ("engine", "compiler"))
                 output = root / "selection.txt"
                 rejected = []
 
@@ -96,12 +104,12 @@ def check_edit_routing(target, folder, row):
                         rejected.append("mismatch")
                         raise
 
-                # Only the result of the Actions receipt lookup is simulated.
+                # Use fixture compiler identities and receipt lookup results.
                 # No Actions ZIP or original source fallback is permitted.
-                records = [fixture] if scenario == "discovered" else []
+                records = [fixture] if scenario in ("discovered", "stale-pin") else []
                 with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
                       patch.object(receipts, "LOCKS", locks),
-                      patch.object(engine_cache, "toolchain", return_value=tools),
+                      patch.object(engine_cache, "toolchain", return_value=build_tools),
                       patch.object(engine_cache, "matching_receipts", return_value=records) as lookup,
                       patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected Actions kit")),
                       patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected Actions archive")),
@@ -110,6 +118,8 @@ def check_edit_routing(target, folder, row):
                       patch.object(engine_cache, "transfer", side_effect=read_kit) as kit,
                       patch.object(kernel_store, "transfer", wraps=kernel_store.transfer) as baseline,
                       redirect_stdout(StringIO()) as log):
+                    if scenario == "stale-pin":
+                        assert receipts.read_pin(target) == row and row["tag"] != tag
                     engine_cache.prepare(target, mode)
                 for line in log.getvalue().splitlines():
                     if not line.startswith("::warning::"):
@@ -119,14 +129,14 @@ def check_edit_routing(target, folder, row):
                     load.assert_not_called()
                 else:
                     load.assert_called_once_with(target, tag, mode)
-                assert kit.call_count == (0 if scenario in ("engine", "forced") else 1)
+                assert kit.call_count == (0 if scenario in ("engine", "compiler", "forced") else 1)
                 if scenario in ("pinned", "reverted", "forced"):
                     lookup.assert_not_called()
                 else:
                     lookup.assert_called_once_with(target, tag)
                 assert output.read_text().splitlines() == ["tag=" + tag, "hit=" + str(hit).lower()]
                 assert all(path.read_bytes() == data for path, data in edits.items())
-                assert engine_cache.fingerprint(target, tools) == tag
+                assert engine_cache.fingerprint(target, build_tools) == tag
                 adapted = Path("combined/boundary-0.obj" if target == "windows" else "kernel20.a")
                 if hit:
                     baseline.assert_not_called()
