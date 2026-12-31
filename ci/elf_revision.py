@@ -105,7 +105,7 @@ def revise(root, target, units, *, android):
             return code[:start] + body.replace(device, "webWiew->SetZoomFactorOverride(") + code[end:]
         heap = Path(__file__).with_name("android-heap.inc").read_text(encoding="ascii")
         def android_view(code):
-            code = apply_modifiers(layout_zoom(code).encode("latin1")).decode("latin1")
+            code = apply_modifiers(layout_zoom(code).encode("latin1"), ordered_edits=True).decode("latin1")
             return code + "\n" + heap
         patch("content/browser/MbWebview.cpp", android_view)
         # The first inline script can read the previous document's pinch

@@ -1,12 +1,15 @@
 """Apply a host's key-state snapshot after passing through the mb* queue."""
 
 
-def apply_modifiers(src):
+def apply_modifiers(src, *, ordered_edits=False):
     # The host puts a presence bit and the Blink modifiers in the private
     # high word. Ordinary mb* callers without a snapshot are unchanged.
     marker = b"bool MbWebView::onKeyUp("
     if src.count(marker) != 1:
         raise ValueError("Review the Blink keyboard handler")
+    if ordered_edits:
+        src = (b'#include "third_party/blink/public/common/input/web_coalesced_input_event.h"\n'
+               b'#include "ui/latency/latency_info.h"\n' + src)
     src = src.replace(marker, b"""
 static void mmbApplyKeyState(blink::WebKeyboardEvent& event, unsigned flags)
 {
@@ -31,6 +34,15 @@ static void mmbApplyKeyState(blink::WebKeyboardEvent& event, unsigned flags)
         if body.count(param) != int(name != b"Up"):
             raise ValueError("Review the keyboard flag translation")
         body = body.replace(param, b"LPARAM lParam = flags & 0xffffu;")
-        body = body.replace(dispatch, b"    mmbApplyKeyState(keyEvent, flags);\n"+dispatch)
+        # Android's mbFireKey* and mmbEdit both run on the same Blink
+        # runner after a live-view lookup. A trip to the compositor and back
+        # lets a later CommitText overtake Ctrl+A or a shifted arrow. Resolve
+        # the widget anew for each event, including keyup after navigation.
+        deliver = dispatch
+        if ordered_edits:
+            deliver = b"""    if (m_renderWidgetHostImpl && m_renderWidgetHostImpl->m_webFrameWidget)
+        m_renderWidgetHostImpl->m_webFrameWidget->HandleInputEvent(
+            blink::WebCoalescedInputEvent(keyEvent, ui::LatencyInfo()));"""
+        body = body.replace(dispatch, b"    mmbApplyKeyState(keyEvent, flags);\n"+deliver)
         src = src[:start]+body+src[end:]
     return src
