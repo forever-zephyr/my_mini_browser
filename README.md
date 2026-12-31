@@ -38,6 +38,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,073,848 | `8cbbf14e1634ceda5ba314d7cfd5dd7f95a7339b38fdbfab150d230c1794719f` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `db96d66325a33f008baab8b7227c8f856c1917f5ea81d883805a277b618c8797` |
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52912870993)确认了表中下载链接、提交、文件大小和 SHA-256，以及 Android 安装版本 14 的清单、DEX 和 ARM64 库。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52912870993/artifacts/18308885271)可查看 76 份编译清单、118 份文本和 41 份去重的文件头声明。[摘要、有效期和覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)另列。
+
 #### 当前开发包的浏览和存储回归
 
 `4605f7a` 修复了[页面内替换嵌入组件后收不到更新](#嵌入页跨标签更新)的问题。Windows 和 Android 从 61 份实时回执恢复到 64 份。Android 还通过了[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52911568517)、[四个标签同时编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52911582744)和[两条升级路径](#android-覆盖安装与数据保留)。四个标签共核对 512 次主进程写入和 1,536 次跨页更新，冷启动后四份草稿都能读回。

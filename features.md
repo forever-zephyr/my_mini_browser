@@ -104,6 +104,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52912870993)确认三端下载表及 Android 安装版本 14 的升级目标与实际文件一致。Linux 程序的摘要与上版相同。
 - 2026-12-31　`4605f7a` 修复同页替换组件时丢失三份实时回执的问题。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52911792822) 和 [Android 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52911556978) 均收齐 64 份并通过重启读回。两端的[双线程检查](tests/storage_topics.cpp)各覆盖 4,096 个分区。Android 安装版本 14 通过了[双路径升级](README.md#android-覆盖安装与数据保留)和[四页并行编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52911582744)。三端链接输入已通过[临时仓库回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52912214215)。
 - 2026-12-31　[三端预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909181602)和[临时仓库导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909169202)会拒绝运行号缺失或错配的链接包和校验记录。每端通过 14 项预检、91 项文件变更和 7 种下载条件。 [三端常规构建](README.md#内核缓存实测)复用了 `38a02eb` 的链接包，跳过内核编译并通过平台检查。
 - 2026-12-31　[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52908729837)核对了 `38a02eb` 的三份下载包、程序及 Android 版本 13 的三个包内文件。Linux 和 Android 各链接了一份 `content::observeStoragePartition` 实现。
