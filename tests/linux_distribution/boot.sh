@@ -3,7 +3,7 @@
 # cross into the guest. Never mount a guest-modified disk on the runner.
 set -euo pipefail
 [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$EUID" != 0 && -c /dev/kvm ]]
-work=$(mktemp -d "$RUNNER_TEMP/mmb-system.XXXXXXXX")
+work=$(mktemp -d /var/tmp/mmb-system.XXXXXXXX)
 # Allow the package download helper to traverse to its private lists directory.
 sudo setfacl -m u:_apt:x "$work"
 root="$work/root"
@@ -36,6 +36,9 @@ sudo install -m755 "$work/policy" "$root/opt/mmb/"
 sudo install -m644 tests/{command,documents,attachments,apache_dav,site_data}.py \
     tests/linux_distribution/{guest.sh,check.py} "$root/opt/mmb/"
 sudo install -m644 tests/linux_distribution/mmb-check.service "$root/etc/systemd/system/"
+# The serial console is our only result channel. The generated getty can
+# reset that TTY mid-test, even when no one is attempting a login.
+sudo systemctl --root="$root" mask serial-getty@ttyS0.service
 sudo systemctl --root="$root" enable mmb-check.service
 sudo install -m644 "$root"/boot/vmlinuz-* "$work/vmlinuz"
 sudo install -m644 "$root"/boot/initrd.img-* "$work/initrd"

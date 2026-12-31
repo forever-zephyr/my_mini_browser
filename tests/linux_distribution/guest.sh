@@ -2,7 +2,13 @@
 # Installed in a disposable guest. No certificate is added to the host.
 set -euo pipefail
 [[ "$(cat /proc/1/comm)" == systemd && "$(findmnt -no SOURCE /)" == /dev/vda ]]
-trap 'sync; systemctl --no-block poweroff' EXIT
+finish() {
+    status=$?
+    printf '\nGuest test exit %s\n' "$status"
+    sync
+    systemctl --no-block poweroff
+}
+trap finish EXIT
 source /etc/os-release
 stage=$(sed -n 's/.*mmb.stage=\([a-z]*\).*/\1/p' /proc/cmdline)
 echo "Guest $PRETTY_NAME $(uname -r) stage=$stage"
