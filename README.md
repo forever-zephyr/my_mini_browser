@@ -407,7 +407,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 前五项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`cookie-channel.inc`、`channel-io.inc`、`storage-channel.inc`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
 
-[版本 11 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878452037)在每个平台通过 10 项预检、79 项文件改动检查和上表六种情况。修改共享的 `core/storage_records.hpp` 会使三个指纹改变。单独修改 Android 的两个通信实现时仍可复用链接包，恢复后这些改动逐字节保留。Windows 复用 291 个文件，Linux 和 Android 各复用 226 个。链接包预计在北京时间 2027-01-14 09:17 至 09:18 到期，届时如仍有基线归档可重编适配代码。
+[版本 11 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878452037)在每个平台通过 10 项预检、79 项文件改动检查和上表六种情况。[新增两项编辑测试后复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896113384)时，三端各通过 81 项文件改动检查和相同的六种情况。修改共享的 `core/storage_records.hpp` 会使三个指纹改变。单独修改 Android 的两个通信实现时仍可复用链接包，恢复后这些改动逐字节保留。Windows 复用 291 个文件，Linux 和 Android 各复用 226 个。链接包预计在北京时间 2027-01-14 09:17 至 09:18 到期，届时如仍有基线归档可重编适配代码。
 
 [版本 10 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873046078)后，[补测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874453058)在每个平台通过 10 项预检、75 项文件改动检查和上表六种情况。先用同一指纹实际取回链接包，再仅在测试进程内把对应的 Actions 校验记录标记为失效。`archive` 模式跳过了未获校验的包，未查询 OCI 仓库。Android 单独修改 Cookie 通信代码时保留指纹，修改共享的 `core/cookie_store.inc` 会使三端指纹失效。只改应用时，Windows 取回 291 个文件，Linux 和 Android 各取回 226 个。进入重编路径时，三个平台分别验证了 36、24、24 份基线 ZIP。损坏的链接包都在解压前被拒绝。当时的链接包预计在北京时间 2027-01-14 08:38 至 08:41 到期。[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)预计在北京时间 2027-01-29 21:00 左右到期，之后仍需有可用的原始分片或其他已核验的备份才能恢复。
 
@@ -928,6 +928,8 @@ Windows 和 Android 在文件提交成功后通过 [core/site_updates.hpp](core/
 
 ### Windows 跨窗口更新
 
+[当前开发包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876887692)的[常规测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878013784)通过了 40 次交替编辑。[首次长测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895055665)中两个窗口都打开了测试页，但 75 秒内未观察到首个 128 次进度点。原用例没有在停顿时读取计数文件，无法确定最后写入的位置。[新增诊断](tests/windows_storage.py)保留原期限，只在超时后读取本次测试的计数文件并记录窗口标题和进程资源，避免监测程序占用正在替换的文件。[第一次复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895589027)和[第二次复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895994085)均完成 4,096 次交替写入，分别用时约 362 秒和 348 秒。两次第三个窗口都读回了最后的值。两页同时修改同一键后读数一致，重启后仍保留。首次停顿原因尚未确认。
+
 同一次 Windows 登录中，打开两个使用同一配置目录的窗口。若它们访问相同协议、主机和端口的网站，一个窗口提交的 `localStorage` 更改可触发另一个窗口的 `storage` 事件。页面可以通过事件更新显示。`sessionStorage` 仍只属于原来的标签。两个窗口若同时写同一个键，以最后一次成功提交的内容为准。
 
 [双账户测试](#windows-双账户验证)中的浏览器以 `--check-http` 启动，此模式关闭跨窗口通知。[独立检查程序](tests/windows_accounts.cpp)让两个登录会话使用相同的目录标识，各自启动两个进程运行正式的通知代码。每个会话都收到了本会话的 256 轮有序通知和回执，清空标记也一致。完整窗口的交互由下方同一账户的测试覆盖。
@@ -948,9 +950,33 @@ Windows 和 Android 在文件提交成功后通过 [core/site_updates.hpp](core/
 
 [旧包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52700831515)在另一窗口成功写入后等待 25 秒，原页面仍未收到更新。新包在[首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702363647)、[第二轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702632275)和[第三轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52702644734)中，无需刷新就能观察到写入、删除、脚本清空和通过“网站数据”清空的结果。关闭第一个窗口后，新开的窗口也能参与更新。每轮先交替写同一个键 40 次，逐次核对来源网址、新旧值和各页会话标记，再让两页读到相同值后分别写入 `a` 和 `b`。三轮最终值依次为 `a`、`b`、`a`，每轮两个窗口和重启后的读数均一致。
 
+### 持续编辑和并发写入
+
+用[桌面工作流](.github/workflows/compatibility.yml)选择 Windows，或用 [Android 模拟器工作流](.github/workflows/android-ui.yml)选择普通开发 APK。传入[开发包](#010-dev-开发包)的运行号，选择以下用例。
+
+| 用例 | 工作负载 | 核对内容 |
+| --- | --- | --- |
+| `storage-long` | 两个 Windows 窗口或两个 Android 标签交替更新同一页码 4,096 次 | 每次都核对事件网址、键、新旧值、当前读数和会话归属。另一页收到事件后才写下一次 |
+| `storage-parallel` | Android 的四个同源标签分别编辑自己的中文笔记，共 128 轮 | 每轮等四页都核对完另外三页的修改后，再放行下一轮。每次都要保留其余三份笔记 |
+
+[Android 双页测试](tests/android_storage.py)通过模拟器的重命名事件记录实际文件替换次数，包含初始页码 0。后台页一直参与，采样时核对三个进程的身份、内存和打开的文件描述符数量。第三页先在原进程组内读回结果。随后测试强制停止应用，再启动新进程读回。读回页的会话存储均应为空。 为避免长测的输出堵塞管道，[观察程序](tests/android_cookie_store.py)在测试期间持续读取进程号。修改后重跑了[逐站清理](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896004372)和[持久偏好及四页休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896015064)，分别记录到主进程的 6 次网页存储替换和 5 次 Cookie 替换。
+
+[四页测试](tests/android_parallel_storage.py)让四个页面打开同一地址，服务器只控制每轮开始的时机。更新必须经浏览器的 `storage` 事件送达，页面通过脚本逐项核对。测试最后强制停止应用，在全新会话验证四份笔记。两组测试都在写入完成后才停止应用，不覆盖写到一半时断电的情形。
+
+[Android 版本 11 的双页实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895579351)用时约 223 秒，观察到同一主进程的 4,097 次替换。第三页和冷启动都读回 4,096，且没有带入原会话。主进程和两个页面进程合计打开的文件描述符从 303 个变为 304 个。首个采样在第二个页面进程已启动、还未打开测试地址时取得。[首次尝试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895042409)未启用模拟器文件观察所需的权限，在访问网页前停止。补上测试准备后使用相同的普通 APK 复测。
+
+[四个标签同写](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895924264)用时约 14 秒。主进程写入 512 次，网页逐次核对 1,536 次来自其他页面的更新。强制停止应用再启动后，读到了四份第 128 稿笔记。以下是两组测试的合计 PSS，单位为 KiB，包含按比例计入的换出量。
+
+| Android 14 模拟器 | 开始 | 结束 |
+| --- | ---: | ---: |
+| 主进程和两页 | 496,509 | 563,884 |
+| 主进程和四页 | 998,630 | 1,065,217 |
+
+双页计时包含向第二个标签输入网址和采样。四页计时从四个页面准备好开始。模拟器使用 ARM64 转译。两组的初始状态和工作量不同，这些单次读数无法说明真机的内存上限或长时间趋势。
+
 ### 复现三端网页存储测试
 
-当前开发包均已用同一份[回环测试](tests/site_data.py)复测。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852718425)通过跨标签和跨窗口读写、旧权限迁移及重启检查。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852953037)验证了立即退出、延时退出、配置隔离和并发修改。[Android 安装版本 7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852966998)在带 ARM64 转译的 Android 14 模拟器上验证了刷新、双向更新、删除、清空、重启和按端口保留数据。真机行为仍待确认。
+三端开发包使用同一份[回环测试页](tests/site_data.py)。当前版本的结果见[浏览和存储回归](#当前开发包的浏览和存储回归)。以下是早期的验证记录。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852718425)通过跨标签和跨窗口读写、旧权限迁移及重启检查。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852953037)验证了立即退出、延时退出、配置隔离和并发修改。[Android 安装版本 7](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852966998)在带 ARM64 转译的 Android 14 模拟器上验证了刷新、双向更新、删除、清空、重启和按端口保留数据。真机行为仍待确认。
 
 可在桌面兼容性或 Android 模拟器工作流中选择 `suite=storage`，传入上方对应平台的构建号。[回环测试页](tests/site_data.py) 在 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608038876) 验证立即退出、不同配置目录、旧数据迁移、两个进程并发更新、空键和 UTF-16 读回。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608465992) 和 [Android 普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52608062701) 验证刷新、两页双向写入、跨页删除、退出后读回和清空后重开。两个页面保持打开时，脚本直接核对事件来源网址、键、新旧值和接收页当前内容。
 
