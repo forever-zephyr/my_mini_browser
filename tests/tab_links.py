@@ -16,6 +16,22 @@ class Handler(BaseHTTPRequestHandler):
         print('Tab link GET', url, cookies, flush=True)
         if self.path == '/seed':
             body = '<title>Link-seeded</title>'
+        elif self.path == '/direct':
+            body = '<title>Link-direct</title>'
+        elif self.path == '/embedded':
+            body = '''<iframe style="position:fixed;inset:0;border:0;width:100%;height:100%"
+                onload="document.title='Link-embedded'"
+                srcdoc="<a href='/inner' target='_blank' style='position:fixed;inset:0;background:#df4422'
+                  onclick='if(event.isTrusted) parent.postMessage(1,&quot;*&quot;)'></a>"></iframe>
+                <script>onmessage = e => {
+                  if (e.source === frames[0] && e.data === 1) document.title = 'Link-child-clicked';
+                };</script>'''
+        elif self.path == '/form':
+            body = '''<title>Link-form</title>
+              <form target="_blank" action="/submitted"
+                onsubmit="document.title='Link-form-submitted'">
+              <button style="position:fixed;inset:0;width:100%;height:100%;background:#df4422"></button>
+              </form>'''
         elif self.path == '/source':
             body = '''<style>a {position:fixed;inset:0;background:#df4422}</style>
             <a id="link" target="_bLaNk" href="/same?key=1#section"></a>
@@ -92,7 +108,10 @@ def site(reverse=None):
         assert server.requests == [
             (server.other+'/seed', []), (server.site+'/source', []),
             (server.site+'/same?key=1', ['link_Lax=1', 'link_Strict=1']),
-            (server.other+'/cross', ['link_Lax=1']), (server.other+'/cross', ['link_Lax=1'])
+            (server.other+'/cross', ['link_Lax=1']), (server.other+'/cross', ['link_Lax=1']),
+            (server.site+'/embedded', ['link_Lax=1', 'link_Strict=1']),
+            (server.site+'/form', ['link_Lax=1', 'link_Strict=1']),
+            (server.other+'/direct', ['link_Lax=1', 'link_Strict=1'])
         ], server.requests
 
 
@@ -113,6 +132,16 @@ def check(server, visit, expect, click, close, reload):
         expect('Link-source-'+str(n), source, False)
     click()
     expect('Link-cancelled', source, False)
+    for path, ready, clicked in (('/embedded', 'Link-embedded', 'Link-child-clicked'),
+                                  ('/form', 'Link-form', 'Link-form-submitted')):
+        visit(server.site+path)
+        expect(ready, server.site+path, False)
+        click()
+        expect(clicked, server.site+path, False)
+    # Check the cross-site target really did store its Strict preference.
+    # Otherwise absence on the link and reload would pass for the wrong reason.
+    visit(server.other+'/direct')
+    expect('Link-direct', server.other+'/direct', False)
 
 
 def android(ui):
