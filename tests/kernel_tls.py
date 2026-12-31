@@ -93,6 +93,10 @@ http:
             else:
                 assert path in configs and path.is_file() and "input" not in kwargs
                 assert any(str(arg).startswith(kernel_store.LOCAL + sep) for arg in args for sep in (":", "@"))
+            if args[1:3] == ["manifest", "fetch"]:
+                # Let the missing-tag test distinguish registry responses from
+                # connection, certificate or authentication failures.
+                kwargs["stderr"] = subprocess.PIPE
             return run(args, **kwargs)
 
         with (patch.object(kernel_store, "HUB", kernel_store.LOCAL),

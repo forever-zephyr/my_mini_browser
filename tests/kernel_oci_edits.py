@@ -1,15 +1,17 @@
 """Exercise prepare() against real link kits and baselines in the disposable TLS registry."""
-from contextlib import chdir
+from contextlib import chdir, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import engine_cache
 import kernel_store
-from kernel_inputs import CACHE, read_lock, verify_all
+from kernel_inputs import CACHE, digest, read_lock, verify_all
 from oci import receipts
 
 
@@ -22,14 +24,24 @@ def check_edit_routing(target, folder, row):
     assert original != row["tag"]
     fixture = dict(row, tag=original)
     ref = receipts.kit_reference(original, row["sha256"])
-    kernel_store.transfer(ref, folder, {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)
     host = Path({"windows": "windows/main.cpp", "linux": "linux/main.cpp",
                  "android": "android/Browser.java"}[target])
     other = Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py")
     engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
                    "android": "ci/android_page_trust.py"}[target])
 
-    for scenario in ("pinned", "discovered", "engine"):
+    # Exercise one test tag before it exists, with a different ZIP, and
+    # finally with the reviewed ZIP. Never touch the original build's tag.
+    for scenario in ("missing", "mismatch", "pinned", "discovered", "engine"):
+        if scenario == "mismatch":
+            with TemporaryDirectory() as wrong:
+                sample = Path(wrong) / "kernel.zip"
+                shutil.copyfile(CACHE / (next(iter(read_lock(target))) + ".zip"), sample)
+                checksum = digest(sample)
+                assert checksum != row["sha256"]
+                kernel_store.transfer(ref, sample.parent, {"kernel.zip": "sha256:" + checksum}, publish=True)
+        elif scenario == "pinned":
+            kernel_store.transfer(ref, folder, {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for directory in ("ci", "core", ".github/workflows", host.parent):
@@ -50,9 +62,29 @@ def check_edit_routing(target, folder, row):
                 for path, data in edits.items():
                     path.write_bytes(data)
                 tag = engine_cache.fingerprint(target, tools)
-                hit = scenario != "engine"
-                assert (tag == original) == hit
+                hit = scenario in ("pinned", "discovered")
+                assert (tag == original) == (scenario != "engine")
                 output = root / "selection.txt"
+                rejected = []
+
+                def read_kit(name, destination, expected):
+                    assert name == ref and expected == {"kernel.zip": "sha256:" + row["sha256"]}
+                    try:
+                        kernel_store.transfer(name, destination, expected)
+                    except subprocess.CalledProcessError as error:
+                        assert error.cmd[:3] == ["oras", "manifest", "fetch"]
+                        assert error.cmd[-1] == kernel_store.LOCAL + ":" + ref
+                        assert any(reason in error.stderr.lower() for reason in
+                                   (b"not found", b"manifest unknown", b"manifest_unknown", b"404")), error.stderr
+                        assert not destination.exists()
+                        rejected.append("missing")
+                        raise
+                    except ValueError as error:
+                        assert str(error) == "OCI layers do not match the repository lock"
+                        assert not destination.exists()
+                        rejected.append("mismatch")
+                        raise
+
                 # Only the result of the Actions receipt lookup is simulated.
                 # No Actions ZIP or original source fallback is permitted.
                 records = [fixture] if scenario == "discovered" else []
@@ -63,9 +95,15 @@ def check_edit_routing(target, folder, row):
                       patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected Actions kit")),
                       patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected Actions archive")),
                       patch.object(kernel_store, "fetch", side_effect=AssertionError("Unexpected source fallback")),
-                      patch.object(engine_cache, "transfer", wraps=kernel_store.transfer) as kit,
-                      patch.object(kernel_store, "transfer", wraps=kernel_store.transfer) as baseline):
+                      patch.object(engine_cache, "transfer", side_effect=read_kit) as kit,
+                      patch.object(kernel_store, "transfer", wraps=kernel_store.transfer) as baseline,
+                      redirect_stdout(StringIO()) as log):
                     engine_cache.prepare(target, "auto")
+                for line in log.getvalue().splitlines():
+                    if not line.startswith("::warning::"):
+                        print(line)
+                assert rejected == ([scenario] if scenario in ("missing", "mismatch") else [])
+                assert kit.call_count == (0 if scenario == "engine" else 1)
                 if scenario == "pinned":
                     lookup.assert_not_called()
                 else:
@@ -76,12 +114,10 @@ def check_edit_routing(target, folder, row):
                 adapted = Path("combined/boundary-0.obj" if target == "windows" else "kernel20.a")
                 if hit:
                     baseline.assert_not_called()
-                    kit.assert_called_once()
-                    assert kit.call_args.args[0] == ref and not CACHE.exists()
+                    assert not CACHE.exists()
                     assert adapted in list(engine_cache.files(target))
                     result = "link kit only"
                 else:
-                    kit.assert_not_called()
                     baseline.assert_called_once()
                     assert baseline.call_args.args[0] == row["baseline"] and not adapted.exists()
                     verify_all(target)
