@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **网页链接打开新标签 · in progress**　用[两个真实站点](tests/tab_links.py)检查 Windows 和 Android 对用户点击 `target="_blank"` 链接的处理。目标是在独立标签打开 HTTP(S) 地址，保留原标签的草稿，过滤脚本弹窗，跨站请求和手动刷新沿用来源站点的 Cookie 规则。
+
 - **Android 网页双击 · implemented**　[页面视图](android/Browser.java)按设备触摸时间和移动容差配对，[页面进程](android/host.cpp)将第二次按下标为双击。[模拟器验证](README.md#android-网页双击)覆盖正常双击、超时、不同位置、取消和改为拖动。真机触控仍待核对。
 - **公网待办应用 · implemented**　[三端检查](README.md#公网待办应用)使用独立临时配置。Windows 和 Android 用系统输入在真实网页上新建、改名和勾选任务，核对两次重启后的标识和状态。Linux 用合成任务核对动态筛选和逐站清理。
 
@@ -107,6 +109,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　新增 `suite=links`，用系统鼠标和触屏操作对照网页链接、新标签进程和实际 HTTP 请求。
 - 2026-12-31　[Android 默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52943092993)增至六项，在独立的 Android 14 模拟器上通过浏览、配置恢复、生命周期、中文输入、选区和连续按键检查。[三端存储回归](README.md#当前开发包的验证)核对了 Windows 双窗口更新、Linux 并发写入和 Android 两页清理后重启。版本 1 和 18 分别[升级到 19](README.md#android-覆盖安装与数据保留)，保留配置和草稿。[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52942559290)核对了 `31c33f5` 的开发包、APK 内部文件和升级目标，许可审核仍待完成。
 - 2026-12-31　Android 版本 18 连续两次出现文字早于全选按下或抬起事件的问题。版本 19 在[两轮逐事件对照](README.md#按键和文字的先后顺序)中均通过，网页和输入法对最终位置的记录一致。[公网待办](README.md#公网待办应用)也通过了两轮无等待改名，旧版在公网未稳定复现缺字。三端复用 `31c33f5` 的缓存后分别节省 [3 分 28 秒、4 分 11 秒和 3 分 32 秒](README.md#内核缓存实测)。
 - 2026-12-31　[`8accfe4` 开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937089779)已核对三端 ZIP、解压文件和 Android 升级目标。Android 版本 1、17 分别[升级到 18](README.md#android-覆盖安装与数据保留)并保留草稿。[公网改名](README.md#公网待办应用)一次少写一个字符，同包重试及两次核对编辑框与高亮的运行均通过，原因尚未确认。

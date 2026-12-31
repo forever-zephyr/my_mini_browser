@@ -2939,6 +2939,11 @@ try:
             page_heap(server)
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'links':
+            import tab_links
+            tab_links.android(sys.modules[__name__])
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'visibility':
             visibility_check()
             server.shutdown()

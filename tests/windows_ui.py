@@ -911,6 +911,58 @@ if sys.argv[2:] == ['preferences']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['links']:
+    import tab_links
+    from windows_keyboard import Input, Keyboard, Mouse, Payload
+    from windows_startup import running
+    with page_directory() as temp, tab_links.site() as server, running(
+            str(Path(sys.argv[1]).resolve()), temp, temp) as app:
+        main = find(None, 'MiniBrowserHost', '新标签页')
+        field = find(main, 'Edit', '')
+        first = wait('initial renderer', visible_page)
+        keyboard = Keyboard(user, main)
+        user.ClientToScreen.argtypes = [wt.HWND, ct.POINTER(wt.POINT)]
+        user.WindowFromPoint.argtypes = [wt.POINT]
+        user.WindowFromPoint.restype = wt.HWND
+
+        def visit_link(url):
+            assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+            post(field, WM_KEYDOWN, 13)
+
+        def expect_link(label, url, new):
+            try:
+                wait(label, lambda: label in text(main) or 'Link-error-' in text(main))
+                assert label in text(main)
+                wait('link address', lambda: text(field) == url)
+                pid = wait('visible renderer', visible_page)
+                assert (pid != first) == new
+                assert bool(user.IsWindowEnabled(user.GetDlgItem(main, 112))) == new
+            finally:
+                print('Windows tab link', ascii(text(main)), text(field), first, visible_page(), flush=True)
+
+        def click_link():
+            container, = windows(main, 'Static')
+            control = user.GetWindow(container, 5)
+            point = wt.POINT(120, 120)
+            assert user.ClientToScreen(control, ct.byref(point)) and user.SetCursorPos(point.x, point.y)
+            wait('link under cursor', lambda: user.WindowFromPoint(point) == control)
+            clicks = (Input * 2)(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)])
+            original = text(main)
+            for attempt in range(3):
+                if text(main) != original:
+                    return
+                assert visible_page() == first and user.WindowFromPoint(point) == control
+                assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
+                sleep(1)
+
+        tab_links.check(server, visit_link, expect_link, click_link,
+                        lambda: post(user.GetDlgItem(main, 112), BM_CLICK),
+                        lambda: post(user.GetDlgItem(main, 102), BM_CLICK))
+        post(main, WM_CLOSE)
+        assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['visibility']:
     import visibility
     user.ShowWindowAsync.argtypes = [wt.HWND, ct.c_int]

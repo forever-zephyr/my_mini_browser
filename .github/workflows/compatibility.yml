@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, public TodoMVC, WebSocket, forms, storage or preferences. Storage-long, storage-burst, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
+        description: Browsing, public TodoMVC, WebSocket, forms, storage or preferences. Storage-long, storage-burst, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility, links and keyboard require Windows.
         default: standard
-        options: [standard, todomvc, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
+        options: [standard, todomvc, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, links, keyboard]
 permissions:
   actions: read
   contents: read
@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - if: contains(fromJSON('["storage-long","storage-burst","accounts","visibility","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
+      - if: contains(fromJSON('["storage-long","storage-burst","accounts","visibility","links","keyboard","contention","embeds","closeguard","navguard","diskfull","picker"]'), matrix.suite)
         run: |
           echo 'Select Windows for this UI check. Linux quota races and limited space run under limits.'
           exit 1
@@ -245,6 +245,9 @@ jobs:
       - name: Verify first-party preferences in the Windows browser
         if: inputs.suite == 'preferences'
         run: python tests/windows_ui.py MyMiniBrowser.exe preferences
+      - name: Open user-selected links in isolated tabs and verify cookie context
+        if: inputs.suite == 'links'
+        run: python tests/windows_ui.py MyMiniBrowser.exe links
       - name: Verify visibility and animation on tab switch and minimize
         if: inputs.suite == 'visibility'
         run: python tests/windows_ui.py MyMiniBrowser.exe visibility
