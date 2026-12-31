@@ -14,6 +14,7 @@ import static org.minibrowser.mmb.dev.PageService.*;
 // Connections use the application context so rotation keeps the live tabs.
 final class Pages {
     private static final Class<?>[] slots={PageService.class,Second.class,Third.class,Fourth.class};
+    private static final int MAX_STORAGE_TOPICS=64;
     // A slot belongs to a process, even across closing and reopening the
     // Activity. Do not start another engine in a process that is exiting.
     private static final IBinder[] retiring=new IBinder[slots.length];
@@ -311,7 +312,7 @@ final class Pages {
                 if (!topic.matches("@[0-9a-f]{64}")) return;
                 if (update.length()==66) {
                     if (action=='~') storageTopics.remove(topic);
-                    if (action=='?' && storageTopics.size()<64 && storageTopics.add(topic)) {
+                    if (action=='?' && storageTopics.size()<MAX_STORAGE_TOPICS && storageTopics.add(topic)) {
                         String recent=lastEmbedded.get(topic);
                         if (recent!=null) command(16,0,0,0,recent.getBytes(UTF_8));
                     }
@@ -328,7 +329,8 @@ final class Pages {
             if (topic!=null) {
                 lastEmbedded.remove(topic);
                 lastEmbedded.put(topic,update);
-                if (lastEmbedded.size()>32) lastEmbedded.remove(lastEmbedded.keySet().iterator().next());
+                if (lastEmbedded.size()>MAX_STORAGE_TOPICS)
+                    lastEmbedded.remove(lastEmbedded.keySet().iterator().next());
             }
             for (Tab other:tabs)
                 if (other!=this && other.ready &&

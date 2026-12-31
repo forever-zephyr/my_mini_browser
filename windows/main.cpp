@@ -57,7 +57,7 @@ struct DesktopTab {
             return storageTopics.contains(id) && mini::sites::valid(update);
         return mini::sites::matches(update,nav.current);
     }
-    bool checkRemoved=false;
+    bool checkRemoved=false,rescanStorage=false;
     LONG storageStatus{};
     bool canRetryStorage() const {
         if (!worker.process || !worker.ready || !worker.link) return false;
@@ -83,7 +83,7 @@ void rememberEmbedded(const std::string& signal) {
     auto id=mini::sites::topic(signal);
     if (id.empty()) return;
     std::erase_if(lastEmbedded,[&](const auto& item){ return mini::sites::topic(item)==id; });
-    if (lastEmbedded.size()>=32) lastEmbedded.erase(lastEmbedded.begin());
+    if (lastEmbedded.size()>=mini::sites::maxTopics) lastEmbedded.erase(lastEmbedded.begin());
     lastEmbedded.push_back(signal);
 }
 
@@ -121,21 +121,21 @@ void pollStorage() {
     // not terminate a tab just because another window is writing frequently.
     for (auto& tab:tabs) {
         auto& pending=tab->pendingStorage;
-        const auto& current=tab->nav.current;
         if (!tab->worker.ready) continue;
         if (batch.removed || batch.missed) tab->checkRemoved=true;
+        if (batch.missed) tab->rescanStorage=true;
         for (const auto& update:batch.changes)
             if (tab->accepts(update)) desktop::StorageUpdates::merge(pending,update);
-        // If a busy host missed the original URL, reconcile the current
-        // origin once. Blink still compares the data before emitting events.
-        if (batch.missed && !current.empty() && std::none_of(pending.begin(),pending.end(),
-                [&](const auto& item){ return mini::sites::matches(item,current); }))
-            desktop::StorageUpdates::merge(pending,"+"+std::string(mini::sites::origin(current))+"/");
         std::erase_if(pending,[&](const auto& signal){
             return !tab->accepts(signal) || tab->worker.link->commands.push(ipc::Op::storage,signal);
         });
         if (tab->checkRemoved && tab->worker.link->commands.push(ipc::Op::storage,"!"))
             tab->checkRemoved=false;
+        // Preserve exact source URLs for surviving records before reconciling
+        // areas whose notifications fell out of the cross-window journal.
+        if (tab->rescanStorage && pending.empty() && !tab->checkRemoved &&
+                tab->worker.link->commands.push(ipc::Op::storage,"*"))
+            tab->rescanStorage=false;
     }
 }
 int tabCheck=0;

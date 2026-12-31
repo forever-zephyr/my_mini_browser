@@ -131,7 +131,7 @@ void pageExited(DesktopTab* tab) {
     cancelUpload(tab);
     tab->storageTopics.clear();
     tab->pendingStorage.clear();
-    tab->checkRemoved=false;
+    tab->checkRemoved=tab->rescanStorage=false;
     DWORD status=0;
     GetExitCodeProcess(tab->worker.process,&status);
     if (checking) std::fprintf(stderr,"Renderer %lu exited: %#lx, startup %ld\n",

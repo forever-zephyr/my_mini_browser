@@ -282,13 +282,21 @@ public:
     }
     static void refresh(const std::string& channel, const std::string& url, bool clearEvent) {
         // Bindings, their observers and all storage calls stay on Blink.
+        // An empty pair comes only from the host. For a journal overrun the
+        // exact writer URL is gone. Use each loaded area's own origin and
+        // compare its own file, preserving the separate user deletion path.
+        const bool allAreas = channel.empty() && url.empty();
         std::vector<base::WeakPtr<StorageAreaImpl>> targets;
         for (auto* area : live())
-            if ((channel.empty() && url.empty() && clearEvent) ||
-                (channel == area->topic && url.starts_with(area->origin)))
+            if (allAreas || (channel == area->topic && url.starts_with(area->origin)))
                 targets.push_back(area->weak.GetWeakPtr());
-        for (auto& area : targets)
-            if (area) area->reconcile(url, clearEvent);
+        for (auto& area : targets) {
+            if (!area) continue;
+            if (allAreas && !clearEvent) {
+                if (!area->pending.empty() || area->cleared) continue;
+                area->reconcile(area->origin, false);
+            } else area->reconcile(url, clearEvent);
+        }
     }
 };
 

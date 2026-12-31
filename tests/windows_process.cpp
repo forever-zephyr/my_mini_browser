@@ -147,6 +147,34 @@ void checkEmbeddedSignals() {
     desktop::StorageUpdates::merge(pending,"+"+a+url+"?last");
     assert(pending.size()==3 && pending[0]=="-"+a+url+"?last" &&
            pending[1]=="+"+b+url && pending[2]==std::string("+")+url);
+    // Stall the consumer until every active partition has written. A second
+    // pass in reverse order must neither reorder nor displace earlier areas.
+    std::vector<std::string> ids;
+    pending.clear();
+    const auto digits="0123456789abcdef";
+    for (size_t i=0;i<maxTopics;++i) {
+        auto id="@"+std::string(62,'0')+digits[i/16]+digits[i%16];
+        ids.push_back(id);
+        changed(id.c_str(),nullptr,false);
+        changed(id.c_str(),url,i%2==0);
+        desktop::StorageUpdates::merge(pending,"+"+id+url);
+    }
+    changed("","https://old.example/",false);
+    changed("",url,false);
+    desktop::StorageUpdates::merge(pending,"!");
+    desktop::StorageUpdates::merge(pending,std::string("+")+url);
+    assert(pending.size()==maxTopics+2 && pending.front()=="+"+ids.front()+url);
+    for (auto it=ids.rbegin();it!=ids.rend();++it) {
+        changed(it->c_str(),"https://example.org/final",false);
+        changed(it->c_str(),nullptr,true);
+    }
+    for (const auto& id:ids) assert(take()=="?"+id);
+    for (size_t i=0;i<ids.size();++i)
+        assert(take()==(i%2==0?"-":"+")+ids[i]+"https://example.org/final");
+    assert(take()==std::string("+")+url);
+    for (const auto& id:ids) assert(take()=="~"+id);
+    assert(take().empty() && !valid("*") && !valid("!"));
+    std::puts("All 64 embedded updates, latest URLs, clear flags, top-level update and releases verified");
     std::puts("Embedded storage subscriptions, final write, partition separation and clear flags verified");
 }
 

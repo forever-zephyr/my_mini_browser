@@ -62,12 +62,25 @@ inline void changed(const char* channel,const char* source,bool cleared) {
     auto payload=id+url;
     std::lock_guard lock(mutex);
     if (!id.empty() && !subscriptions.contains(id)) return;
-    if (!changes.empty() && std::string_view(changes.back()).substr(1)==payload) {
-        if (cleared) changes.back()[0]='-';
+    // Keep one place in the queue for every subscribed partition. A fast
+    // writer must not evict another area's only outstanding refresh. Reuse
+    // the original place in line, the latest URL and any intervening clear.
+    auto notice=(cleared?"-":"+")+payload;
+    const auto key=scope(notice);
+    for (auto& queued:changes) {
+        if (scope(queued)!=key) continue;
+        if (queued.front()=='-') notice.front()='-';
+        queued=std::move(notice);
         return;
     }
-    if (changes.size()>=32) changes.pop_front();
-    changes.push_back((cleared?"-":"+")+payload);
+    // Across navigations only the current top-level origin is routable.
+    // At most maxTopics entries can have a topic, so a full queue always
+    // has an unpartitioned entry to retire.
+    if (changes.size()>=maxTopics+1) {
+        for (auto it=changes.begin();it!=changes.end();++it)
+            if (topic(*it).empty()) { changes.erase(it); break; }
+    }
+    changes.push_back(std::move(notice));
 }
 inline std::string take() {
     std::lock_guard lock(mutex);
@@ -94,6 +107,8 @@ inline void receive(const std::string& update) {
     // Host-only maintenance message. A page cannot publish it via valid().
     if (update=="!")
         mmbRefreshStorage("","",true);
+    else if (update=="*")
+        mmbRefreshStorage("","",false);
     else if (valid(update)) {
         std::string id(topic(update));
         mmbRefreshStorage(id.c_str(),update.c_str()+1+id.size(),update[0]=='-');

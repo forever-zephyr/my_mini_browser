@@ -68,7 +68,9 @@ public:
             item=std::move(signal);
             return;
         }
-        if (queue.size()==capacity) queue.erase(queue.begin());
+        // In-process buffering is independent of the shared journal size.
+        // Allow a top-level update and a user deletion alongside all topics.
+        if (queue.size()>=mini::sites::maxTopics+2) queue.erase(queue.begin());
         queue.push_back(std::move(signal));
     }
     StorageUpdates()=default;
