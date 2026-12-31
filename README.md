@@ -14,6 +14,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 当前重点是页面权限隔离、复杂网站兼容性、Android 真机和持续运行时的内存占用。macOS 暂缓。各项验收范围见 [features.md](features.md)，依赖来源和再分发准备见 [DEPENDENCIES.md](DEPENDENCIES.md)。
 
+日常改界面或主程序时，GitHub Actions 可复用同平台、同指纹的内核链接包，仍会重新链接并测试应用。修改内核补丁、共享头文件或工具链会改变指纹。找不到可验证的匹配包时，从固定基线重编适配代码。可先[查看预检结果](#构建前检查可复用的内核)或[对照实际耗时](#内核缓存实测)。当前用 Actions 保存缓存。OCI 传输已在运行器的临时仓库验证，尚未接入 Docker Hub。
+
 ## 0.1.0-dev 开发包
 
 三个开发包都支持[网页生成的文件上传](#网页文件上传)。Windows 和 Android 还支持[从系统选择文件上传](#从系统选择文件上传)。两端在刷新或前进后退需要再次发送表单时，会先让你[确认是否重提](#重新提交表单)。Linux 命令行会跳过需要确认的重提，保留第一次的回执。Windows 和 Android 也会在导航或关闭页面前提醒你处理[未保存的网站数据](#网站数据未保存)。Android 安装版本号 `versionCode` 为 13，由主进程保存[网页本地存储](#android-安装版本-11-的网页本地存储)和[持久 Cookie](#android-安装版本-10-的持久-cookie)，[文件操作结束后释放临时授权](#android-安装版本-9-的文档授权)。网页和默认同步使用[内存中的系统证书](#android-网页的系统证书)。
@@ -36,7 +38,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,073,848 | `8cbbf14e1634ceda5ba314d7cfd5dd7f95a7339b38fdbfab150d230c1794719f` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `0f596f4baa6977fdd2e4f5d73d301562aaae839babf2c76a5d0bd932c9bad2bb` |
 
-安装版本 12 同期的[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661)核对了 `9403ab0` 的下载链接、ZIP 和程序摘要，以及 Android 安装版本 12 的清单、DEX 和 ARM64 库。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661/artifacts/18304247178)可查阅 76 份编译清单、118 份文本和 41 份去重的文件头声明。[摘要、有效期和覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)另列。
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52908729837)确认了表中下载链接、提交、文件大小和 SHA-256，以及 Android 安装版本 13 的清单、DEX 和 ARM64 库。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52908729837/artifacts/18306504445)可查阅 76 份编译清单、118 份文本和 41 份去重的文件头声明。[摘要、有效期和覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)另列。
 
 #### 当前开发包的浏览和存储回归
 
@@ -51,6 +53,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | 40 和 72 个来源连续访问 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52907488849) | 不适用 | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52907228853) |
 
 #### 安装版本 12 同期的浏览和存储回归
+
+[安装版本 12 同期的开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661)记录了 `9403ab0` 的三个程序和 APK 内文件的校验结果。
 
 `9403ab0` 修复了[多个嵌入页同时保存草稿](#嵌入页跨标签更新)时可能遗漏更新的问题。Windows 和 Android 各用 40 个不同来源的组件验证双向写入和重开。Android 安装版本 12 还通过了[双页公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900594693)和[四页同时编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900621396)。后者核对 512 次主进程保存和 1,536 次跨页更新，强制停止后能读回四份最终草稿。
 
@@ -420,6 +424,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
+预检和[导入](ci/oci/verified_kit.py)会检查选定构建中的链接包和独立校验记录。只要其中一份的 `workflow_run.id` 缺失或与所选运行号不同，就停止处理这组文件。名称或指纹相同的两个构建仍可能生成内容不同的 ZIP。 [预检及真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909181602)在三端各通过了 14 项预检、91 项文件变更和下表 7 种情况。[临时仓库导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909169202)还逐项模拟了两份文件的来源对象缺失、运行号缺失和运行号错配，均在下载所选构建的文件前拒绝。测试没有向 Docker Hub 发布。
+
 要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。该选项默认关闭，需要与当前工具链匹配的链接包、独立校验记录和基线都在 Actions 保留期内。[下载测试](tests/kernel_downloads.py)只改运行器里的临时副本，不改远端归档，不使用 Docker Hub，也不编译或发布测试改动。
 
 | 测试条件 | 预期结果 |
@@ -526,6 +532,14 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+提交 `b5b6e56` 加强了预检和导入时的来源校验。三个正常构建都复用了 `38a02eb` 的链接包，跳过内核编译，重新链接应用并通过平台检查。两组使用 `cache_mode=archive`，均跳过发布。下表每项测量一次，计时从首个实际作业开始到最后一个实际作业结束，含作业间等待。
+
+| 平台 | 从基线重编适配代码 | 复用内核后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [6 分 58 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52906593122) | [2 分 25 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909380693) | 4 分 33 秒 |
+| Linux x64 | [6 分 57 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52906609855) | [4 分 52 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909392913) | 2 分 5 秒 |
+| Android arm64 | [4 分 8 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52906622235) | [1 分 54 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52909412682) | 2 分 14 秒 |
 
 `38a02eb` 修改了网页存储补丁和共享头文件，三端从基线重编。用[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52907576285)验证链接包，并将与原构建日志一致的三份校验记录提交到 [ci/inputs/](ci/inputs/)。[下载复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52907923020)在三端分别通过 90 项文件变更、13 项预检和 7 种下载情况。链接包预计在北京时间 2027-01-14 13:14 至 13:18 到期。[按固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52907908959)验证了三份链接包和 84 份基线 ZIP。断开临时仓库后，`auto` 从 Actions 恢复，`hub` 停止。两次仓库验证都跳过了 Docker Hub 发布。
 
