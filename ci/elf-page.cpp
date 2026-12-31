@@ -10,7 +10,7 @@ extern "C" void mmbPageTrust(const void*,size_t);
 extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPinch(mbWebView, int, int, int, bool);
-extern "C" void mmbKeyboardMode(mbWebView,int mode) { std::printf("Keyboard mode %d\n",mode); }
+extern "C" void mmbKeyboardMode(mbWebView,int mode,int,int,int,int,int) { std::printf("Keyboard mode %d\n",mode); }
 #endif
 namespace {
 bool title_ok, pixels_ok;

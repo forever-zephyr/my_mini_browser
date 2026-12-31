@@ -50,6 +50,18 @@ final class Pages {
         return url;
     }
 
+    static final class EditorState {
+        static final EditorState NONE=new EditorState(null);
+        final int mode,node,start,end,composingStart,composingEnd;
+        EditorState(String[] values) {
+            mode=values==null?0:Integer.parseInt(values[4]);
+            node=values==null?0:Integer.parseInt(values[14]);
+            start=values==null?-1:Integer.parseInt(values[15]);
+            end=values==null?-1:Integer.parseInt(values[16]);
+            composingStart=values==null?-1:Integer.parseInt(values[17]);
+            composingEnd=values==null?-1:Integer.parseInt(values[18]);
+        }
+    }
     final class Tab implements ServiceConnection, IBinder.DeathRecipient {
         final int slot;
         final long id;
@@ -64,7 +76,8 @@ final class Pages {
         final Set<String> storageTopics=new HashSet<>();
         String title="",url="",error="",pending;
         long navigationRevision;
-        int flags=4,keyboard;
+        int flags=4;
+        EditorState editor=EditorState.NONE;
         int formRequest,answeredForm;
         String formOrigin="";
         int uploadRequest,answeredUpload;
@@ -180,7 +193,8 @@ final class Pages {
             // must not issue a network request or replay the prior navigation.
             release();
             dead=true;
-            flags=keyboard=0;
+            flags=0;
+            editor=EditorState.NONE;
             title="已休眠 · "+(title.isEmpty()?url:title);
             error="此标签已释放内存。选择“重新访问”可重新加载上方地址，之前的页面状态无法恢复。";
             dirty=true;
@@ -192,7 +206,8 @@ final class Pages {
             if (this==selected) Browser.frame(-2,0,0);
             title=heading;
             error=message;
-            flags=keyboard=0;
+            flags=0;
+            editor=EditorState.NONE;
             download="";
             dirty=true;
         }
@@ -277,7 +292,7 @@ final class Pages {
             if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
             error=values[3];
-            keyboard=Integer.parseInt(values[4]);
+            editor=new EditorState(values);
             download=values[5];
             offer=(id<<32)|(Long.parseLong(values[6])&0xffffffffL);
             size=values[7];

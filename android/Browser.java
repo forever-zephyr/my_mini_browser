@@ -318,7 +318,7 @@ public final class Browser extends Activity {
             page.stopScroll();
         if (tab.id!=activeTab) {
             activeTab=tab.id;
-            page.setKeyboardMode(0);
+            page.setEditor(Pages.EditorState.NONE);
             page.bitmap.eraseColor(Color.WHITE);
             page.invalidate();
         }
@@ -349,7 +349,7 @@ public final class Browser extends Activity {
         }
         back.setEnabled((tab.flags&1)!=0); next.setEnabled((tab.flags&2)!=0);
         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
-        page.setKeyboardMode(failed || loading?0:tab.keyboard);
+        page.setEditor(failed || loading?Pages.EditorState.NONE:tab.editor);
         if (!tab.download.isEmpty()) offerDownload(tab);
         if (tab.formRequest>0 && tab.answeredForm!=tab.formRequest) confirmForm(tab);
         if (tab.uploadRequest>0 && tab.answeredUpload!=tab.uploadRequest) pickFiles(tab);
@@ -508,8 +508,9 @@ public final class Browser extends Activity {
 
     private class Page extends View {
         Bitmap bitmap;
-        int keyboardMode;
+        private Pages.EditorState state=Pages.EditorState.NONE;
         private InputConnection editor;
+        private int batchDepth;
         long lastTap=-10000;
         private long firstTapUp=-1;
         private float firstTapX,firstTapY;
@@ -667,7 +668,7 @@ public final class Browser extends Activity {
                     if (stopTap || gestureTab!=activeTab) return;
                     requestFocus(); lastTap=SystemClock.uptimeMillis();
                     command(5,px(e),py(e),1,null);
-                    if(keyboardMode!=0) getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
+                    if(state.mode!=0) getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
                 }
             });
             // SimpleOnGestureListener also implements OnDoubleTapListener.
@@ -706,13 +707,28 @@ public final class Browser extends Activity {
             return handled;
         }
         @Override public boolean performClick(){ super.performClick(); return true; }
-        void setKeyboardMode(int mode) {
-            if (keyboardMode==mode) return;
-            keyboardMode=mode;
+        private void reportSelection() {
+            if (editor==null || batchDepth!=0 || !visible || !hasFocus() || !isAttachedToWindow() ||
+                    state.start<0 || state.end<0) return;
+            getSystemService(InputMethodManager.class).updateSelection(this,state.start,state.end,
+                state.composingStart,state.composingEnd);
+        }
+        void setEditor(Pages.EditorState next) {
+            Pages.EditorState previous=state;
+            state=next;
+            if (previous.mode==state.mode && previous.node==state.node) {
+                if (previous.start!=state.start || previous.end!=state.end ||
+                    previous.composingStart!=state.composingStart || previous.composingEnd!=state.composingEnd)
+                    reportSelection();
+                return;
+            }
+            // Invalidate the previous field even if the IME has queued edits
+            // and the new field requests exactly the same keyboard layout.
+            editor=null;
             if (!hasFocus()) return;
             InputMethodManager ime=getSystemService(InputMethodManager.class);
             ime.restartInput(this);
-            if (mode==0) ime.hideSoftInputFromWindow(getWindowToken(),0);
+            if (state.mode==0) ime.hideSoftInputFromWindow(getWindowToken(),0);
             else if (SystemClock.uptimeMillis()-lastTap<2000) ime.showSoftInput(this,0);
         }
         private int webKey(KeyEvent event) {
@@ -749,7 +765,9 @@ public final class Browser extends Activity {
         @Override public boolean onCheckIsTextEditor(){ return true; }
         @Override public InputConnection onCreateInputConnection(EditorInfo info) {
             info.inputType=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-            switch(keyboardMode) {
+            info.initialSelStart=state.start;
+            info.initialSelEnd=state.end;
+            switch(state.mode) {
             case 2: info.inputType|=InputType.TYPE_TEXT_VARIATION_PASSWORD; break;
             case 3: info.inputType|=InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS; break;
             case 4: info.inputType=InputType.TYPE_CLASS_PHONE; break;
@@ -758,11 +776,22 @@ public final class Browser extends Activity {
             }
             info.imeOptions=EditorInfo.IME_ACTION_DONE|EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
             final long owner=activeTab;
+            batchDepth=0;
             return editor=new BaseInputConnection(this,true) {
                 // Android can finish queued edits after a tab switch or
                 // restartInput. Only the connection that owns this View may edit.
                 private boolean currentEditor() {
-                    return editor==this && owner==activeTab && hasFocus() && isAttachedToWindow();
+                    return editor==this && owner==activeTab && visible && hasFocus() && isAttachedToWindow();
+                }
+                @Override public boolean beginBatchEdit() {
+                    if (!currentEditor()) return false;
+                    ++batchDepth;
+                    return true;
+                }
+                @Override public boolean endBatchEdit() {
+                    if (editor!=this || batchDepth==0) return false;
+                    if (--batchDepth==0) reportSelection();
+                    return batchDepth!=0;
                 }
                 @Override public void closeConnection() {
                     super.closeConnection();

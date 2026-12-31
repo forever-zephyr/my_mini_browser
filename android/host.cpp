@@ -10,6 +10,7 @@
 #include "../core/site_updates.hpp"
 #include "../core/site_files.hpp"
 #include "../core/webdav.hpp"
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <unistd.h>
@@ -30,10 +31,12 @@ extern "C" void mmbTrimHiddenHeap(mbWebView, bool, HeapReport);
 namespace {
 std::mutex metadata;
 std::vector<std::string> visits;
+using EditorState=std::array<int,6>;
+constexpr EditorState noEditor{0,0,-1,-1,-1,-1};
 struct Tab {
     mini::Navigation nav{visits};
     std::string title;
-    int keyboardMode=0;
+    EditorState editor=noEditor;
     int storageStatus=0;
     int formRequest=0;
     int uploadRequest=0;
@@ -223,7 +226,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
             page.nav.dismiss();
             page.nav.current.clear();
             page.title.clear();
-            page.keyboardMode=0;
+            page.editor=noEditor;
             dirty=true;
         }
         mbLoadHtmlWithBaseUrl(view, "<!doctype html><meta charset=utf-8><title>Mini Browser</title>"
@@ -235,10 +238,11 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
 }
 }
 // Called on the Blink thread, without retaining a Java Activity or field text.
-extern "C" void mmbKeyboardMode(mbWebView id,int mode) {
+extern "C" void mmbKeyboardMode(mbWebView,int mode,int node,int start,int end,int composingStart,int composingEnd) {
+    const EditorState next{mode,node,start,end,composingStart,composingEnd};
     std::lock_guard guard(metadata);
-    if (page.keyboardMode!=mode) {
-        page.keyboardMode=mode;
+    if (page.editor!=next) {
+        page.editor=next;
         dirty = true;
     }
 }
@@ -315,11 +319,11 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(14+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(13+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
-    auto keyboard=std::to_string(page.keyboardMode);
+    auto keyboard=std::to_string(page.editor[0]);
     auto token=std::to_string(offerId), length=std::to_string(offered.data.size());
     const std::string form=std::to_string(request), destination=origin;
     const std::string selection=std::to_string(upload), pickerSite=site, many=multiple?"1":"0";
@@ -334,6 +338,7 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
         env->DeleteLocalRef(item);
     };
     for (const auto* value:fields) put(*value);
+    for (size_t i=1;i<page.editor.size();++i) put(std::to_string(page.editor[i]));
     for (auto it=visits.rbegin();it!=visits.rend();++it) put(*it);
     visits.clear();
     return out;

@@ -151,14 +151,14 @@ bool MbWebView::setCursorInfoTypeByCache() { return false; } // Caller owns the 
             "::ClientToScreen(parentWebview->getHostWnd(), &point);", "")
         # The desktop implementation walks the whole document to place a
         # WM_IME composition window, even for clicks in non-editable text.
-        # Offscreen hosts have no such window. Send only the keyboard mode,
-        # never field contents, to the Activity. The CLI has no IME.
+        # The Android host needs only editor identity, type and UTF-16
+        # ranges. Keep field contents in Blink. The CLI has no IME.
         start = s.index("void RenderWidgetHostImpl::TextInputStateChanged(")
         end = s.index("\n}", start)
         if "FirstRectForCharacterRange(0, state->selection.end(), rect)" not in s[start:end]:
             raise RuntimeError("Review upstream keyboard handling")
         return s[:start] + """#if defined(__BIONIC__)
-extern "C" void mmbKeyboardMode(mbWebView id,int mode) __attribute__((weak));
+extern "C" void mmbKeyboardMode(mbWebView,int,int,int,int,int,int) __attribute__((weak));
 #endif
 """ + s[start:s.index("{", start)] + """{
 #if defined(__BIONIC__)
@@ -176,7 +176,17 @@ extern "C" void mmbKeyboardMode(mbWebView id,int mode) __attribute__((weak));
         default: mode = 1;
         }
     }
-    if (m_mbWebView) mmbKeyboardMode(m_mbWebView->getWebviewHandle(),mode);
+    int start=-1, end=-1, composingStart=-1, composingEnd=-1;
+    if (mode && mode != 2 && state->selection.IsValid() && state->selection.GetMax() <= INT32_MAX) {
+        start=state->selection.start();
+        end=state->selection.end();
+        if (state->composition && state->composition->IsValid() && state->composition->GetMax() <= INT32_MAX) {
+            composingStart=state->composition->start();
+            composingEnd=state->composition->end();
+        }
+    }
+    if (m_mbWebView) mmbKeyboardMode(m_mbWebView->getWebviewHandle(),mode,
+        mode ? state->node_id : 0,start,end,composingStart,composingEnd);
 #endif""" + s[end:]
     patch("content/browser/RenderWidgetHostImpl.cpp", widget)
     def events(s):
