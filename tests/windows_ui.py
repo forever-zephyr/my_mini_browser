@@ -937,7 +937,7 @@ if sys.argv[2:] == ['storage-burst']:
         try:
             wait(expected, lambda: expected in text(main) or 'Burst-'+role+'-error' in text(main), 50)
         finally:
-            print('Windows embedded storage', separate, expected, ascii(text(main)), flush=True)
+            print('Windows embedded storage', mode, expected, ascii(text(main)), flush=True)
         assert expected in text(main)
 
     def burst_load(role, state, base=None):
@@ -948,7 +948,8 @@ if sys.argv[2:] == ['storage-burst']:
         burst_heading(role, state)
         assert text(field) == url
 
-    for count, mode in ((COUNT, 'tabs'), (COUNT, 'windows'), (OVERFLOW_COUNT, 'tabs'),
+    for count, mode in ((COUNT, 'tabs'), (COUNT, 'windows'),
+                        (OVERFLOW_COUNT, 'tabs'), (OVERFLOW_COUNT, 'windows'),
                         (OVERFLOW_COUNT, 'navigate'), (OVERFLOW_COUNT, 'return'), (LIVE_LIMIT, 'rotate')):
         separate = mode == 'windows'
         with page_directory() as temp, scenario(count=count, revisit=mode == 'return', rotate=mode == 'rotate') as home:
@@ -994,6 +995,7 @@ if sys.argv[2:] == ['storage-burst']:
     # Make real committed files visible to an already loaded reader without
     # publishing their URLs. Only the missed-journal path can discover them.
     count = COUNT
+    mode = 'journal'
     with page_directory() as temp, scenario(overrun=True) as home:
         profile = Path(temp)/'MyMiniBrowser'
         folder = profile/'LocalStorage'
