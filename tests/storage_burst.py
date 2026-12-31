@@ -7,6 +7,8 @@ from threading import Thread
 
 
 COUNT = 40
+LIVE_LIMIT = 64
+OVERFLOW_COUNT = LIVE_LIMIT + 8
 
 top = r"""<!doctype html><meta charset=utf-8><body><script>
 const origins = ORIGINS, role = location.pathname.slice(1);
@@ -19,11 +21,14 @@ function report(state) {
 }
 addEventListener("message", e => {
   const i = origins.indexOf(e.origin);
-  if (i < 0 || e.source !== frames[i].contentWindow) return;
+  if (i < 0 || !frames[i] || e.source !== frames[i].contentWindow) return;
   if (e.data === "ready") {
     if (ready.has(i)) return report("error-reload-"+i);
     ready.add(i);
     report("ready-"+ready.size);
+    // Register the same first 64 origins in both renderers, regardless of
+    // HTTP completion order. Later origins also write and survive restart.
+    if (ready.size === LIMIT) mount(origins.length);
     if ((role === "writer" || role === "seed") && ready.size === origins.length)
       frames.forEach((frame, j) => frame.contentWindow.postMessage("commit", origins[j]));
   } else if (e.data === "done") {
@@ -32,12 +37,15 @@ addEventListener("message", e => {
     report("done-"+done.size);
   } else report("error-"+i+"-"+e.data);
 });
-for (const origin of origins) {
-  const frame = document.createElement("iframe");
-  frame.src = origin + "/" + role;
-  frames.push(frame);
-  document.body.appendChild(frame);
+function mount(end) {
+  while (frames.length < end) {
+    const frame = document.createElement("iframe");
+    frame.src = origins[frames.length] + "/" + role;
+    frames.push(frame);
+    document.body.appendChild(frame);
+  }
 }
+mount(role === "reopen" ? origins.length : Math.min(LIMIT, origins.length));
 </script>"""
 
 child = r"""<!doctype html><meta charset=utf-8><script>
@@ -47,11 +55,16 @@ function send(state) { parent.postMessage(state, home); }
 function run() {
   const local = localStorage, session = sessionStorage;
   if (session.length) return send("session");
+  const live = id < LIMIT;
   if (role === "reopen")
-    return send(local.length === 2 && local.note === note && local.ack === ack ? "done" : "readback");
+    return send(local.length === (live ? 2 : 1) && local.note === note &&
+                local.getItem("ack") === (live ? ack : null) ? "done" : "readback");
   if (local.length) return send("initial");
   session.role = role;
   const writer = role === "writer" || role === "seed";
+  // No real-time guarantee beyond the subscription cap. Do not send an
+  // acknowledgement there, even if a later build routes additional events.
+  if (!live && !writer) return send("ready");
   let seen = false;
   addEventListener("storage", e => {
     if (seen || e.storageArea !== local || session.role !== role) return send("unexpected");
@@ -67,7 +80,7 @@ function run() {
   if (writer) addEventListener("message", e => {
     if (e.source !== parent || e.origin !== home || e.data !== "commit") return;
     local.note = note;
-    if (role === "seed") send("done");
+    if (!live || role === "seed") send("done");
   });
   send("ready");
 }
@@ -92,10 +105,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scenario(reverse=None, *, overrun=False):
+def scenario(reverse=None, *, overrun=False, count=COUNT):
+    assert not overrun or count == COUNT
     with ExitStack() as stack:
         servers = []
-        for _ in range(COUNT+1):
+        for _ in range(count+1):
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.visits = []
             server.paths = ["/seed", "/recover", "/reopen"] if overrun else ["/reader", "/writer", "/reopen"]
@@ -104,12 +118,14 @@ def scenario(reverse=None, *, overrun=False):
         home = f"http://localhost:{root.server_port}"
         host = "127.0.0.1"
         if reverse:
-            reverse("reverse", "tcp:8767", f"tcp:{root.server_port}")
-            home, host = "http://localhost:8767", "10.0.2.2"
+            port = 8768 if count > LIVE_LIMIT else 8767
+            reverse("reverse", f"tcp:{port}", f"tcp:{root.server_port}")
+            home, host = f"http://localhost:{port}", "10.0.2.2"
         origins = [f"http://{host}:{server.server_port}" for server in servers[1:]]
-        root.body = top.replace("ORIGINS", json.dumps(origins)).encode()
+        root.body = top.replace("ORIGINS", json.dumps(origins)).replace("LIMIT", str(LIVE_LIMIT)).encode()
         for i, server in enumerate(servers[1:]):
-            server.body = child.replace("HOME", json.dumps(home)).replace("INDEX", str(i)).encode()
+            server.body = (child.replace("HOME", json.dumps(home)).replace("INDEX", str(i))
+                           .replace("LIMIT", str(LIVE_LIMIT)).encode())
         for server in servers:
             Thread(target=server.serve_forever, args=(.05,), daemon=True).start()
             stack.callback(server.shutdown)

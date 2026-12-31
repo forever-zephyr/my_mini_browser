@@ -928,11 +928,12 @@ if sys.argv[2:] == ['visibility']:
 
 
 if sys.argv[2:] == ['storage-burst']:
-    from storage_burst import COUNT, scenario
+    from storage_burst import COUNT, LIVE_LIMIT, OVERFLOW_COUNT, scenario
     from windows_startup import running
 
     def burst_heading(role, state):
-        expected = f'Burst-{role}-{state}-{COUNT}'
+        expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
+        expected = f'Burst-{role}-{state}-{expected_count}'
         try:
             wait(expected, lambda: expected in text(main) or 'Burst-'+role+'-error' in text(main), 50)
         finally:
@@ -947,8 +948,8 @@ if sys.argv[2:] == ['storage-burst']:
         burst_heading(role, state)
         assert text(field) == url
 
-    for separate in (False, True):
-        with page_directory() as temp, scenario() as home:
+    for count, separate in ((COUNT, False), (COUNT, True), (OVERFLOW_COUNT, False)):
+        with page_directory() as temp, scenario(count=count) as home:
             def launch(stack):
                 global app
                 app = stack.enter_context(running(Path(sys.argv[1]).resolve(), temp, temp))
@@ -982,6 +983,7 @@ if sys.argv[2:] == ['storage-burst']:
                 assert app.wait(timeout=15) == 0
     # Make real committed files visible to an already loaded reader without
     # publishing their URLs. Only the missed-journal path can discover them.
+    count = COUNT
     with page_directory() as temp, scenario(overrun=True) as home:
         profile = Path(temp)/'MyMiniBrowser'
         folder = profile/'LocalStorage'

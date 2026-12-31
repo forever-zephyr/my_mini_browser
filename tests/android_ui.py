@@ -1342,25 +1342,31 @@ def reader_profile():
 
 
 def storage_burst_check():
-    from storage_burst import COUNT, scenario
+    from storage_burst import COUNT, LIVE_LIMIT, OVERFLOW_COUNT, scenario
     def heading(role, state):
-        expected = f'Burst-{role}-{state}-{COUNT}'
+        expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
+        expected = f'Burst-{role}-{state}-{expected_count}'
         find('·  '+expected, 65, stop='Burst-'+role+'-error')
         print('Android embedded storage', expected, flush=True)
 
-    with scenario(reverse=adb) as home:
-        visit(home+'/reader')
-        heading('reader', 'ready')
-        pair = new_tab()
-        visit(home+'/writer')
-        heading('writer', 'done')
-        tap(find('标签页'))
-        tap(find(f'1  ·  Burst-reader-done-{COUNT}', stop='Burst-reader-error'))
-        heading('reader', 'done')
-        assert processes() == pair
-        reopen()
-        visit(home+'/reopen')
-        heading('reopen', 'done')
+    # Keep the first set of ports reserved so the second run cannot reuse an
+    # origin that already contains a draft in this same browser profile.
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        for count in (COUNT, OVERFLOW_COUNT):
+            home = stack.enter_context(scenario(reverse=adb, count=count))
+            visit(home+'/reader')
+            heading('reader', 'ready')
+            pair = new_tab()
+            visit(home+'/writer')
+            heading('writer', 'done')
+            tap(find('标签页'))
+            tap(find(f'1  ·  Burst-reader-done-{min(count, LIVE_LIMIT)}', stop='Burst-reader-error'))
+            heading('reader', 'done')
+            assert processes() == pair
+            reopen()
+            visit(home+'/reopen')
+            heading('reopen', 'done')
 
 
 def storage_embeds_check():
