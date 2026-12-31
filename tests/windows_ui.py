@@ -911,6 +911,17 @@ if sys.argv[2:] == ['preferences']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['stop']:
+    import windows_stop
+    from windows_startup import running
+    with page_directory() as temp, running(Path(sys.argv[1]).resolve(), temp, temp) as app:
+        main = find(None, 'MiniBrowserHost', '新标签页')
+        windows_stop.exercise(sys.modules[__name__])
+        post(main, WM_CLOSE)
+        assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['links']:
     import tab_links
     from windows_keyboard import Input, Keyboard, Mouse, Payload
