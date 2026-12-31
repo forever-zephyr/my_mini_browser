@@ -34,7 +34,7 @@ def system_root_files():
     return remaining
 
 
-def document_grants(stage, *, reading=False):
+def document_grants(stage, *, reading=False, writing=False):
     # The clean AVD has no pre-existing browser grants. Ask only for this
     # package and never print the URIs, filenames or the rest of the dump.
     end = monotonic()+6
@@ -43,15 +43,16 @@ def document_grants(stage, *, reading=False):
         assert 'ACTIVITY MANAGER URI PERMISSIONS' in state
         modes = re.findall(r'\bmode=0x([0-9a-f]+) owned=0x([0-9a-f]+) global=0x([0-9a-f]+) '
                            r'persistable=0x[0-9a-f]+ persisted=0x([0-9a-f]+)', state)
-        if reading:
-            if modes == [('1', '1', '0', '0')] and 'targetPkg='+package in state:
+        if reading or writing:
+            mode = '1' if reading else '2'
+            if modes == [(mode, mode, '0', '0')] and 'targetPkg='+package in state:
                 break
         elif not modes and '(nothing)' in state and 'UriPermission{' not in state:
             break
         if monotonic() > end:
             raise AssertionError(('Unexpected browser URI permissions', stage, modes))
         sleep(.2)
-    print('Browser URI permissions', stage, 'read-only' if reading else 'none', flush=True)
+    print('Browser URI permissions', stage, 'read-only' if reading else 'write-only' if writing else 'none', flush=True)
 
 
 def find(label, timeout=60, *, picker=False, button=False, ime=False, field=None, stop=None):
@@ -321,6 +322,15 @@ class Page(BaseHTTPRequestHandler):
                 return self.send_error(422)
             self.server.submitted = value[0]
             body = '<!doctype html><meta charset=utf-8><title>已提交-42</title>'.encode()
+        elif self.path == '/pick-during-save':
+            body = b'''<!doctype html><title>Concurrent-ready</title>
+            <style>html{background:#df4422}input{position:fixed;inset:0;opacity:0;width:100%;height:100%}</style>
+            <input type=file><script>
+            document.querySelector("input").onchange=async function(){
+                const data=new Uint8Array(await this.files[0].arrayBuffer());
+                document.title=this.files.length===1 && data.length===131072 &&
+                    data.every((byte,i)=>byte===(i%256))?'Concurrent-read':'Concurrent-error';
+            };</script>'''
         elif self.path in ('/attachment', '/attachment-max', '/attachment-over'):
             body = bytes(range(256))*(512 if self.path == '/attachment' else 65536)
             if self.path == '/attachment-over':
@@ -421,6 +431,24 @@ def transfer_checks():
         find('131072 字节', 25)
         name = f'transfer-{number}.bin'
         save_offer(name)
+        if case == 'held-open':
+            # Read the first successful download while another page transfer
+            # is still pending. Neither operation should keep the other's grant.
+            document_grants('waiting for attachment', writing=True)
+            visit('http://127.0.0.1:8765/pick-during-save')
+            find('Concurrent-ready', 15)
+            adb('shell', 'input', 'tap', *screen(False))
+            tap(find('选择文件', 10, button=True))
+            try:
+                selected = find('transfer-1', 5, picker=True)
+            except RuntimeError:
+                tap(find('Show roots', 6, picker=True))
+                tap(find('Downloads', 6, picker=True))
+                selected = find('transfer-1', 8, picker=True)
+            tap(selected)
+            find('Concurrent-read', 12, stop='Concurrent-error')
+            document_grants('upload finished during attachment', writing=True)
+            assert processes() == before
         timeout = case in ('held-open', 'no-ack')
         deadline = monotonic()+(60 if timeout else 15)
         while True:
