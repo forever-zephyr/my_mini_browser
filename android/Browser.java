@@ -96,6 +96,8 @@ public final class Browser extends Activity {
     private LinearLayout failure;
     private ProgressBar progress;
     private Button back,next,retry,tabButton,cancelRead;
+    private Button editText,copyText,cutText;
+    private LinearLayout navigationBar,editingBar;
     private long activeTab;
     private int selectedTab;
     private String[] tabTitles={};
@@ -186,7 +188,7 @@ public final class Browser extends Activity {
         heading=new TextView(this); heading.setText(brand); heading.setTextColor(INK);
         heading.setGravity(Gravity.CENTER); heading.setTextSize(13); heading.setSingleLine();
         heading.setEllipsize(TextUtils.TruncateAt.END); root.addView(heading,-1,dp(30));
-        LinearLayout top=row();
+        LinearLayout top=navigationBar=row();
         address=field("输入网址",InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         address.setSelectAllOnFocus(true); address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setOnEditorActionListener((v,id,event)->{
@@ -197,8 +199,24 @@ public final class Browser extends Activity {
         GradientDrawable bg=new GradientDrawable(); bg.setColor(Color.WHITE); bg.setCornerRadius(dp(16));
         address.setBackground(bg); address.setPadding(dp(14),0,dp(10),0);
         top.addView(address,new LinearLayout.LayoutParams(0,dp(44),1));
+        editText=action("编辑","编辑网页文字",()->page.showEditing(true));
+        editText.setTextSize(15);
+        editText.setFocusable(false);
+        editText.setVisibility(View.GONE);
+        top.addView(editText,dp(52),dp(48));
         top.addView(action("→","访问",()->navigate(address.getText().toString())),dp(48),dp(48));
         root.addView(top,-1,dp(56));
+        editingBar=row();
+        editingBar.setVisibility(View.GONE);
+        copyText=editAction("复制",android.R.id.copy);
+        cutText=editAction("剪切",android.R.id.cut);
+        for (Button button:new Button[]{editAction("全选",android.R.id.selectAll),copyText,cutText,
+                editAction("粘贴",android.R.id.paste),editAction("完成",0)}) {
+            button.setTextSize(15);
+            button.setFocusable(false);
+            editingBar.addView(button,new LinearLayout.LayoutParams(0,dp(48),1));
+        }
+        root.addView(editingBar,-1,dp(56));
         content=new FrameLayout(this);
         content.setFocusableInTouchMode(true);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
@@ -281,6 +299,7 @@ public final class Browser extends Activity {
         if (uploadDialog!=null && pages.choosing==null) uploadDialog.cancel();
         if (formDialog!=null) formDialog.cancel();
         page.stopScroll();
+        page.resetEditing();
         visible=attached=false;
         ui.removeCallbacks(pump);
         pages.pause();
@@ -350,6 +369,7 @@ public final class Browser extends Activity {
         back.setEnabled((tab.flags&1)!=0); next.setEnabled((tab.flags&2)!=0);
         back.setAlpha(back.isEnabled()?1f:.35f); next.setAlpha(next.isEnabled()?1f:.35f);
         page.setEditor(failed || loading?Pages.EditorState.NONE:tab.editor);
+        if (tab.copyRequest!=0) page.acceptCopy(tab);
         if (!tab.download.isEmpty()) offerDownload(tab);
         if (tab.formRequest>0 && tab.answeredForm!=tab.formRequest) confirmForm(tab);
         if (tab.uploadRequest>0 && tab.answeredUpload!=tab.uploadRequest) pickFiles(tab);
@@ -511,11 +531,21 @@ public final class Browser extends Activity {
         else super.onBackPressed();
     }
 
+    private Button editAction(String label,int id) {
+        return action(label,label,()->{
+            page.showEditing(false);
+            if (id!=0) page.contextAction(id);
+        });
+    }
+
     private class Page extends View {
         Bitmap bitmap;
         private Pages.EditorState state=Pages.EditorState.NONE;
         private InputConnection editor;
         private int batchDepth;
+        private int pendingCopy;
+        private long copyDeadline;
+        private boolean cutting;
         long lastTap=-10000;
         private long firstTapUp=-1;
         private float firstTapX,firstTapY;
@@ -628,7 +658,11 @@ public final class Browser extends Activity {
         }
         @Override public void onWindowFocusChanged(boolean focused) {
             super.onWindowFocusChanged(focused);
-            if (!focused) stopScroll();
+            if (!focused) { stopScroll(); resetEditing(); }
+        }
+        @Override protected void onFocusChanged(boolean focused,int direction,Rect previous) {
+            super.onFocusChanged(focused,direction,previous);
+            resetEditing();
         }
         Page() {
             super(Browser.this); setFocusableInTouchMode(true); setBackgroundColor(Color.WHITE);
@@ -712,6 +746,74 @@ public final class Browser extends Activity {
             return handled;
         }
         @Override public boolean performClick(){ super.performClick(); return true; }
+        private boolean editable() {
+            return visible && attached && !failed && !loading && hasFocus() && hasWindowFocus() &&
+                isAttachedToWindow() && state.mode!=0 && state.node>0;
+        }
+        void showEditing(boolean show) {
+            show=show && editable();
+            navigationBar.setVisibility(show?GONE:VISIBLE);
+            editingBar.setVisibility(show?VISIBLE:GONE);
+            editText.setVisibility(hasFocus() && state.mode!=0 && state.node>0?VISIBLE:GONE);
+            boolean selection=state.mode!=2 && state.start>=0 && state.end>state.start;
+            copyText.setEnabled(selection);
+            cutText.setEnabled(selection);
+            copyText.setAlpha(selection?1f:.4f);
+            cutText.setAlpha(selection?1f:.4f);
+        }
+        void resetEditing() {
+            pendingCopy=0;
+            showEditing(false);
+        }
+        boolean contextAction(int id) {
+            if (!editable()) return false;
+            pendingCopy=0;
+            if (id==android.R.id.selectAll)
+                return command(PageService.SELECT_ALL,0,0,0,null);
+            if (id==android.R.id.copy || id==android.R.id.cut) {
+                if (state.mode==2) return false;
+                cutting=id==android.R.id.cut;
+                if (++pages.clipboardSequence<=0) pages.clipboardSequence=1;
+                pendingCopy=pages.clipboardSequence;
+                copyDeadline=SystemClock.uptimeMillis()+3000;
+                return command(cutting?PageService.CUT_TEXT:PageService.COPY_TEXT,state.node,pendingCopy,0,null);
+            }
+            if (id!=android.R.id.paste && id!=android.R.id.pasteAsPlainText) return false;
+            try {
+                ClipData data=getSystemService(ClipboardManager.class).getPrimaryClip();
+                // Never resolve a URI, launch an Intent or interpret HTML.
+                CharSequence raw=data==null || data.getItemCount()!=1?null:data.getItemAt(0).getText();
+                if (TextUtils.isEmpty(raw)) { notice("剪贴板中没有可粘贴的文字"); return false; }
+                if (raw.length()>65536) { notice("粘贴内容超过 64 KiB"); return false; }
+                String value=raw.toString();
+                byte[] text=utf(value);
+                if (text.length>65536) { notice("粘贴内容超过 64 KiB"); return false; }
+                if (value.indexOf(0)>=0 || !value.equals(new String(text,UTF_8))) return false;
+                return command(PageService.PASTE_TEXT,state.node,0,0,text);
+            } catch (RuntimeException unavailable) {
+                notice("无法读取剪贴板");
+                return false;
+            }
+        }
+        void acceptCopy(Pages.Tab tab) {
+            int request=tab.copyRequest;
+            String value=tab.copied;
+            tab.copyRequest=0;
+            tab.copied="";
+            if (request!=pendingCopy) return;
+            pendingCopy=0;
+            if (!editable() || state.mode==2 || SystemClock.uptimeMillis()>copyDeadline ||
+                    tab.id!=activeTab || value.isEmpty() || utf(value).length>65536) return;
+            try {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("",value));
+            } catch (RuntimeException unavailable) {
+                notice("无法写入剪贴板");
+                return;
+            }
+            // Delete only after the OS accepted the copy. Blink checks the
+            // field, offset and selected text again before applying the cut.
+            if (cutting) command(PageService.FINISH_CUT,state.node,tab.copyStart,0,utf(value));
+        }
         private void reportSelection() {
             if (editor==null || batchDepth!=0 || !visible || !hasFocus() || !isAttachedToWindow() ||
                     state.start<0 || state.end<0) return;
@@ -722,11 +824,13 @@ public final class Browser extends Activity {
             Pages.EditorState previous=state;
             state=next;
             if (previous.mode==state.mode && previous.node==state.node) {
+                if (editingBar.getVisibility()==VISIBLE) showEditing(true);
                 if (previous.start!=state.start || previous.end!=state.end ||
                     previous.composingStart!=state.composingStart || previous.composingEnd!=state.composingEnd)
                     reportSelection();
                 return;
             }
+            resetEditing();
             // Invalidate the previous field even if the IME has queued edits
             // and the new field requests exactly the same keyboard layout.
             editor=null;
@@ -835,8 +939,7 @@ public final class Browser extends Activity {
                         command(PageService.SET_SELECTION,Math.min(start,end),Math.max(start,end),0,null);
                 }
                 @Override public boolean performContextMenuAction(int id) {
-                    return currentEditor() && id==android.R.id.selectAll &&
-                        command(PageService.SELECT_ALL,0,0,0,null);
+                    return currentEditor() && contextAction(id);
                 }
                 @Override public boolean performEditorAction(int action) {
                     return currentEditor() && command(8,0,0,13,null);

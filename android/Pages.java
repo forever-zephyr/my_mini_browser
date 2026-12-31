@@ -32,6 +32,7 @@ final class Pages {
     long pickerOffer;
     int pickerBytes;
     Selection choosing;
+    int clipboardSequence;
     // One outstanding read in the entire host, including across Activity
     // restarts. A provider ignoring cancellation cannot build up a queue.
     private static final Executor reader=Executors.newSingleThreadExecutor();
@@ -77,6 +78,8 @@ final class Pages {
         String title="",url="",error="",pending;
         int pendingKind, linkKind;
         String linkTarget="";
+        int copyRequest,copyStart;
+        String copied="";
         long navigationRevision;
         int flags=4;
         EditorState editor=EditorState.NONE;
@@ -250,7 +253,7 @@ final class Pages {
             return send(msg);
         }
         void visibility(boolean shown) {
-            if (!shown) linkTarget="";
+            if (!shown) { linkTarget=""; copied=""; copyRequest=0; }
             if (ready) send(Message.obtain(null,VISIBILITY,shown?1:0,0));
         }
         void attach() {
@@ -315,6 +318,11 @@ final class Pages {
             if (this==selected && visible && !values[20].isEmpty()) {
                 linkKind=Integer.parseInt(values[19]);
                 linkTarget=values[20];
+            }
+            if (this==selected && visible && !values[23].isEmpty()) {
+                copyRequest=Integer.parseInt(values[21]);
+                copyStart=Integer.parseInt(values[22]);
+                copied=values[23];
             }
             if (reading!=null && reading.request.tab==this && !reading.request.current()) cancelRead();
             if (uploadRequest>0 && answeredUpload!=uploadRequest &&

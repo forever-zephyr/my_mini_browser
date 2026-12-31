@@ -39,6 +39,8 @@ struct Tab {
     mini::Navigation nav{visits};
     std::string title;
     EditorState editor=noEditor;
+    std::string copied;
+    int copyRequest=0, copyStart=0;
     int storageStatus=0;
     int formRequest=0;
     int uploadRequest=0;
@@ -205,6 +207,9 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         }
         break;
     }
+    case 32: case 33: case 34: case 35:
+        if (!detached) mmbEdit(view,kind,x,y,text.c_str());
+        break;
     case 7: case 11: case 12: case 13: case 18: case 30: case 31:
         mmbEdit(view, kind, x, y, text.c_str());
         break;
@@ -243,7 +248,16 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     }
 }
 }
-// Called on the Blink thread, without retaining a Java Activity or field text.
+// Only a requested selection leaves Blink. Consume the reply once in status().
+extern "C" void mmbClipboardText(int request,int start,const char* text,size_t length) {
+    if (request<=0 || start<0 || !length || length>65536) return;
+    std::lock_guard guard(metadata);
+    page.copyRequest=request;
+    page.copyStart=start;
+    page.copied.assign(text,length);
+    dirty=true;
+}
+// Ordinary input notifications carry no field text.
 extern "C" void mmbKeyboardMode(mbWebView,int mode,int node,int start,int end,int composingStart,int composingEnd) {
     const EditorState next{mode,node,start,end,composingStart,composingEnd};
     std::lock_guard guard(metadata);
@@ -300,6 +314,13 @@ API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint
     }
     if ((kind == 13 || kind == 18) && (x<0 || y<0 || x>262144 || y>262144)) return false;
     if (kind == 30 && (x<0 || y<x)) return false;
+    if (kind>=32 && kind<=35) {
+        if (x<=0 || y<0) return false;
+        if (kind>=34) {
+            url=from(env,text,65536);
+            if (url.empty()) return false;
+        }
+    }
     mbCallUiThreadAsync(execute, new Command{kind,x,y,value,std::move(url)}, nullptr);
     return true;
 } catch (const std::exception& ex) { fail(env, ex); return false; }
@@ -327,7 +348,7 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(15+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(18+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
@@ -349,6 +370,11 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     for (size_t i=1;i<page.editor.size();++i) put(std::to_string(page.editor[i]));
     put(std::to_string(link));
     put(link?target:"");
+    put(std::to_string(page.copyRequest));
+    put(std::to_string(page.copyStart));
+    put(page.copied);
+    page.copyRequest=0;
+    page.copied.clear();
     for (auto it=visits.rbegin();it!=visits.rend();++it) put(*it);
     visits.clear();
     return out;
