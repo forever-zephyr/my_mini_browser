@@ -23,7 +23,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52947487096, "1a330a762b05d3545b2dd617c815bb77750e75c7", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52947505913, "1a330a762b05d3545b2dd617c815bb77750e75c7", "linux-x64-development", "mmb"),
-    "android": (52954603823, "909c614f665bf24b8509eaef183c002fd4713233", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52960935673, "f8ea0e9f44d386cbd3d80790131ba24155f70116", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -177,7 +177,7 @@ def android_evidence(binary):
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
                            "Lorg/minibrowser/mmb/dev/Pages$EditorState;", "updateSelection",
                            "initialSelStart", "initialSelEnd", "beginBatchEdit", "endBatchEdit",
-                           "performContextMenuAction", "getPrimaryClip", "setPrimaryClip", "编辑网页文字",
+                           "performContextMenuAction", "clipboardShortcut", "getPrimaryClip", "setPrimaryClip", "编辑网页文字",
                            "pageCookies", "createSocketPair", "serveCookies", "PageCookies",
                            "pageStorage", "serveStorage", "PageStorage",
                            "shareReadOnly", "receiveUpload", "选择文件上传",

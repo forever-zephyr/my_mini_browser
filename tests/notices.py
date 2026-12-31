@@ -51,7 +51,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;": True, "pageTrust": True, "loadRoots": True,
             "Lorg/minibrowser/mmb/dev/Pages$EditorState;": True, "updateSelection": True,
             "initialSelStart": True, "initialSelEnd": True, "beginBatchEdit": True, "endBatchEdit": True,
-            "performContextMenuAction": True, "getPrimaryClip": True, "setPrimaryClip": True, "编辑网页文字": True,
+            "performContextMenuAction": True, "clipboardShortcut": True, "getPrimaryClip": True, "setPrimaryClip": True, "编辑网页文字": True,
             "pageCookies": True, "createSocketPair": True, "serveCookies": True, "PageCookies": True,
             "pageStorage": True, "serveStorage": True, "PageStorage": True,
             "shareReadOnly": True, "receiveUpload": True, "选择文件上传": True,

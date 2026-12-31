@@ -8,7 +8,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **Android 网页剪贴板快捷键 · in progress**　[模拟器测试](tests/android_clipboard.py)核对系统组合键、输入法连续剪切粘贴、网页取消和焦点变化，最终核对表单提交。待确认开发包行为。
+- **Android 网页剪贴板快捷键 · implemented**　[安装版本 22](README.md#android-网页剪贴板)可在普通文本框用 Ctrl+C、Ctrl+X、Ctrl+V 和 Ctrl+Shift+V 操作纯文本。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)核对了系统组合键、输入法连续剪切粘贴、网页取消、焦点变化和密码框限制。真机外接键盘仍待测试。
 
 - **Android 网页剪贴板 · implemented**　安装版本 21 的[网页工具栏与输入法](README.md#android-网页剪贴板)可在普通网页文本框全选、复制、剪切和粘贴。系统剪贴板由 Activity 访问，单次传递不超过 64 KiB 的纯文本。[Blink 适配](ci/android-editing.inc)复查焦点、选区及网页取消事件，密码框禁用复制和剪切。已在 Android 14 模拟器验证，暂不支持富文本和正文选择，真机待测。
 
@@ -113,6 +113,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[版本 21 的对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960464589)在选区建立后未收到 Ctrl+C 事件。[版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)核对了九次按键、系统剪贴板和中文表单。连续剪切粘贴会等系统写入完成，取消复制时不会重放排队的粘贴。快捷键加入 Android 默认回归。
 - 2026-12-31　[Android 七项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956782133)通过。剪切前网页改选另一处相同的文字时，两处均保留。版本 1 和 20 [升级到 21](README.md#android-覆盖安装与数据保留)后配置和草稿保留。[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134)新增剪贴板 DEX 和原生入口检查。Android [复用链接包](README.md#内核缓存实测)后本次少用 2 分 14 秒。
 - 2026-12-31　版本 21 [存储检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955823738)在重新启动页面进程时连续退出。[原包复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957129436)通过，另有[八次冷启动和四次第四页重建](README.md#android-冷启动与显示)通过。新增[原生崩溃区域核对](tests/android_crashes.py)，首次退出原因仍待定位。
 - 2026-12-31　[安装版本 20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52953292507) 的输入法请求复制后网页未收到事件。[安装版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955178603) 通过了剪贴板实测。网页取消删除时，已复制的文字和原文同时保留。切换焦点未向另一字段插入文字，密码框只允许全选和粘贴。
