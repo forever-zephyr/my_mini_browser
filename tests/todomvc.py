@@ -210,6 +210,8 @@ def android(ui, *, mode='todomvc'):
         # Read only the current AVD frame. Never save or upload screenshots.
         end = monotonic()+25
         while monotonic() < end:
+            if adb('shell', 'pidof', ui.package+':page0', check=False) != page_pid:
+                raise RuntimeError('Android TodoMVC page process exited while waiting for '+label)
             raw = subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'screencap'], timeout=25)
             w, h, fmt = struct.unpack_from('<III', raw)
             header = len(raw)-w*h*4
@@ -225,7 +227,11 @@ def android(ui, *, mode='todomvc'):
         raise AssertionError('TodoMVC did not paint '+label)
 
     def open_page():
-        nonlocal box, start, scale
+        nonlocal box, start, scale, page_pid
+        current = ui.processes()
+        assert set(current) == {'host', 'page0'}, current
+        page_pid = current['page0']
+        print('Android TodoMVC opening in page PID', page_pid, flush=True)
         ui.visit(URL)
         find('TodoMVC', 75, stop='访问失败')
         assert find('android.widget.EditText').get('text').split('#')[0] == URL
@@ -292,7 +298,7 @@ def android(ui, *, mode='todomvc'):
             print('Android TodoMVC pasted the cut title over a different selection', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
 
-    box = start = scale = None
+    box = start = scale = page_pid = None
     exercise(open_page, add, lambda row: tap(box[0]-253, box[1]+94+59*row), rename, read, ui.reopen)
 
 
