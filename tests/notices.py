@@ -56,6 +56,7 @@ for target, package in evidence["packages"].items():
             "acquireUnstableContentProviderClient": True, "openAssetFile": True,
             "org/minibrowser/mmb/testdocs/": False,
             "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;": True, "requestNavigation": True, "navigationRevision": True,
+            "Lorg/minibrowser/mmb/dev/Pages$SleepPlan;": True, "后台标签状态已变化，请重新确认": True,
             "confirmForm": True, "answerForm": True, "重新提交表单？": True,
             "Restarting page slot ": True, "MiniBrowserFrames": True, "MiniBrowserHeap": True, "重试保存": True,
             "仍然关闭": True, "仍然退出": True, "Test exit ": False,

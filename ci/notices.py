@@ -180,6 +180,7 @@ def android_evidence(binary):
                            "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;", "取消读取", "org/minibrowser/mmb/testdocs/",
                            "acquireUnstableContentProviderClient", "openAssetFile",
                            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;", "requestNavigation", "navigationRevision",
+                           "Lorg/minibrowser/mmb/dev/Pages$SleepPlan;", "后台标签状态已变化，请重新确认",
                            "confirmForm", "answerForm", "重新提交表单？",
                            "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
                            "仍然关闭", "仍然退出", "Test exit ", "Holding retired second page", "Test attachment channel ",
