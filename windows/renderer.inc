@@ -3,6 +3,8 @@
 extern "C" void mmbPageTrust(const void*,size_t);
 extern "C" int mmbTakeTabLink(char*,size_t);
 extern "C" void mmbLoadCrossSiteLink(mbWebView,const char*);
+extern "C" int mmbPendingDocument();
+extern "C" void mmbStopDocument(mbWebView,int,void (*)(int));
 namespace renderer {
 ipc::Channel* channel;
 mbWebView view;
@@ -12,6 +14,16 @@ mini::Attachments downloads;
 
 void notify(ipc::Op op,std::string_view value={},LONG argument=0) {
     if (!channel->events.push(op,value,argument)) mbExitMessageLoop();
+}
+void stopped(int request) {
+    notify(ipc::Op::stopped,{},request);
+}
+int publishDocument() {
+    static int previous=0;
+    const int current=mmbPendingDocument();
+    if (current!=previous) notify(ipc::Op::document,{},current);
+    previous=current;
+    return current;
 }
 void MB_CALL_TYPE title(mbWebView,void*,const char* value) {
     notify(ipc::Op::title,std::string_view(value ? value : "").substr(0,768));
@@ -49,6 +61,7 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     const LONG status=mmbStorageStatus();
     if (ipc::read(channel->storageStatus)!=status)
         InterlockedExchange(&channel->storageStatus,status);
+    publishDocument();
     static int shownForm=0;
     char origin[512]{};
     const int pending=mmbPendingForm(origin,sizeof(origin));
@@ -74,6 +87,10 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
         if (p.bytes>sizeof(p.data)) { mbExitMessageLoop(); return; }
         std::string value(p.data,p.bytes);
         switch (p.op) {
+        case ipc::Op::stopDocument:
+            if (p.argument>0 && p.argument==mmbPendingDocument())
+                mmbStopDocument(view,p.argument,stopped);
+            break;
         case ipc::Op::picked: {
             ipc::Picked reply{};
             if (value.size()==sizeof(reply)) std::memcpy(&reply,value.data(),sizeof(reply));

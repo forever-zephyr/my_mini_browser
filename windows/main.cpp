@@ -26,15 +26,15 @@
 extern "C" bool checkFlagPages(bool initialized, bool verbose);
 extern "C" void mmbPageVisible(mbWebView, bool);
 namespace {
-HWND window, field, page, retryButton, buttons[6], tabBar, addButton, closeButton, cancelReadButton;
+HWND window, field, page, retryButton, buttons[7], tabBar, addButton, closeButton, cancelReadButton;
 HFONT font, icons;
 int dpi = 96;
 bool checking, verified, quitting, editingAddress, confirmingLeave;
 std::string publicTitle,publicUrl;
 const auto background = RGB(240, 244, 248);
 const auto accent = RGB(0, 105, 99);
-const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往", L"书签与设置"};
-const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974", L"\uE712"};
+const wchar_t* labels[] = {L"后退", L"前进", L"刷新", L"主页", L"前往", L"书签与设置", L"停止加载"};
+const wchar_t* glyphs[] = {L"\uE72B", L"\uE72A", L"\uE72C", L"\uE80F", L"\uE974", L"\uE712", L"\uE711"};
 constexpr int commands = 100;
 constexpr UINT navigate = WM_APP + 1;
 constexpr UINT focusAddress = WM_APP + 2;
@@ -58,7 +58,7 @@ struct DesktopTab {
         return mini::sites::matches(update,nav.current);
     }
     bool checkRemoved=false,rescanStorage=false;
-    LONG storageStatus{};
+    LONG storageStatus{},document{},stopping{};
     bool canRetryStorage() const {
         if (!worker.process || !worker.ready || !worker.link) return false;
         // The latest commit can precede the next caption update.
@@ -241,7 +241,36 @@ void title(DesktopTab* tab,const char* text) {
         PostMessageW(window, WM_CLOSE, 0, 0);
     }
 }
+void reflectDocument() {
+    // The button pressed for a different tab or request must not handle
+    // mouse-up on the replacement, even when both occupy the same rectangle.
+    static HWND previous{};
+    static LONG request{};
+    const LONG pending=selected->document;
+    if (previous!=page || request!=pending) {
+        previous=page;
+        request=pending;
+        for (HWND button:{buttons[2],buttons[6]}) {
+            if (GetCapture()==button) SendMessageW(button,WM_CANCELMODE,0,0);
+            if (GetCapture()==button) ReleaseCapture();
+            SendMessageW(button,BM_SETSTATE,FALSE,0);
+            if (GetFocus()==button) SetFocus(window);
+        }
+        ShowWindow(buttons[2],pending ? SW_HIDE : SW_SHOWNOACTIVATE);
+        ShowWindow(buttons[6],pending ? SW_SHOWNOACTIVATE : SW_HIDE);
+    }
+    EnableWindow(buttons[2],!pending && !selected->nav.loading);
+}
+void requestStop(LONG request) {
+    if (!selected || request<=0 || selected->document!=request || selected->stopping==request ||
+        !selected->worker.ready || !selected->worker.link || confirmingLeave || quitting) return;
+    // A busy queue must not tear down the document we want to preserve.
+    if (selected->worker.link->commands.push(ipc::Op::stopDocument,{},request))
+        selected->stopping=request;
+    else MessageBeep(MB_ICONWARNING);
+}
 void reflectNavigation() {
+    reflectDocument();
     bool failed=!selected->nav.error.empty();
     if (!editingAddress) SetWindowTextW(field,wide(selected->nav.display().c_str()).c_str());
     EnableWindow(buttons[0],selected->worker.process && (selected->nav.back || failed));
@@ -272,6 +301,7 @@ void visit(std::string url,const wchar_t* action,LONG linkKind) {
     // Keep focus on the visible host while the loading page is hidden.
     // Focusing the address field again cancels the pending handoff.
     if (GetForegroundWindow()==window) SetFocus(window);
+    selected->document=selected->stopping=0;
     selected->nav.begin(url);
     reflectNavigation();
     selected->worker.send(ipc::Op::load,url,linkKind);
@@ -281,6 +311,7 @@ void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
     ++tab->navigationRevision;
     bool pending=tab->nav.loading;
     tab->nav.commit(url,back,forward);
+    if (!tab->nav.loading) tab->stopping=0;
     labelTab(tab);
     if (tab!=selected) return;
     reflectNavigation();
@@ -290,6 +321,7 @@ void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
 void failed(DesktopTab* tab,const char* url,int reason) {
     if (reason==-3) return;
     cancelUpload(tab);
+    tab->document=tab->stopping=0;
     tab->nav.fail(url,reason);
     labelTab(tab);
     if (tab!=selected) return;
@@ -332,6 +364,7 @@ void home() {
     if (!allowLeave(L"回主页") || !ensurePage()) return;
     cancelUpload(selected);
     SetWindowTextW(field, L"");
+    selected->document=selected->stopping=0;
     selected->nav.dismiss();
     reflectNavigation();
     selected->worker.send(ipc::Op::html,R"HTML(<!doctype html><html lang="zh-CN">
@@ -351,6 +384,7 @@ void layout() {
     int w = rc.right, h = rc.bottom;
     for (int i=0; i<6; ++i)
         MoveWindow(buttons[i], i>=4 ? w-px(i==4 ? 88 : 46) : px(8 + i*38), px(10), px(36), px(36), TRUE);
+    MoveWindow(buttons[6],px(84),px(10),px(36),px(36),TRUE);
     MoveWindow(field, px(178), px(17), std::max(1,w-px(285)), px(24), TRUE);
     MoveWindow(tabBar,px(8),px(55),w-px(IsWindowVisible(cancelReadButton)?207:103),px(34),TRUE);
     MoveWindow(cancelReadButton,w-px(192),px(55),px(98),px(30),TRUE);
@@ -365,6 +399,17 @@ void layout() {
 LRESULT CALLBACK edit(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
 #include "renderer.inc"
 bool shortcut(WPARAM w,bool fromPage) {
+    if (w==VK_ESCAPE && !(GetKeyState(VK_CONTROL)&0x8000) && !(GetKeyState(VK_SHIFT)&0x8000)) {
+        if (fromPage) {
+            const int pending=renderer::publishDocument();
+            if (!pending) return false;
+            renderer::notify(ipc::Op::stopDocument,{},pending);
+        } else {
+            if (!selected || !selected->document || editingAddress) return false;
+            requestStop(selected->document);
+        }
+        return true;
+    }
     if (!(GetKeyState(VK_CONTROL)&0x8000)) return false;
     if (w=='L') {
         if (!fromPage) PostMessageW(window, focusAddress, 0, 0);
@@ -459,7 +504,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DRAWITEM: {
         auto* item=reinterpret_cast<DRAWITEMSTRUCT*>(l);
         int i=int(item->CtlID)-commands;
-        if (i<0 || i>=6) break;
+        if (i<0 || i>=7) break;
         HDC dc=item->hDC; RECT r=item->rcItem;
         int saved=SaveDC(dc);
         SetDCBrushColor(dc,background);
@@ -507,8 +552,12 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case commands+1:
             if (allowLeave(L"前进")) { cancelUpload(selected); selected->worker.send(ipc::Op::forward); }
             return 0;
+        case commands+6:
+            requestStop(selected->document);
+            return 0;
         case retryVisit:
         case commands+2:
+            if (selected->document || selected->nav.loading) return 0;
             if (!selected->worker.process && selected->nav.requested.empty()) home();
             else if (!selected->nav.error.empty()) visit(selected->nav.requested);
             else if (allowLeave(L"刷新")) { cancelUpload(selected); selected->worker.send(ipc::Op::reload); }
@@ -631,9 +680,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
     refreshCaption();
     font=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
     icons=CreateFontW(-px(16),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe MDL2 Assets");
-    for (int i=0;i<6;++i)
-        buttons[i]=CreateWindowW(L"BUTTON",labels[i],WS_CHILD|WS_VISIBLE|BS_OWNERDRAW,0,0,0,0,
+    for (int i=0;i<7;++i)
+        buttons[i]=CreateWindowW(L"BUTTON",labels[i],WS_CHILD|(i==6?0:WS_VISIBLE)|BS_OWNERDRAW,0,0,0,0,
             window,reinterpret_cast<HMENU>(INT_PTR(commands+i)),instance,nullptr);
+    if (!buttons[6] || !SetWindowSubclass(buttons[6],edit,1,0)) return 7;
     EnableWindow(buttons[0],FALSE); EnableWindow(buttons[1],FALSE);
     retryButton=CreateWindowW(L"BUTTON",L"重新访问",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,0,0,0,0,
         window,reinterpret_cast<HMENU>(INT_PTR(retryVisit)),instance,nullptr);

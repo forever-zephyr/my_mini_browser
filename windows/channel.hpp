@@ -12,7 +12,8 @@ namespace ipc {
 enum class Op : LONG {
     load, html, back, forward, reload, zoom, focus, click,
     ready, title, address, failure, file, fileError, storage, visibility,
-    addressKey, newTabKey, closeTabKey, nextTabKey, retryStorage, form, pick, pickMany, picked, tabLink
+    addressKey, newTabKey, closeTabKey, nextTabKey, retryStorage, form, pick, pickMany, picked, tabLink,
+    document, stopDocument, stopped
 };
 struct Picked {
     std::uintptr_t mapping;

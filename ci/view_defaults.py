@@ -23,6 +23,9 @@ def prepare_browser_sources(root, *, gui=True):
         raise ValueError("Review the upstream page zoom implementation")
     view.write_bytes(src.replace(zoom, b"    webWiew->SetZoomFactorForDeviceScaleFactor(factor);"))
     if gui:
+        from document_stop import navigation
+        manager = root / "mbnet/WebURLLoaderManager.cpp"
+        manager.write_bytes(navigation(manager.read_bytes().decode("latin1")).encode("latin1"))
         bridge = Path(__file__).with_name("page-visibility.inc").read_bytes()
         with view.open("ab") as stream:
             stream.write(b"\n" + bridge)

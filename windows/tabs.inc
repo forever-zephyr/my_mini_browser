@@ -129,6 +129,7 @@ void closeCurrentTab() {
 
 void pageExited(DesktopTab* tab) {
     cancelUpload(tab);
+    tab->document=tab->stopping=0;
     tab->storageTopics.clear();
     tab->pendingStorage.clear();
     tab->checkRemoved=tab->rescanStorage=false;
@@ -240,6 +241,28 @@ void pollPages() {
                 else if (createTab()) visit(std::move(data),L"访问",p.argument);
                 else report("无法新建标签页");
                 return; // createTab can invalidate the tabs iterator.
+            case ipc::Op::document:
+                if (p.argument<0) break;
+                tab->document=p.argument;
+                if (p.argument && tab->stopping!=p.argument) tab->stopping=0;
+                if (tab==selected) reflectDocument();
+                break;
+            case ipc::Op::stopDocument:
+                if (tab==selected && GetForegroundWindow()==window && IsWindowEnabled(window) &&
+                    GetFocus()==GetWindow(tab->child,GW_CHILD))
+                    requestStop(p.argument);
+                break;
+            case ipc::Op::stopped:
+                // A newer address, committed document or replacement renderer
+                // invalidates the acknowledgement for the previous operation.
+                if (p.argument<=0 || tab->stopping!=p.argument) break;
+                tab->document=tab->stopping=0;
+                if (tab->nav.loading) tab->nav.dismiss();
+                if (tab==selected) {
+                    reflectNavigation();
+                    if (!editingAddress && GetFocus()==window) worker.send(ipc::Op::focus);
+                }
+                break;
             case ipc::Op::addressKey: case ipc::Op::newTabKey:
             case ipc::Op::closeTabKey: case ipc::Op::nextTabKey:
                 if (tab==selected && worker.ready && GetForegroundWindow()==window &&

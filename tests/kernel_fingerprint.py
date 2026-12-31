@@ -36,6 +36,8 @@ def check_inputs(target):
         "ci/android-editing.inc": target == "android", "ci/android-scroll.inc": target == "android",
         "ci/key_modifiers.py": target in ("windows", "android"),
         "ci/auxiliary_links.py": target in ("windows", "android"),
+        "ci/document_stop.py": target in ("windows", "android"),
+        "tests/pending_document.py": False, "tests/windows_stop.py": False,
         "ci/tab-link.inc": target in ("windows", "android"), "tests/tab_links.py": False,
         "ci/windows_keyboard.py": windows, "ci/windows_menu.py": windows, "ci/windows-pipe.cpp": windows,
         "ci/windows_kernel_network.py": windows, "ci/bridge.py": windows, "ci/kernel.py": windows,

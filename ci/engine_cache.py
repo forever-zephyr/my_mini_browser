@@ -29,6 +29,7 @@ SCOPED_INPUTS = {
     "android-heap.inc": {"android"}, "android-editing.inc": {"android"},
     "android-scroll.inc": {"android"}, "key_modifiers.py": {"windows", "android"},
     "auxiliary_links.py": {"windows", "android"}, "tab-link.inc": {"windows", "android"},
+    "document_stop.py": {"windows", "android"},
 }
 
 
