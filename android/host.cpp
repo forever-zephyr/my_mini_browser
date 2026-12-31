@@ -196,18 +196,22 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         }
         break;
     }
-    case 7: case 11: case 12: case 13: case 18:
+    case 7: case 11: case 12: case 13: case 18: case 30: case 31:
         mmbEdit(view, kind, x, y, text.c_str());
         break;
-    case 8:
-        if (value == 8 || value == 46) {
+    case 8: {
+        if (!x && (value == 8 || value == 46)) {
             mmbEdit(view, kind, value, 0, "");
             break;
         }
-        mbFireKeyDownEvent(view, value, 0, FALSE);
-        if (value == 13) mbFireKeyPressEvent(view, value, 0, FALSE);
-        mbFireKeyUpEvent(view, value, 0, FALSE);
+        // Same private high word as the Win32 key snapshot. The original
+        // repeat and extended-key flags remain in the low word.
+        const unsigned flags=(1u<<31) | ((static_cast<unsigned>(x)&3u)<<16);
+        mbFireKeyDownEvent(view, value, flags, FALSE);
+        if (value == 13) mbFireKeyPressEvent(view, value, flags, FALSE);
+        mbFireKeyUpEvent(view, value, flags, FALSE);
         break;
+    }
     case 9: mbSetZoomFactor(view,std::clamp(value,50,300)/100.0f); break;
     case 14: detached=true; mbKillFocus(view); break;
     case 15: mbExitMessageLoop(); break;
@@ -285,6 +289,7 @@ API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint
         x = std::clamp(x, -262144, 262144);
     }
     if ((kind == 13 || kind == 18) && (x<0 || y<0 || x>262144 || y>262144)) return false;
+    if (kind == 30 && (x<0 || y<x)) return false;
     mbCallUiThreadAsync(execute, new Command{kind,x,y,value,std::move(url)}, nullptr);
     return true;
 } catch (const std::exception& ex) { fail(env, ex); return false; }

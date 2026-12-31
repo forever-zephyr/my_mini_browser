@@ -1,4 +1,5 @@
 """Carry the Win32 message queue's modifier state into Blink key events."""
+from key_modifiers import apply_modifiers
 
 
 def prepare_keyboard(root):
@@ -12,24 +13,13 @@ def prepare_keyboard(root):
     if src.count(marker) != 1:
         raise ValueError("Review the Win32 key handler namespace")
     src = src.replace(marker, b"""
-static constexpr unsigned mmbKeySnapshot = 1u << 31;
-static constexpr int mmbKeyMask = blink::WebInputEvent::kControlKey |
-    blink::WebInputEvent::kShiftKey | blink::WebInputEvent::kAltKey;
-static_assert(mmbKeyMask < 0x8000 && (MB_REPEAT | MB_EXTENDED) < 0x10000);
-
 static unsigned mmbCaptureKeyState(unsigned flags)
 {
     int state = 0;
     if (::GetKeyState(VK_CONTROL) & 0x8000) state |= blink::WebInputEvent::kControlKey;
     if (::GetKeyState(VK_SHIFT) & 0x8000) state |= blink::WebInputEvent::kShiftKey;
     if (::GetKeyState(VK_MENU) & 0x8000) state |= blink::WebInputEvent::kAltKey;
-    return flags | mmbKeySnapshot | (static_cast<unsigned>(state) << 16);
-}
-
-static void mmbApplyKeyState(blink::WebKeyboardEvent& event, unsigned flags)
-{
-    if (flags & mmbKeySnapshot)
-        event.SetModifiers((event.GetModifiers() & ~mmbKeyMask) | ((flags >> 16) & mmbKeyMask));
+    return flags | (1u << 31) | (static_cast<unsigned>(state) << 16);
 }
 
 """ + marker)
@@ -38,14 +28,4 @@ static void mmbApplyKeyState(blink::WebKeyboardEvent& event, unsigned flags)
         if src.count(send) != 1:
             raise ValueError("Review Win32 key message dispatch")
         src = src.replace(send, send.replace(b", flags,", b", mmbCaptureKeyState(flags),"))
-        start = src.index(b"bool MbWebView::onKey"+name+b"(")
-        end = src.index(b"\n}", start)
-        body = src[start:end]
-        dispatch = b"    if (m_platformEventHandler.get())\n        m_platformEventHandler->fireInputEventToCompositingThread(keyEvent);"
-        if body.count(dispatch) != 1 or body.count(b"buildKeyboardEvent(") != 1:
-            raise ValueError("Review Blink key event construction")
-        # Never reinterpret the private high word as native key data.
-        body = body.replace(b"LPARAM lParam = flags;", b"LPARAM lParam = flags & 0xffffu;")
-        body = body.replace(dispatch, b"    mmbApplyKeyState(keyEvent, flags);\n"+dispatch)
-        src = src[:start]+body+src[end:]
-    view.write_bytes(src)
+    view.write_bytes(apply_modifiers(src))

@@ -86,6 +86,7 @@ def revise(root, target, units, *, android):
             "bool GetShmemTempDir(bool executable, FilePath* path)\n{\n"
             "    if (!executable && getenv(\"MMB_STORAGE_DIR\")) return GetTempDir(path);"))
     if android:
+        from key_modifiers import apply_modifiers
         import android_page_trust
         android_page_trust.apply(patch)
         import android_teardown
@@ -103,7 +104,10 @@ def revise(root, target, units, *, android):
                 raise RuntimeError("Review Android layout zoom and navigation")
             return code[:start] + body.replace(device, "webWiew->SetZoomFactorOverride(") + code[end:]
         heap = Path(__file__).with_name("android-heap.inc").read_text(encoding="ascii")
-        patch("content/browser/MbWebview.cpp", lambda code: layout_zoom(code) + "\n" + heap)
+        def android_view(code):
+            code = apply_modifiers(layout_zoom(code).encode("latin1")).decode("latin1")
+            return code + "\n" + heap
+        patch("content/browser/MbWebview.cpp", android_view)
         # The first inline script can read the previous document's pinch
         # scale until layout resolves the pending page scale constraints.
         # Follow Width()/Height() on a pending reset only. Do not force a

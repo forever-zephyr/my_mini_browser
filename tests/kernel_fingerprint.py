@@ -31,6 +31,8 @@ def check_inputs(target):
         "android/host.cpp": False, "android/PageService.java": False,
         "ci/android_page_trust.py": target == "android", "ci/android_teardown.py": target == "android",
         "ci/android-heap.inc": target == "android", "ci/elf_revision.py": not windows,
+        "ci/android-editing.inc": target == "android", "ci/android-scroll.inc": target == "android",
+        "ci/key_modifiers.py": target in ("windows", "android"),
         "ci/windows_keyboard.py": windows, "ci/windows_menu.py": windows, "ci/windows-pipe.cpp": windows,
         "ci/windows_kernel_network.py": windows, "ci/bridge.py": windows, "ci/kernel.py": windows,
         "tests/todomvc.py": False, "ci/ime/TestSwipe.java": False,

@@ -25,7 +25,8 @@ SCOPED_INPUTS = {
     "windows_kernel_network.py": {"windows"}, "windows-pipe.cpp": {"windows"},
     "elf_revision.py": {"linux", "android"},
     "android_page_trust.py": {"android"}, "android_teardown.py": {"android"},
-    "android-heap.inc": {"android"},
+    "android-heap.inc": {"android"}, "android-editing.inc": {"android"},
+    "android-scroll.inc": {"android"}, "key_modifiers.py": {"windows", "android"},
 }
 
 

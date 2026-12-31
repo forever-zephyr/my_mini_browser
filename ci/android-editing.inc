@@ -20,6 +20,10 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
                 frame->DeleteSurroundingText(before, after);
             } else if (action == 18) {
                 frame->DeleteSurroundingTextInCodePoints(before, after);
+            } else if (action == 30) {
+                if (before >= 0 && after >= before) frame->SetEditableSelectionOffsets(before, after);
+            } else if (action == 31) {
+                frame->ExecuteCommand(blink::WebString::FromUTF8("SelectAll"));
             } else if (action == 8) {
                 frame->ExecuteCommand(blink::WebString::FromUTF8(before == 8 ? "DeleteBackward" : "DeleteForward"));
             } else {

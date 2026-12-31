@@ -715,14 +715,31 @@ public final class Browser extends Activity {
             if (mode==0) ime.hideSoftInputFromWindow(getWindowToken(),0);
             else if (SystemClock.uptimeMillis()-lastTap<2000) ime.showSoftInput(this,0);
         }
-        @Override public boolean onKeyDown(int code,KeyEvent event) {
-            switch(code) {
-            case KeyEvent.KEYCODE_DEL: return command(8,0,0,8,null);
-            case KeyEvent.KEYCODE_FORWARD_DEL: return command(8,0,0,46,null);
-            case KeyEvent.KEYCODE_ENTER: return command(8,0,0,13,null);
-            case KeyEvent.KEYCODE_DPAD_LEFT: return command(8,0,0,37,null);
-            case KeyEvent.KEYCODE_DPAD_RIGHT: return command(8,0,0,39,null);
+        private int webKey(KeyEvent event) {
+            if (event.isAltPressed() || event.isMetaPressed()) return 0;
+            switch(event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DEL: return 8;
+            case KeyEvent.KEYCODE_FORWARD_DEL: return 46;
+            case KeyEvent.KEYCODE_ENTER: return 13;
+            case KeyEvent.KEYCODE_MOVE_END: return 35;
+            case KeyEvent.KEYCODE_MOVE_HOME: return 36;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 37;
+            case KeyEvent.KEYCODE_DPAD_UP: return 38;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 39;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 40;
+            case KeyEvent.KEYCODE_A: return event.isCtrlPressed() ? 'A' : 0;
+            default: return 0;
             }
+        }
+        private boolean sendWebKey(int key,KeyEvent event) {
+            // Pass a snapshot with the key. Blink decides whether the page
+            // cancelled it and applies its ordinary selection behavior.
+            int modifiers=(event.isShiftPressed()?1:0) | (event.isCtrlPressed()?2:0);
+            return command(8,modifiers,0,key,null);
+        }
+        @Override public boolean onKeyDown(int code,KeyEvent event) {
+            int key=webKey(event);
+            if (key!=0) return sendWebKey(key,event);
             int ch=event.getUnicodeChar();
             if (ch>=32 && Character.isValidCodePoint(ch) && !event.isCtrlPressed()) {
                 return command(7,1,0,0,utf(new String(Character.toChars(ch))));
@@ -777,21 +794,24 @@ public final class Browser extends Activity {
                 @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) {
                     return deleteAround(PageService.DELETE_CODE_POINTS,before,after);
                 }
+                @Override public boolean setSelection(int start,int end) {
+                    // The offsets use UTF-16 units and may arrive in reverse
+                    // order. The editable text stays in its page process.
+                    return currentEditor() && start>=0 && end>=0 &&
+                        command(PageService.SET_SELECTION,Math.min(start,end),Math.max(start,end),0,null);
+                }
+                @Override public boolean performContextMenuAction(int id) {
+                    return currentEditor() && id==android.R.id.selectAll &&
+                        command(PageService.SELECT_ALL,0,0,0,null);
+                }
                 @Override public boolean performEditorAction(int action) {
                     return currentEditor() && command(8,0,0,13,null);
                 }
                 @Override public boolean sendKeyEvent(KeyEvent event) {
                     if (!currentEditor()) return false;
-                    int key;
-                    switch(event.getKeyCode()) {
-                    case KeyEvent.KEYCODE_DEL: key=8; break;
-                    case KeyEvent.KEYCODE_FORWARD_DEL: key=46; break;
-                    case KeyEvent.KEYCODE_ENTER: key=13; break;
-                    case KeyEvent.KEYCODE_DPAD_LEFT: key=37; break;
-                    case KeyEvent.KEYCODE_DPAD_RIGHT: key=39; break;
-                    default: return super.sendKeyEvent(event);
-                    }
-                    return event.getAction()!=KeyEvent.ACTION_DOWN || command(8,0,0,key,null);
+                    int key=webKey(event);
+                    if (key==0) return super.sendKeyEvent(event);
+                    return event.getAction()!=KeyEvent.ACTION_DOWN || sendWebKey(key,event);
                 }
             };
         }

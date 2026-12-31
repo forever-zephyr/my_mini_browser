@@ -15,6 +15,7 @@ public class PageService extends Service {
     static final int DELETE_CODE_POINTS=18, PINCH=19;
     static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26, RETRY_STORAGE=27;
     static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=14;
+    static final int SET_SELECTION=30, SELECT_ALL=31;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
@@ -158,6 +159,10 @@ public class PageService extends Service {
             },"SaveAttachment").start();
             break;
         }
+        case SET_SELECTION:
+        case SELECT_ALL:
+            if (foreground) Browser.dispatch(msg.what,msg.arg1,msg.arg2,0,null);
+            break;
         default:
             if ((msg.what>=1 && msg.what<=13) || msg.what==16 || msg.what==DELETE_CODE_POINTS || msg.what==PINCH)
                 Browser.dispatch(msg.what,msg.arg1,msg.arg2,data.getInt("arg"),data.getByteArray("text"));
