@@ -8,6 +8,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 网页双击 · implemented**　[页面视图](android/Browser.java)按设备触摸时间和移动容差配对，[页面进程](android/host.cpp)将第二次按下标为双击。[模拟器验证](README.md#android-网页双击)覆盖正常双击、超时、不同位置、取消和改为拖动。真机触控仍待核对。
+- **公网待办应用 · implemented**　[三端检查](README.md#公网待办应用)使用独立临时配置。Windows 和 Android 用系统输入在真实网页上新建、改名和勾选任务，核对两次重启后的标识和状态。Linux 用合成任务核对动态筛选和逐站清理。
+
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
 - **系统选择文件上传 · implemented**　[内核适配](ci/file_picker.py)只接受用户在顶层 HTTP(S) 页面发起的选择。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 向原标签传递文件名和数据，上限为 16 个文件、合计 16 MiB。[两端回归](README.md#从系统选择文件上传)验证了单选、多选、取消、超限、控件被替换和页面跳转。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838104592)还验证了在系统选择器中转至横屏选取 16 MiB，恢复竖屏后重选。暂不支持目录、拍照和按 `accept` 筛选。
 - **Windows 后台读取上传文件 · implemented**　[读取线程](windows/upload.inc)分块读取所选文件并在后台准备匿名映射。用户可取消，超过 30 秒自动放弃。切换标签和导航会使旧结果失效。[字节锁回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)核对了 16 MiB 上限、取消后保留原选择、重新选择和退出。网络共享与失去响应的存储驱动仍待验证。
@@ -19,19 +22,19 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
 - **Android 网页证书 · implemented**　版本 8 的[主进程](android/Browser.java)启动时只读取系统 CA，向每个页面服务传递只读共享内存描述符。HTTPS、WSS 和默认 WebDAV 共用这份证书，单次选择的 CA 只交给对应同步操作。[双页测试](README.md#android-安装版本-8-的网页证书)检查两个真实网站、页面进程和旧文件名。各进程仍共享应用 UID 和文件权限。
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920144137) 和[版本 15](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920130651) 覆盖安装版本 16，验证清除旧证书和中断导出的临时文件，保留主页、缩放、书签、持久偏好和网页草稿。两轮导出配置后均未遗留授权，各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52927588621) 和[版本 16](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52927576651) 覆盖安装版本 17，验证清除旧证书和中断导出的临时文件，保留主页、缩放、书签、持久偏好和网页草稿。两轮导出配置后均未遗留授权，各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
 - **刷新与页面重开 · implemented**　[导航适配](ci/cookie_adapter.py)在提交顶层文档时记录此前是否跨站。原生刷新保留该判定，脚本刷新和地址栏重新访问各自判断。[回归](tests/cookie_history.py)在 Windows、Android 14 模拟器各检查 19 次请求，Linux 用三个进程检查 9 次。重开后只读到持久偏好。
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
-- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
+- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。已限定 10 个文件的适用平台。新补丁默认影响三端。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
 - **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，说明 `auto` 的读取顺序，列出匹配构建、已复核构建和基线的保留时间。缺少令牌却启用了自动发布时给出提示。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
 - **内核命中和未命中实测 · implemented**　启用 `verify_downloads` 后，[下载测试](tests/kernel_downloads.py)在临时副本中使用各端真实工具链和 Actions 归档核对 `auto`、`archive` 和 `rebuild` 的选择。只改宿主入口和存储实现时只下载链接包。首条匹配记录缺少 ZIP 时，继续查找相同指纹下仍有完整归档的成功构建，使用该次构建自己的摘要。修改内核补丁且没有匹配记录，或所有匹配包均已过期时，恢复重编所需的基线。只用 Actions 时，缺少独立校验记录也会跳过仍在保留期内的链接包。强制重编会跳过链接包查询。恢复后复查各项改动和指纹。临时链接包的内容改变时，独立校验记录会在解包前拒绝它。[测试条件与结果](README.md#构建前检查可复用的内核)列出所需归档。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。预检和手动导入分别核对链接包、校验记录所属的运行号。任一来源缺失或不符都会停止。同一指纹后来产生新包时仍可复核旧包。
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线。[临时 HTTPS 仓库](README.md#在-actions-内验证私有仓库传输)验证了匿名拒绝、登录、推送和按摘要回读。[源码改动测试](tests/kernel_oci_edits.py)核对仅改入口时只取链接包，改动内核补丁且没有匹配记录时只取基线。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 从 Actions 恢复，`hub` 对已固定的包停止读取。默认不发布，Docker Hub 的实际登录、上传和回读待验证。
-- **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。已验证系统合成按键和 Unicode 文本，实体键盘与拼音输入法待测。
+- **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。[按键适配](ci/windows_keyboard.py)在收到窗口消息时保存修饰键。已验证全选替换、局部选区、网页取消默认操作和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
 - **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。`MMBC2` 明文保存策略，`MMBC1` 的有效记录按 Strict 迁移。已验证顶层表单重提。分区 Cookie、子框架表单、复杂历史恢复和完整登录流程仍待验证。
 - **按范围清理持久 Cookie · implemented**　[共享管理接口](core/site_files.cpp)按主机和是否包含子域分组，仅返回范围及有效条数。确认清理时持锁重读最新文件，保留其他组的有效记录。[Windows 窗口](windows/site_files.inc)、[Android 原生界面](android/Browser.java)和 [Linux CLI](linux/command.cpp) 已通过[双主机读写](tests/preference_profile.py)。[父域与子域](tests/cookie_scopes.py)跨端口验证在 Linux 完成。
@@ -104,6 +107,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　`617a2ce` 修复 Windows 网页全选失效，[选区测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930075531)和[公网改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930095329)通过。自检在第一页重新显示并产生两帧后才发送点击。[三端临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930235556)已恢复对应的链接包及 84 份基线 ZIP。
+- 2026-12-31　`88216f1` 修复了[Android 版本 16 只收到首次点击](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925087562)的问题。[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926424580)按设备时间成对计数，取消和拖动不产生额外点击。[待办页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926439316)重启后仍能编辑原记录。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926890414)验证了按完成状态筛选及清空后重开。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345)通过，确认了下载表、版本 16 的升级目标和 APK 内文件。[三端常规构建](README.md#内核缓存实测)复用 `7eb5af5` 的链接包后均通过平台检查。Windows、Linux 和 Android 这次分别少用 3 分 36 秒、3 分 43 秒和 2 分 59 秒。
 - 2026-12-31　`7eb5af5` 修复了等待登记时已保存草稿却没有通知其他标签的问题。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919588339) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919406253) 从 64 份回执恢复到 72 份，重启后全部可读。版本 16 通过了[两条覆盖安装路径](README.md#android-覆盖安装与数据保留)和[四页同时编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919447382)。
 - 2026-12-31　[三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920511410)每端通过 93 项文件修改、14 项预检和 7 种下载情况。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920500263)按固定记录恢复三个链接包和 84 份基线 ZIP，断连后自动模式能从 Actions 恢复。未向 Docker Hub 发布。
