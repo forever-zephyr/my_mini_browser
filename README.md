@@ -46,6 +46,10 @@ Windows、Linux 沿用 `1a330a7`，Android 使用 `da7bcd9`。Windows 和 Androi
 
 [八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974487718)覆盖浏览、配置恢复、生命周期、中文输入、选区、连续按键、剪贴板和快捷键。可在 [Android 工作流](.github/workflows/android-ui.yml) 选择 `suite=all` 和 `build=52974083279` 复现。停止加载需另选 `suite=stop`。
 
+同一开发包通过了[公网待办](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974876382)的剪切粘贴改名、勾选和两次重启，[连续八次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974893357)每次只请求一次主页，无自动重试。[分段加载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974908937)连续完成 40 轮脚本模块导入、Fetch 和 UTF-8 JSON 提交。结束时模拟器上主进程和一个页面进程合计 PSS 为 365,350 KiB，其中 56,539 KiB 在交换区。[表单历史](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974471842)也通过了跨站导航、重提确认和过期确认处理。[从版本 1 和 22 升级](#android-覆盖安装与数据保留)后配置和草稿均保留。早前启动和公网访问时两次原生崩溃的原因仍未确定。
+
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975867763)通过，范围见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
+
 #### 安装版本 22 同期的浏览和存储回归
 
 [Android 版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960935673)通过了[宿主和 ARM64 组件检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960903862)。[剪贴板快捷键测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)验证了网页中的选区、系统剪贴板、连续剪切粘贴、焦点变化、密码框和中文表单。[公网 HTTPS 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961732513)在两个页面进程里分别载入 Example Domain 和 IANA。以上界面测试使用 Android 14 模拟器，外接键盘真机验证仍待完成。
@@ -621,19 +625,23 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在 `main` 运行 [OCI 验证与发布](.github/workflows/kernel-registry.yml)，保持 `publish` 关闭。只核对基线时留空三个构建号。要验证当前已复核的浏览内核，将 `windows_build`、`linux_build`、`android_build` 都设为 `pinned`。这两种测试都无需配置 Docker Hub 令牌。
 
-指定链接包后，[源码改动测试](tests/kernel_oci_edits.py)在临时副本中调用构建使用的 `prepare`。它禁止从 Actions 下载或回退到原始分片，逐次检查拉取对象、解包结果、`hit` 和修改后的文件内容。可在日志中搜索 `Verified OCI auto routing`。
+指定链接包后，[源码改动测试](tests/kernel_oci_edits.py)在临时副本中调用构建使用的 `prepare`。它禁止从 Actions 下载或回退到原始分片，逐次检查拉取对象、解包结果、`hit` 和修改后的文件内容。可在日志中搜索 `Verified OCI auto routing` 和 `Verified OCI rebuild routing`。
 
-| 改动与校验记录 | `auto` 从临时 OCI 仓库拉取的内容 |
+| 改动与校验记录 | 临时 OCI 仓库的预期结果（默认 `auto`） |
 | --- | --- |
 | 指纹符合固定记录，但临时标签不存在，也没有可用的 Actions 记录 | 查询清单收到 404，取回基线，`hit=false` |
 | 同一标签指向另一个 ZIP，也没有可用的 Actions 记录 | 清单摘要不符，跳过该 ZIP 的下载，取回基线，`hit=false` |
 | 只改应用入口，已有匹配的固定记录 | 只拉链接包，跳过记录查询，`hit=true` |
 | 只改应用入口，没有固定记录，查询返回匹配记录 | 只拉链接包，`hit=true` |
 | 再修改内核补丁，新指纹没有匹配记录 | 只拉该平台的基线，`hit=false`，准备重编 |
+| 撤销本平台的内核补丁改动，保留应用和其他平台的改动 | 指纹恢复，只拉原链接包，`hit=true` |
+| 指纹匹配固定记录，明确选择 `rebuild` | 跳过链接包和记录查询，只取回基线，`hit=false` |
 
 三个目标都在 Linux 运行器上使用固定的测试工具链标识，模拟 Actions 校验记录查询结果。真实链接包采用临时标签，测试记录留在临时目录。该项不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
 
-[三端验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过了上表 15 种组合。同一个临时标签先返回 404，再指向摘要不符的 ZIP，最后恢复为正确的链接包。前两次各拉取一次已核验的基线，正确包恢复后立即命中。三端均保留源码修改。仓库断连时，`auto` 从 Actions 恢复，`hub` 停止。发布作业已跳过。[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968723317)将链接包查询也计入基线下载次数，`ec559df` 修正了测试计数。
+[三端临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)通过了上表全部 21 种组合。撤销内核改动后，三端都只拉回链接包。指纹相同而选择强制重编时，Windows 只下载 36 份基线 ZIP，Linux 和 Android 各下载 24 份。仓库拒绝连接后，`auto` 成功从 Actions 恢复链接包和基线，`hub` 在查询 Actions 前停止。发布作业已跳过。[同期实际下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)在每个平台核对 116 项文件改动和 7 种下载情形，单改 Android 停止加载测试不会改变内核指纹。
+
+[三端验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过了当时的 15 种组合。同一个临时标签先返回 404，再指向摘要不符的 ZIP，最后恢复为正确的链接包。前两次各拉取一次已核验的基线，正确包恢复后立即命中。三端均保留源码修改。仓库断连时，`auto` 从 Actions 恢复，`hub` 停止。发布作业已跳过。[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968723317)将链接包查询也计入基线下载次数，`ec559df` 修正了测试计数。
 
 [三端实际工具链和下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968734604)每端通过 14 项预检、115 项文件改动及 7 种下载情形。只改应用时，Windows 恢复 292 个链接输入，Linux 和 Android 各恢复 226 个。改动本平台的内核补丁后，Windows 恢复 36 份基线 ZIP，Linux 和 Android 各恢复 24 份。这两项检查验证构建前的选择和解包，[编译和重链耗时另见实测](#内核缓存实测)。
 
@@ -1560,6 +1568,8 @@ Android 安装版本 22 用 `suite=todoclip` [首次访问](https://github.com/f
 [Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52974083279`，关闭 `public_sites` 和 `sign_update`。默认 `upgrade_from=previous` 从[版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960935673) 升级，`upgrade_from=legacy` 从使用旧版 Cookie 格式的[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 升级。目标均为[版本 23](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974083279)。每次只用同一把临时密钥重签本次测试的两个副本。所选旧包和新版都需要在 Actions 保留期内。版本 1 和 22 的下载分别预计在北京时间 2027-01-06 21:47 和 2027-01-07 20:07 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
+
+Android 14 模拟器分别从[版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975883969)和[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975901379)覆盖安装版本 23。每轮用同一把临时密钥重签两个测试副本，核对 8 次实际请求。升级前后应用 UID 和首次安装时间相同，主页、书签、125% 缩放、持久偏好和编辑后的草稿保留，网页会话结束。导出配置后没有遗留文档授权。签名不同的原包和降级安装均被系统拒绝。两次均未启用长期签名。
 
 Android 14 模拟器分别从[版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962888697)和[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962905183)升级到版本 22。前后两个测试副本使用同一张临时证书，每轮核对 8 次请求，应用 UID 和首次安装时间不变。重启后保留主页、书签、125% 缩放、持久偏好和编辑后的草稿，页面会话结束。系统拒绝了签名不一致的更新和降级安装。没有制作长期签名包。
 
