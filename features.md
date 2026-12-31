@@ -15,7 +15,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **网页链接打开新标签 · implemented**　[Windows 和 Android](README.md#网页链接打开新标签)在独立进程打开用户点击的顶层 HTTP(S) `target="_blank"` 链接，关闭后保留原页。已核对目标的查询串和片段、新页没有 opener、同站与跨站 Cookie、原页草稿以及取消点击。[Blink 适配](ci/auxiliary_links.py)检查可信事件和瞬时激活。暂不支持脚本弹窗、命名窗口、共享 opener 和表单新窗口。
 
 - **Android 网页双击 · implemented**　[页面视图](android/Browser.java)按设备触摸时间和移动容差配对，[页面进程](android/host.cpp)将第二次按下标为双击。[模拟器验证](README.md#android-网页双击)覆盖正常双击、超时、不同位置、取消和改为拖动。真机触控仍待核对。
-- **公网待办应用 · implemented**　[三端检查](README.md#公网待办应用)使用独立临时配置。Windows 和 Android 用系统输入在真实网页上新建、改名和勾选任务，核对两次重启后的标识和状态。Linux 用合成任务核对动态筛选和逐站清理。
+- **公网待办应用 · implemented**　[三端检查](README.md#公网待办应用)使用独立临时配置。Windows 和 Android 用系统输入在真实网页上新建、改名和勾选任务，核对两次重启后的标识和状态。Linux 用合成任务核对动态筛选和逐站清理。 Android 版本 22 新增 `todoclip`，用剪切的标题覆盖另一选区。
 
 - **网页生成文件上传 · implemented**　[适配代码](ci/form_upload.py)跳过多段正文中的空数据块，保留空文件的表单头和后续字段。三端的[真实 HTTP 测试](tests/uploads.py)覆盖零字节文件、File、FormData、多文件控件、连续 308 和 307 重定向、刷新与后退。Windows 与 Android 取消后不重发，明确确认才发送相同正文。Linux 保留首次回执。详见[范围与运行记录](README.md#网页文件上传)。
 - **系统选择文件上传 · implemented**　[内核适配](ci/file_picker.py)只接受用户在顶层 HTTP(S) 页面发起的选择。[Windows](windows/upload.inc) 和 [Android](android/UploadSelection.java) 向原标签传递文件名和数据，上限为 16 个文件、合计 16 MiB。[两端回归](README.md#从系统选择文件上传)验证了单选、多选、取消、超限、控件被替换和页面跳转。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52838104592)还验证了在系统选择器中转至横屏选取 16 MiB，恢复竖屏后重选。暂不支持目录、拍照和按 `accept` 筛选。
@@ -113,6 +113,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[首次加载公网待办](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52964693224)时已就绪的页面进程在 `ioThread` 退出。现场诊断捕获到空指针访问，尚无可定位的函数。[剪切粘贴改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52965590231)和[连续输入对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52965607788)均通过，未确认首次退出原因。 [手动恢复测试](README.md#android-页面与进程)验证了脚本下载期间退出后保留失败地址、另一个页面的脚本状态和进程，用户重新访问后才重发请求。
+- 2026-12-31　Android 版本 22 通过[八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962873713)、[长按剪切取消与回车提交](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52964333433)及[八次冷启动及双标签存储回归](README.md#android-冷启动与显示)，尚未确定上版启动崩溃的原因。验证了[版本 1 和 21 的覆盖安装](README.md#android-覆盖安装与数据保留)、[APK 成员与许可材料](DEPENDENCIES.md#三端开发构建的复核材料)和[跨提交内核复用](README.md#内核缓存实测)。Android 本轮复用少用 3 分 32 秒。三端 OCI 验证未向 Docker Hub 发布。
 - 2026-12-31　[版本 21 的对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960464589)在选区建立后未收到 Ctrl+C 事件。[版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)核对了九次按键、系统剪贴板和中文表单。连续剪切粘贴会等系统写入完成，取消复制时不会重放排队的粘贴。快捷键加入 Android 默认回归。
 - 2026-12-31　[Android 七项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956782133)通过。剪切前网页改选另一处相同的文字时，两处均保留。版本 1 和 20 [升级到 21](README.md#android-覆盖安装与数据保留)后配置和草稿保留。[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134)新增剪贴板 DEX 和原生入口检查。Android [复用链接包](README.md#内核缓存实测)后本次少用 2 分 14 秒。
 - 2026-12-31　版本 21 [存储检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955823738)在重新启动页面进程时连续退出。[原包复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957129436)通过，另有[八次冷启动和四次第四页重建](README.md#android-冷启动与显示)通过。新增[原生崩溃区域核对](tests/android_crashes.py)，首次退出原因仍待定位。
