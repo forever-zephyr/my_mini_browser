@@ -968,7 +968,7 @@ public final class Browser extends Activity {
             }
             pending=UUID.randomUUID().toString();
             DocumentAccess.waiting.put(pending,this);
-            Intent work=new Intent(this,DocumentAccess.class).putExtra("id",pending)
+            Intent work=new Intent(this,op==PICK_FILES?UploadAccess.class:DocumentAccess.class).putExtra("id",pending)
                 .addFlags(writing?Intent.FLAG_GRANT_WRITE_URI_PERMISSION:Intent.FLAG_GRANT_READ_URI_PERMISSION);
             work.setClipData(documents);
             main.postDelayed(abort,10000);
@@ -1004,7 +1004,10 @@ public final class Browser extends Activity {
     // The system ties the narrower grant to a specific service start.
     // Keep the start only until its operation ends. Never replay an old
     // selection after process loss, even if Android redelivers its intent.
-    public static final class DocumentAccess extends Service {
+    // Upload reads and the host file queue run independently. They need
+    // independent start IDs so a pending save cannot retain an upload URI.
+    public static final class UploadAccess extends DocumentAccess {}
+    public static class DocumentAccess extends Service {
         private static final Map<String,DocumentPicker> waiting=new HashMap<>();
         private static final Map<String,DocumentGrant> ready=new HashMap<>();
         private final ArrayDeque<DocumentGrant> grants=new ArrayDeque<>();

@@ -12,6 +12,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
         <service android:name=".Browser$DocumentAccess" android:exported="false" android:stopWithTask="true"/>
+        <service android:name=".Browser$UploadAccess" android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".Browser" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
