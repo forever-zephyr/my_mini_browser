@@ -1,6 +1,7 @@
 #pragma once
 #include "browser.hpp"
 #include <algorithm>
+#include <cstddef>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -45,11 +46,38 @@ inline std::deque<std::string> changes;
 inline std::deque<std::string> releases;
 struct Interest { unsigned references=0; bool announced=false; };
 inline std::map<std::string,Interest> subscriptions;
-// Count live documents even when all host slots are occupied. Waiting
-// partitions hold no update, URL or storage value. Their last document
-// leaving removes them, even if they never reached the host.
-struct Waiting { std::string id; unsigned references; };
+// Waiting writers retain one coalesced notice per live partition. An
+// iframe can disappear before a slot opens, so also bound the final
+// notices retained for writers without a document.
+struct Waiting { std::string id; unsigned references; std::string notice; };
 inline std::deque<Waiting> waiting;
+inline auto findWaiting(const std::string& id) {
+    return std::find_if(waiting.begin(),waiting.end(),[&](const auto& w){ return w.id==id; });
+}
+inline void mergeNotice(std::string& queued,std::string notice) {
+    if (!queued.empty() && queued.front()=='-') notice.front()='-';
+    queued=std::move(notice);
+}
+// Call only with the queue locked and the topic admitted.
+inline void enqueue(std::string notice) {
+    // Keep one place in the queue for every subscribed partition. A fast
+    // writer must not evict another area's only outstanding refresh. Reuse
+    // the original place in line, the latest URL and any intervening clear.
+    const auto key=scope(notice);
+    for (auto& queued:changes) {
+        if (scope(queued)!=key) continue;
+        mergeNotice(queued,std::move(notice));
+        return;
+    }
+    // Across navigations only the current top-level origin is routable.
+    // At most maxTopics entries can have a topic, so a full queue always
+    // has an unpartitioned entry to retire.
+    if (changes.size()>=maxTopics+1) {
+        for (auto it=changes.begin();it!=changes.end();++it)
+            if (topic(*it).empty()) { changes.erase(it); break; }
+    }
+    changes.push_back(std::move(notice));
+}
 inline bool hasChange(const std::string& id) {
     return std::any_of(changes.begin(),changes.end(),[&](const auto& notice){ return topic(notice)==id; });
 }
@@ -57,7 +85,22 @@ inline void promoteWaiting() {
     if (waiting.empty()) return;
     auto& next=waiting.front();
     subscriptions.emplace(std::move(next.id),Interest{next.references,false});
+    // take() always announces the topic before draining its notice.
+    if (!next.notice.empty()) enqueue(std::move(next.notice));
     waiting.pop_front();
+}
+inline void releaseWaiting(std::deque<Waiting>::iterator entry) {
+    if (!entry->references || --entry->references) return;
+    if (entry->notice.empty()) {
+        waiting.erase(entry);
+        return;
+    }
+    // A churn of short-lived writers cannot accumulate an unlimited
+    // backlog while all 64 original readers stay alive. Only the oldest
+    // detached notice can be dropped, never a live registration.
+    const auto retired=[](const Waiting& w){ return !w.references; };
+    if (std::count_if(waiting.begin(),waiting.end(),retired)>static_cast<std::ptrdiff_t>(maxTopics))
+        waiting.erase(std::find_if(waiting.begin(),waiting.end(),retired));
 }
 inline void changed(const char* channel,const char* source,bool cleared) {
     std::string id(channel);
@@ -67,13 +110,13 @@ inline void changed(const char* channel,const char* source,bool cleared) {
         std::lock_guard lock(mutex);
         auto it=subscriptions.find(id);
         if (it==subscriptions.end()) {
-            auto pending=std::find_if(waiting.begin(),waiting.end(),[&](const auto& w){ return w.id==id; });
+            auto pending=findWaiting(id);
             if (pending!=waiting.end()) {
                 if (!cleared) ++pending->references;
-                else if (!--pending->references) waiting.erase(pending);
+                else releaseWaiting(pending);
             } else if (!cleared) {
                 if (subscriptions.size()<maxTopics) subscriptions.emplace(std::move(id),Interest{1,false});
-                else waiting.push_back({std::move(id),1});
+                else waiting.push_back({std::move(id),1,{}});
             }
             return;
         }
@@ -92,28 +135,14 @@ inline void changed(const char* channel,const char* source,bool cleared) {
     }
     std::string url=address(source);
     if (url.empty() || url.size()+id.size()>8191) return;
-    auto payload=id+url;
+    auto notice=(cleared?"-":"+")+id+url;
     std::lock_guard lock(mutex);
-    if (!id.empty() && !subscriptions.contains(id)) return;
-    // Keep one place in the queue for every subscribed partition. A fast
-    // writer must not evict another area's only outstanding refresh. Reuse
-    // the original place in line, the latest URL and any intervening clear.
-    auto notice=(cleared?"-":"+")+payload;
-    const auto key=scope(notice);
-    for (auto& queued:changes) {
-        if (scope(queued)!=key) continue;
-        if (queued.front()=='-') notice.front()='-';
-        queued=std::move(notice);
+    if (!id.empty() && !subscriptions.contains(id)) {
+        auto entry=findWaiting(id);
+        if (entry!=waiting.end() && entry->references) mergeNotice(entry->notice,std::move(notice));
         return;
     }
-    // Across navigations only the current top-level origin is routable.
-    // At most maxTopics entries can have a topic, so a full queue always
-    // has an unpartitioned entry to retire.
-    if (changes.size()>=maxTopics+1) {
-        for (auto it=changes.begin();it!=changes.end();++it)
-            if (topic(*it).empty()) { changes.erase(it); break; }
-    }
-    changes.push_back(std::move(notice));
+    enqueue(std::move(notice));
 }
 inline std::string take() {
     std::lock_guard lock(mutex);

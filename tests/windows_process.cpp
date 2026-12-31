@@ -206,6 +206,8 @@ void checkEmbeddedSignals() {
     changed(gone.c_str(),nullptr,true);
     changed(b.c_str(),nullptr,true);
     changed(a.c_str(),url,false);
+    changed(a.c_str(),url,true);
+    changed(a.c_str(),"https://example.org/final",false);
     assert(take().empty());
     // The retiring writer's final change must leave before its release.
     // A different writer still has a queued update when b is admitted.
@@ -219,7 +221,8 @@ void checkEmbeddedSignals() {
     changed(b.c_str(),url,false);
     assert(take()=="+"+b+url && take().empty());
     changed(b.c_str(),nullptr,true);
-    assert(take()=="~"+b && take()=="?"+a && take().empty());
+    assert(take()=="~"+b && take()=="?"+a);
+    assert(take()=="-"+a+"https://example.org/final" && take().empty());
     changed(a.c_str(),nullptr,true);
     assert(take()=="~"+a);
     for (size_t i=1;i<ids.size();++i) {
