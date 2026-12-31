@@ -11,7 +11,9 @@
 #error Only build for the Actions emulator
 #endif
 
-int main(void) {
+int main(int argc, char **argv) {
+    int storage = argc == 2 && !strcmp(argv[1], "storage");
+    if (argc != 1 && !storage) return 1;
     char qemu[PROP_VALUE_MAX];
     if (getuid() || __system_property_get("ro.kernel.qemu", qemu) != 1 || strcmp(qemu, "1")) return 1;
     int fd = inotify_init1(IN_CLOEXEC);
@@ -22,7 +24,7 @@ int main(void) {
     puts("ready");
     fflush(stdout);
     for (;;) {
-        if (poll(wait, 2, 180000) < 1) return 3;
+        if (poll(wait, 2, 360000) < 1) return 3;
         if (wait[0].revents & POLLIN) {
             _Alignas(struct inotify_event) char buf[4096];
             ssize_t count = read(fd, buf, sizeof(buf));
@@ -31,11 +33,17 @@ int main(void) {
                 struct inotify_event *event = (struct inotify_event *)(buf + pos);
                 pos += sizeof(*event) + event->len;
                 if (!event->len || (event->mask & (IN_Q_OVERFLOW | IN_IGNORED))) return 5;
-                if ((event->mask & IN_MOVED_FROM) &&
-                    sscanf(event->name, "persistent.cookies.tmp.%u.%u", &pid, &serial) == 2)
+                if (event->mask & IN_MOVED_FROM) {
+                    const char *format = storage ? ".mmb-site.tmp.%u.%u" : "persistent.cookies.tmp.%u.%u";
+                    if (sscanf(event->name, format, &pid, &serial) != 2) pid = 0;
                     cookie = event->cookie;
-                if ((event->mask & IN_MOVED_TO) && !strcmp(event->name, "persistent.cookies")) {
-                    if (!cookie || cookie != event->cookie || !pid) return 6;
+                }
+                size_t length = strlen(event->name);
+                int match = storage ? (length > 9 && !strcmp(event->name+length-9, ".localsto"))
+                                    : !strcmp(event->name, "persistent.cookies");
+                if ((event->mask & IN_MOVED_TO) && match) {
+                    if (!cookie || cookie != event->cookie) return 6;
+                    // Zero denotes an older build's unidentifiable temporary name.
                     printf("%u\n", pid);
                     fflush(stdout);
                     cookie = pid = 0;

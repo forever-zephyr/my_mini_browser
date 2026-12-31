@@ -2432,7 +2432,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust', 'upgrade', 'cookiestore'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust', 'upgrade', 'cookiestore', 'sitefiles'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2601,6 +2601,11 @@ try:
                         assert address == (destination[0] if destination else url), address
                         assert processes() == current
                         print('Android cookie context', url, title, flush=True)
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'sitefiles':
+            import android_cookie_store
+            android_cookie_store.storage_files(sys.modules[__name__])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'cookiestore':
