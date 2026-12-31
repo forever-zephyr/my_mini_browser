@@ -44,6 +44,10 @@ Windows、Linux 沿用 `1a330a7`，Android 使用 `909c614`。Windows 和 Androi
 
 [Android 版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52954603823) 通过了[宿主和 ARM64 组件检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52954359200)、[网页剪贴板](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955178603)、[系统证书和公网访问](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955191890)以及[前后台页面可见性](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955595483)验证。Windows 与 Linux 沿用版本 20 同期的构建。
 
+[Android 七项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956782133)已通过，覆盖基本浏览、配置恢复、生命周期、中文输入、选区、连续按键和剪贴板。另测了[链接打开新标签](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955584453)、[公网待办应用连续改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955641643)及[覆盖升级](#android-覆盖安装与数据保留)。[存储测试首次重启](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955823738)在页面内核就绪前连续退出，[同一 APK 复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957129436)完成了双标签同步、逐站清理和重启。详见[冷启动记录](#android-冷启动与显示)。
+
+[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134)核对了开发包、安装版本、下载链接、ZIP 和解压文件摘要。[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)包括 76 份编译清单、118 份文本及 41 份去重文件头声明。
+
 #### 安装版本 20 同期的浏览和存储回归
 
 [三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949856177)核对了下载链接、提交号、ZIP 和程序摘要、Android 升级目标及 [APK 内的三个文件](DEPENDENCIES.md#三端开发构建的复核材料)。[复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949856177/artifacts/18323473109)包括 76 份编译清单、118 份文本和 41 份去重文件头声明。
@@ -638,6 +642,12 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+安装版本 21 这批构建中，只有 Android 的内核指纹发生变化。在 `909c614` [从基线重编](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52954603823)用时 3 分 47 秒，在 `0029c85` [复用原链接包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956439545)用时 1 分 33 秒，本次少用 2 分 14 秒。两轮均使用 `cache_mode=archive`，从首个实际作业开始计至最后一个实际作业结束，包含作业间等待。新版 Android 链接包预计在北京时间 2027-01-14 19:18 到期。
+
+[三端下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956458731)各通过 14 项预检、113 项文件改动及 7 种下载情形。Windows 和 Linux 仍匹配原来的链接包。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956471905)按固定记录回读了三端链接包和 84 份基线 ZIP。仓库拒绝连接后，`auto` 从 Actions 恢复了链接包和基线。没有向 Docker Hub 发布。
+
+##### 安装版本 20 同期的复用对照
 
 `1a330a7` 更新了内核适配和链接包清单，三端从固定基线重编。到 `c60149b`，改动只涉及测试、说明和复核记录，三端均从 Actions 读回各自的原链接包，跳过适配代码编译，重新链接并通过平台检查。两轮都使用 `cache_mode=archive`。用时从首个实际作业开始计至最后一个实际作业结束，包含作业间等待，仅代表本次运行。
 
@@ -1517,6 +1527,8 @@ Android 有[一次改名](https://github.com/forever-zephyr/my_mini_browser/acti
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
 
+Android 14 模拟器分别从[版本 20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956392569) 和[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956404781) 升到版本 21。两次均以临时证书重签测试副本，系统拒绝了不同签名的原包和降级安装。每轮检查 8 次请求，覆盖安装前后应用 UID 和首次安装时间一致，重启后保留主页、125% 缩放、书签、持久偏好及编辑后的草稿，原网页会话结束。没有生成长期签名包。
+
 Android 14 模拟器分别从[版本 19](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52950638890) 和[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949796362) 升到版本 20。每轮用同一张临时证书签署两个测试副本，核对 8 次请求。应用 UID 和首次安装时间保持不变，重启后仍有主页、125% 缩放、书签、持久偏好和编辑后的中文草稿，原网页会话结束。两轮都拒绝了不同签名的更新和降级安装，导出配置后没有遗留文档授权。
 
 [首次从版本 19 升级](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949780487)在安装前遇到模拟器 ADB 服务重启时断连。[测试脚本](tests/android_install.py)遇到连接关闭或设备离线这两类已知错误时，等同一台临时模拟器重连，再检查实际 UID。仅当仍为 shell 用户且再次确认是可调试的模拟器时，才重试一次 ADB 服务切换。脚本不会因此重试安装。断连和重试上限由模拟测试覆盖，后续实际升级在第一次检查时已就绪。
@@ -1668,9 +1680,15 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 
 ### Android 冷启动与显示
 
+[版本 21 的一次站点存储测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955823738)首次启动时页面进程退出，自动重试后进入首页，两个标签完成了写入、合并、同步和删除。退出再打开应用时，初次和自动重试的两个页面进程都在内核就绪前退出，网页还未请求 `/resume`。三次报告均为 `Mb132UiThread` 的 `SIGSEGV`，栈中有 `libndk_translation.so`。现有日志无法确认故障地址属于哪个模块，原因未定。
+
+[同一 APK 复测存储](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957129436)在新的模拟器上完成重启和 `/resume`，清理后重启读到空值，另一个端口的数据保持不变。独立的 Android 14 模拟器检查[连续冷启动八次](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957144491)，每次只请求一次保存的主页，均未触发自动重试。另一次[四页启动检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957158607)保留前三个页面进程，连续四次重新创建第四页，回到原文档后仍能点击。同一工作流在 ARM64 Linux 运行器用 NDK 静态程序完成四轮四页渲染和表单回执检查。后者不覆盖 Android Activity 或模拟器转译层。
+
 `8de6889` 的[首次表单测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52815424020)在内核就绪前两次退出，第一次退出后应用自动重试了一次。Android 14 x86_64 模拟器将 ARM64 代码转译执行，两个页面进程的 `RenderThreadImp` 都收到 `SIGSEGV`，栈中均有 `libndk_translation.so` 的 `ndk_translation_HandleNoExec`。日志不足以确定故障源头。测试现在看到“页面已退出”就直接报告失败。
 
 [模拟器测试](tests/android_ui.py)会在结束时读取最近的崩溃记录。[筛选程序](tests/android_crashes.py)按报告进程和应用进程名匹配主程序及四个页面服务。即使服务自动重启后页面正常显示，匹配到的原生崩溃也会在 Actions 中产生警告。日志缓冲区有长度限制，缺少进程名的片段不会归入本应用。
+
+自 `7a9cb53` 起，测试结束时遇到带故障地址的本应用原生崩溃，脚本才在一次性、可调试的模拟器上尝试读取匹配的 [Android 14 崩溃记录](https://android.googlesource.com/platform/system/core/+/refs/tags/android-14.0.0_r1/debuggerd/libdebuggerd/tombstone_proto_to_text.cpp#314)。按应用进程、报告进程、信号及地址核对，只取四行元数据，标注故障所在映射的类别、权限与相对偏移。不上传完整记录或内存内容。地址所属区域本身不能确定崩溃原因。
 
 [启动恢复检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819775991)在临时副本中让第一个服务主动退出。宿主保留了原标签，自动更换了服务。第二页延迟 55 秒启动，约 62.8 秒后报告就绪。第三页连续两次退出后，应用停止重试。手动输入新地址后，服务在就绪前又退出一次，替代服务只发出一次请求，前两页仍能使用。此检查和[普通包联网检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52819791056)均验证了日志筛选程序能区分截断、交错及复用报告进程号的样例。主动退出不等同于复现首次原生崩溃。
 
@@ -1827,7 +1845,7 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 
 [主窗口](android/Browser.java)在用户操作时访问系统剪贴板。[页面进程](ci/android-editing.inc)核对编辑框，向网页分发本次事件，事件返回后取消对剪贴数据的访问。剪切先将选中文字传回前台标签，系统写入返回后再核对编辑框、选区起点与选中文字，确认未变化才允许删除。切换标签或失去焦点会取消待处理的复制请求。
 
-在 [Android 工作流](.github/workflows/android-ui.yml) 中选 `suite=clipboard`，关闭 `public_sites`。[版本 20 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52953292507)用临时输入法选中 `a🚀中b` 中的 `🚀中`，确认系统剪贴板原值后请求复制，网页未收到 `copy` 事件。[版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955178603) 在同一选区完成复制、粘贴和剪切。[测试页](tests/android_clipboard.py)还验证了网页取消、字段切换、密码框、忽略多项剪贴内容以及从带有 HTML 的剪贴项中只取纯文本。最终表单提交了“测试42”。测试键盘只比较预设结果，不记录剪贴内容。
+在 [Android 工作流](.github/workflows/android-ui.yml) 中选 `suite=clipboard`，关闭 `public_sites`。[版本 20 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52953292507)用临时输入法选中 `a🚀中b` 中的 `🚀中`，确认系统剪贴板原值后请求复制，网页未收到 `copy` 事件。[版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955178603) 在同一选区完成复制、粘贴和剪切。[测试页](tests/android_clipboard.py)还验证了网页取消、字段切换、密码框、忽略多项剪贴内容以及从带有 HTML 的剪贴项中只取纯文本。最终表单提交了“测试42”。测试键盘只比较预设结果，不记录剪贴内容。 [七项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956782133)另验证了网页取消复制并尝试提供自定义文字时系统剪贴板保持原值，以及网页在剪切的 `beforeinput` 中改选另一处相同文字时两处文字都未删除。
 
 ##### 按键和文字的先后顺序
 

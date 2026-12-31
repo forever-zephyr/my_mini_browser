@@ -111,6 +111,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Android 七项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956782133)通过。剪切前网页改选另一处相同的文字时，两处均保留。版本 1 和 20 [升级到 21](README.md#android-覆盖安装与数据保留)后配置和草稿保留。[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134)新增剪贴板 DEX 和原生入口检查。Android [复用链接包](README.md#内核缓存实测)后本次少用 2 分 14 秒。
+- 2026-12-31　版本 21 [存储检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955823738)在重新启动页面进程时连续退出。[原包复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52957129436)通过，另有[八次冷启动和四次第四页重建](README.md#android-冷启动与显示)通过。新增[原生崩溃区域核对](tests/android_crashes.py)，首次退出原因仍待定位。
 - 2026-12-31　[安装版本 20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52953292507) 的输入法请求复制后网页未收到事件。[安装版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52955178603) 通过了剪贴板实测。网页取消删除时，已复制的文字和原文同时保留。切换焦点未向另一字段插入文字，密码框只允许全选和粘贴。
 - 2026-12-31　新增 `suite=clipboard`，在临时 Android 14 模拟器上对照输入法、系统剪贴板、网页事件和最终表单请求。
 - 2026-12-31　[三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949375779)每端覆盖 113 项文件变更、14 项预检和 7 种下载情形，解包前均拒绝了损坏的 ZIP。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949361577)按固定记录恢复了链接包和 84 份基线，未发布到 Docker Hub。三端[重链](README.md#内核缓存实测)均复用 `1a330a7` 的链接包，相比从基线重编，Windows、Linux、Android 分别少用 5 分 7 秒、1 分 34 秒和 3 分 5 秒。
