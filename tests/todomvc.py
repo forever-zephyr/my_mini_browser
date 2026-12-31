@@ -241,8 +241,8 @@ def android(ui):
 
     def rename():
         ui.two_taps(round((box[0]-175)*scale), start+round((box[1]+153)*scale))
-        # Editing may start with a selection or with the caret at the end.
-        adb('shell', 'input', 'keyevent', *(['KEYCODE_DPAD_RIGHT']*len(SECOND)+['KEYCODE_DEL']*len(SECOND)))
+        # Exercise the same native shortcut as Windows on the real editor.
+        adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
         adb('shell', 'input', 'text', RENAMED)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
 
