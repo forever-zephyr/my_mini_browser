@@ -590,6 +590,47 @@ def processes():
     return result
 
 
+def page_workers(host, *slots):
+    deadline = monotonic()+20
+    while True:
+        current = processes()
+        assert current.get('host') == host, current
+        # A page can exit before its peers have noticed EOF.
+        kinds = ('PageCookies', 'PageStorage')
+        files = adb('shell', f'grep -H -x -e PageCookies -e PageStorage /proc/{host}/task/*/comm 2>/dev/null',
+                    check=False)
+        ids = {(kind, Path(path).parent.name) for path, kind in
+               (line.rsplit(':', 1) for line in files.splitlines())}
+        assert all(kind in kinds and tid.isdigit() for kind, tid in ids)
+        if set(current) == {'host', *slots} and all(
+                sum(kind == name for kind, _ in ids) == len(slots) for name in kinds):
+            print('Android cookie and storage workers', sorted(ids), 'for', current, flush=True)
+            return ids, current
+        assert monotonic() < deadline, (slots, current, ids)
+        sleep(.3)
+
+
+def report_tab_memory(label, current, samples, swapped):
+    # Only inspect numeric descriptor counts for the two retained processes.
+    fds = {}
+    for name in ('host', 'page0'):
+        entries = adb('shell', 'ls', '-1', f'/proc/{current[name]}/fd').splitlines()
+        assert entries and all(entry.isdigit() for entry in entries)
+        fds[name] = len(entries)
+    combined = sum(samples.values())
+    swap = sum(swapped.values()) if swapped.keys() == samples.keys() else None
+    resident = combined - swap if swap is not None else None
+    print('AVD retained process descriptors', label, fds, flush=True)
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as report:
+        if label == 'baseline':
+            print('### Android 14 模拟器多页采样\n', file=report)
+            print('PSS 单位为 KiB，合计含换出量。无法按比例区分时保留合计。\n', file=report)
+            print('| 阶段 | 常驻 | 换出 | 合计 | 主进程合计 | 首页合计 | 主进程 FD | 首页 FD |', file=report)
+            print('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |', file=report)
+        row = (label, resident, swap, combined, samples['host'], samples['page0'], fds['host'], fds['page0'])
+        print('| ' + ' | '.join('—' if value is None else str(value) for value in row) + ' |', file=report)
+
+
 def memory(label, *, allocated=None, expected=None):
     current = processes()
     if expected is None:
@@ -632,6 +673,8 @@ def memory(label, *, allocated=None, expected=None):
                 for line in report.split('App Summary', 1)[0].splitlines():
                     if re.match(r'^\s*[A-Za-z.][ A-Za-z0-9.\-]+?\s+\d+\s+\d+', line):
                         print('AVD allocation', label, name, ' '.join(line.split()), flush=True)
+    if os.getenv('MMB_UI_SUITE') in ('stability', 'endurance'):
+        report_tab_memory(label, current, samples, swapped)
     assert processes() == current, 'A page exited during sampling'
     if totals:
         print('AVD app totals KiB', label, totals, flush=True)
@@ -2432,6 +2475,9 @@ def stability(server, cycles):
     visit('http://127.0.0.1:8765/rotate')
     find('Session-0')
     screen(False)
+    if cycles > 1:
+        original, pages = page_workers(initial['host'], 'page0')
+        assert pages == initial
     baseline = memory('baseline')
 
     def application():
@@ -2444,6 +2490,9 @@ def stability(server, cycles):
     samples = []
     for cycle in range(1, cycles+1):
         fill_tabs(application)
+        if cycles > 1:
+            full, pages = page_workers(initial['host'], 'page0', 'page1', 'page2', 'page3')
+            assert original < full and initial.items() <= pages.items()
         peak = memory(f'four-{cycle}')
         if os.environ['MMB_UI_SUITE'] == 'frameheap':
             compare_heap()
@@ -2459,6 +2508,8 @@ def stability(server, cycles):
         after = f'·  Session-{cycle}'
         assert find(after).get('text').endswith(after)
         sleep(3)
+        if cycles > 1:
+            assert page_workers(initial['host'], 'page0') == (original, initial)
         assert processes() == initial and server.rotations == 1, (initial, processes(), server.rotations)
         samples.append((peak, memory(f'after-close-{cycle}')))
     print(3*cycles, 'dynamic tabs opened and closed, original page still live. Four/one PSS KiB:',
@@ -2526,7 +2577,8 @@ try:
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
     if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust',
-                                      'upgrade', 'cookiestore', 'sitefiles', 'storage-long', 'storage-parallel'):
+                                      'upgrade', 'cookiestore', 'sitefiles', 'storage-long', 'storage-parallel',
+                                      'stability', 'endurance'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'

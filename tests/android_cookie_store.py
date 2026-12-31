@@ -18,23 +18,7 @@ def lifetime(ui):
     host = first['host']
 
     def workers(*slots):
-        deadline = monotonic()+20
-        while True:
-            current = ui.processes()
-            assert current.get('host') == host, current
-            # A page can exit before its peers have noticed EOF.
-            kinds = ('PageCookies', 'PageStorage')
-            files = adb('shell', f'grep -H -x -e PageCookies -e PageStorage /proc/{host}/task/*/comm 2>/dev/null',
-                        check=False)
-            ids = {(kind, Path(path).parent.name) for path, kind in
-                   (line.rsplit(':', 1) for line in files.splitlines())}
-            assert all(kind in kinds and tid.isdigit() for kind, tid in ids)
-            if set(current) == {'host', *slots} and all(
-                    sum(kind == name for kind, _ in ids) == len(slots) for name in kinds):
-                print('Android cookie and storage workers', sorted(ids), 'for', current, flush=True)
-                return ids, current
-            assert monotonic() < deadline, (slots, current, ids)
-            sleep(.3)
+        return ui.page_workers(host, *slots)
 
     with preference_profile.site() as server:
         adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
