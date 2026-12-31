@@ -174,7 +174,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
     case 5:
         mbSetFocus(view);
         mbFireMouseEvent(view, MB_MSG_MOUSEMOVE, x, y, 0);
-        mbFireMouseEvent(view, MB_MSG_LBUTTONDOWN, x, y, MB_LBUTTON);
+        mbFireMouseEvent(view, value==2 ? MB_MSG_LBUTTONDBLCLK : MB_MSG_LBUTTONDOWN, x, y, MB_LBUTTON);
         mbFireMouseEvent(view, MB_MSG_LBUTTONUP, x, y, 0);
         break;
     case 6:

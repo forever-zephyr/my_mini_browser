@@ -146,6 +146,17 @@ extern "C" void mmbPinch(mbWebView id, int x, int y, int ratio, bool first)
             anchor = "LRESULT PlatformEventHandler::fireWheelEvent(HWND hWnd, WPARAM wParam, LPARAM lParam)\n{\n"
             if code.count(anchor) != 1:
                 raise RuntimeError("Review the Android gesture entry")
+            # The Activity classifies completed taps using Android device
+            # times. A second independent clock in the renderer can turn a
+            # pair into two singles or combine queued, unrelated presses.
+            timer = """        const static int64_t minInterval = GetDoubleClickTime() * 360;
+        int64_t ticks = time.ToInternalValue() - m_lastTimeMouseDown;
+
+        if (ticks < minInterval && isNearPos(m_lastPosMouseDown, pos))
+            webMouseEvent.click_count = 2;"""
+            if code.count(timer) != 1:
+                raise RuntimeError("Review Android mouse click counting")
+            code = code.replace(timer, "        webMouseEvent.click_count = message == WM_LBUTTONDBLCLK ? 2 : 1;")
             return code.replace(anchor, anchor + scroll + "\n")
         patch("content/renderer/PlatformEventHandler.cpp", gestures)
         # Blink combines adjacent scroll and pinch updates into a scroll

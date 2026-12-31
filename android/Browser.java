@@ -511,6 +511,9 @@ public final class Browser extends Activity {
         int keyboardMode;
         private InputConnection editor;
         long lastTap=-10000;
+        private long firstTapUp=-1;
+        private float firstTapX,firstTapY;
+        private boolean secondTap;
         final GestureDetector gestures;
         private final OverScroller fling=new OverScroller(Browser.this);
         private final ViewConfiguration touch=ViewConfiguration.get(Browser.this);
@@ -564,6 +567,10 @@ public final class Browser extends Activity {
             return true;
         }
         void stopScroll() {
+            firstTapUp=-1;
+            finishScroll();
+        }
+        private void finishScroll() {
             removeCallbacks(coast);
             fling.forceFinished(true);
             if (scrolling) pages.command(gestureTab,6,anchorX,anchorY,0,null);
@@ -622,6 +629,11 @@ public final class Browser extends Activity {
             gestures=new GestureDetector(Browser.this,new GestureDetector.SimpleOnGestureListener(){
                 @Override public boolean onDown(MotionEvent e) {
                     stopTap=!fling.isFinished();
+                    // Use physical input times, before Binder and Blink can
+                    // queue both presses together. Keep nearby controls distinct.
+                    long gap=e.getEventTime()-firstTapUp;
+                    secondTap=firstTapUp>=0 && gap>=0 && gap<=ViewConfiguration.getDoubleTapTimeout() &&
+                        Math.hypot(e.getX()-firstTapX,e.getY()-firstTapY)<=touch.getScaledTouchSlop();
                     stopScroll();
                     gestureTab=activeTab;
                     singleDrag=true;
@@ -634,7 +646,13 @@ public final class Browser extends Activity {
                 @Override public boolean onSingleTapUp(MotionEvent e) {
                     if (scrolling || stopTap || gestureTab!=activeTab) return true;
                     requestFocus(); performClick(); lastTap=SystemClock.uptimeMillis();
-                    return command(5,px(e),py(e),0,null);
+                    if (!command(5,px(e),py(e),secondTap?2:1,null)) return false;
+                    if (!secondTap) {
+                        firstTapUp=e.getEventTime();
+                        firstTapX=e.getX();
+                        firstTapY=e.getY();
+                    }
+                    return true;
                 }
                 @Override public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy) {
                     touchX=b.getX();
@@ -648,10 +666,14 @@ public final class Browser extends Activity {
                     singleDrag=false;
                     if (stopTap || gestureTab!=activeTab) return;
                     requestFocus(); lastTap=SystemClock.uptimeMillis();
-                    command(5,px(e),py(e),0,null);
+                    command(5,px(e),py(e),1,null);
                     if(keyboardMode!=0) getSystemService(InputMethodManager.class).showSoftInput(Page.this,0);
                 }
             });
+            // SimpleOnGestureListener also implements OnDoubleTapListener.
+            // Disable that path so the second gesture still receives ordinary
+            // tap, drag, long-press and cancellation handling.
+            gestures.setOnDoubleTapListener(null);
         }
         int px(MotionEvent e){ return (int)(e.getX()*bitmap.getWidth()/getWidth()); }
         int py(MotionEvent e){ return (int)(e.getY()*bitmap.getHeight()/getHeight()); }
@@ -679,8 +701,8 @@ public final class Browser extends Activity {
                     Math.hypot(x,y)*1000>=touch.getScaledMinimumFlingVelocity()*ms)
                     handled|=startFling(x*1000/ms,y*1000/ms);
             }
-            if (action==MotionEvent.ACTION_CANCEL || (action==MotionEvent.ACTION_UP && fling.isFinished()))
-                stopScroll();
+            if (action==MotionEvent.ACTION_CANCEL) stopScroll();
+            else if (action==MotionEvent.ACTION_UP && fling.isFinished()) finishScroll();
             return handled;
         }
         @Override public boolean performClick(){ super.performClick(); return true; }
