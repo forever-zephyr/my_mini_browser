@@ -1,5 +1,6 @@
 #pragma once
 #include "browser.hpp"
+#include <algorithm>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -44,6 +45,20 @@ inline std::deque<std::string> changes;
 inline std::deque<std::string> releases;
 struct Interest { unsigned references=0; bool announced=false; };
 inline std::map<std::string,Interest> subscriptions;
+// Count live documents even when all host slots are occupied. Waiting
+// partitions hold no update, URL or storage value. Their last document
+// leaving removes them, even if they never reached the host.
+struct Waiting { std::string id; unsigned references; };
+inline std::deque<Waiting> waiting;
+inline bool hasChange(const std::string& id) {
+    return std::any_of(changes.begin(),changes.end(),[&](const auto& notice){ return topic(notice)==id; });
+}
+inline void promoteWaiting() {
+    if (waiting.empty()) return;
+    auto& next=waiting.front();
+    subscriptions.emplace(std::move(next.id),Interest{next.references,false});
+    waiting.pop_front();
+}
 inline void changed(const char* channel,const char* source,bool cleared) {
     std::string id(channel);
     if (!id.empty() && topic("?"+id).size()!=id.size()) return;
@@ -51,18 +66,28 @@ inline void changed(const char* channel,const char* source,bool cleared) {
         if (id.empty()) return;
         std::lock_guard lock(mutex);
         auto it=subscriptions.find(id);
+        if (it==subscriptions.end()) {
+            auto pending=std::find_if(waiting.begin(),waiting.end(),[&](const auto& w){ return w.id==id; });
+            if (pending!=waiting.end()) {
+                if (!cleared) ++pending->references;
+                else if (!--pending->references) waiting.erase(pending);
+            } else if (!cleared) {
+                if (subscriptions.size()<maxTopics) subscriptions.emplace(std::move(id),Interest{1,false});
+                else waiting.push_back({std::move(id),1});
+            }
+            return;
+        }
         if (cleared) {
-            if (it==subscriptions.end() || !it->second.references || --it->second.references) return;
+            if (!it->second.references || --it->second.references) return;
             // Keep a final committed change routable until the host sees it.
-            for (const auto& notice:changes) if (topic(notice)==id) return;
+            if (hasChange(id)) return;
             // Reuse a detached frame's slot immediately, even if the host
             // has not polled since navigation. Only announced topics need
             // a release. They drain before any new announcements (at most 64).
             if (it->second.announced) releases.push_back("~"+id);
             subscriptions.erase(it);
-        } else if (it!=subscriptions.end() || subscriptions.size()<maxTopics) {
-            ++subscriptions[id].references;
-        }
+            promoteWaiting();
+        } else ++it->second.references;
         return;
     }
     std::string url=address(source);
@@ -103,15 +128,18 @@ inline std::string take() {
         entry.announced=true;
         return "?"+id;
     }
-    if (changes.empty()) {
+    // Other writers may keep the queue busy. A waiting document can use
+    // a slot as soon as that particular partition's final update has left.
+    if (changes.empty() || !waiting.empty()) {
         for (auto it=subscriptions.begin();it!=subscriptions.end();++it)
-            if (!it->second.references) {
+            if (!it->second.references && !hasChange(it->first)) {
                 auto remove="~"+it->first;
                 subscriptions.erase(it);
+                promoteWaiting();
                 return remove;
             }
-        return {};
     }
+    if (changes.empty()) return {};
     auto value=std::move(changes.front());
     changes.pop_front();
     return value;

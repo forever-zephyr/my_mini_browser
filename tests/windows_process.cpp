@@ -194,6 +194,40 @@ void checkEmbeddedSignals() {
     for (const auto& id:ids) assert(take()=="~"+id);
     assert(take().empty());
     std::puts("All 64 embedded subscription slots reused between host polls");
+    // A waiting document can leave, or share its partition with another
+    // document. Neither case may steal the next available slot.
+    for (const auto& id:ids) changed(id.c_str(),nullptr,false);
+    for (const auto& id:ids) assert(take()=="?"+id);
+    const auto gone="@"+std::string(64,'1');
+    changed(gone.c_str(),nullptr,false);
+    changed(b.c_str(),nullptr,false);
+    changed(b.c_str(),nullptr,false);
+    changed(a.c_str(),nullptr,false);
+    changed(gone.c_str(),nullptr,true);
+    changed(b.c_str(),nullptr,true);
+    changed(a.c_str(),url,false);
+    assert(take().empty());
+    // The retiring writer's final change must leave before its release.
+    // A different writer still has a queued update when b is admitted.
+    changed(ids[0].c_str(),url,true);
+    changed(ids[0].c_str(),nullptr,true);
+    changed(ids[1].c_str(),url,false);
+    assert(take()=="-"+ids[0]+url && take()=="~"+ids[0] && take()=="?"+b);
+    assert(take()=="+"+ids[1]+url && take().empty());
+    changed(b.c_str(),nullptr,false);
+    changed(b.c_str(),nullptr,true);
+    changed(b.c_str(),url,false);
+    assert(take()=="+"+b+url && take().empty());
+    changed(b.c_str(),nullptr,true);
+    assert(take()=="~"+b && take()=="?"+a && take().empty());
+    changed(a.c_str(),nullptr,true);
+    assert(take()=="~"+a);
+    for (size_t i=1;i<ids.size();++i) {
+        changed(ids[i].c_str(),nullptr,true);
+        assert(take()=="~"+ids[i]);
+    }
+    assert(take().empty() && waiting.empty() && subscriptions.empty());
+    std::puts("Embedded waiters promoted in order after cancellation, shared references and final writes");
     std::puts("All 64 embedded updates, latest URLs, clear flags, top-level update and releases verified");
     std::puts("Embedded storage subscriptions, final write, partition separation and clear flags verified");
 }
