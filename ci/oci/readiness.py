@@ -21,9 +21,9 @@ def retained_pair(target, row):
     items = api(f"runs/{run}/artifacts?per_page=100")["artifacts"]
     live = [item for item in items if not item["expired"]]
     record = next((item for item in live if item["name"] == "receipt-" + tag), None)
+    kit = select_kit(target, run, items) if any(item["name"] == tag for item in live) else None
     if record and read_build_receipt(target, run, info["head_sha"], tag, items) != row:
         raise ValueError("Build receipt disagrees with the selected record for " + run)
-    kit = select_kit(target, items) if any(item["name"] == tag for item in live) else None
     return kit, record
 
 

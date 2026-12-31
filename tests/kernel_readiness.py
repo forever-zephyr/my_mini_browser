@@ -178,6 +178,21 @@ class Readiness(unittest.TestCase):
                 lookup.assert_called_once_with("runs/42/artifacts?per_page=100")
                 download.assert_not_called()
 
+    def test_preflight_checks_both_artifact_origins_before_download(self):
+        info = self.api("runs/42")
+        for name in (self.tag, "receipt-" + self.tag):
+            for origin in (None, {}, dict(id=41)):
+                response = self.api("runs/42/artifacts?per_page=100")
+                item, = [a for a in response["artifacts"] if a["name"] == name]
+                item["workflow_run"] = origin
+                with (self.subTest(name=name, origin=origin),
+                      patch.dict(os.environ, GITHUB_REPOSITORY="test/repo"),
+                      patch.object(readiness, "api", side_effect=[info, response]),
+                      patch("oci.verified_kit.download") as download):
+                    with self.assertRaisesRegex(ValueError, "does not belong to build 42"):
+                        readiness.retained_pair("linux", self.latest)
+                    download.assert_not_called()
+
     def test_one_registry_attempt_when_multiple_archives_are_missing(self):
         with (patch.dict(os.environ, DOCKERHUB_TOKEN="fixture-only"),
               patch.object(engine_cache, "pinned_receipt", return_value=None),

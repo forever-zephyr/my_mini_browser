@@ -48,9 +48,10 @@ def check_selected_build(target):
                    dict(status="in_progress"), dict(conclusion="failure")):
         expect_rejection(lambda: verified_kit.verify_source(target, "41", dict(info, **change)))
     receipt = dict(tag=tag, baseline=key(target), run="41", commit=commit, sha256=sha256(b"first").hexdigest())
-    item = dict(name="receipt-" + tag, expired=False)
+    item = dict(name="receipt-" + tag, expired=False, workflow_run=dict(id=41))
+    kit = dict(item, name=tag)
     selected = {"runs/41": info, "runs/41/artifacts?per_page=100":
-                {"artifacts": [item, dict(name=tag, expired=False)]}}
+                {"artifacts": [item, kit]}}
     def download(artifact, path):
         path.write_bytes(json.dumps(receipt).encode() if artifact == item else b"first")
     with (tempfile.TemporaryDirectory() as tmp,
@@ -61,6 +62,14 @@ def check_selected_build(target):
         assert download_kit(target, "41", Path(tmp)/"explicit") == receipt
         with patch.object(verified_kit, "read_pin", return_value=dict(receipt, sha256="c"*64)):
             expect_rejection(lambda: download_kit(target, "pinned", Path(tmp)/"changed"))
+        # Even a byte-identical ZIP from another run must not be paired
+        # with the selected run's receipt. Check both before any download.
+        with patch.object(verified_kit, "download", side_effect=AssertionError("Unexpected download")):
+            for artifact in (kit, item):
+                for origin in (None, {}, dict(id=42)):
+                    with patch.dict(artifact, workflow_run=origin):
+                        expect_rejection(lambda: download_kit(target, "41", Path(tmp)/"other"))
+            print("Rejected unbound and cross-run link kits and receipts before download", target, flush=True)
     def read(items):
         return verified_kit.read_build_receipt(target, "41", commit, tag, items)
     for items in ([], [item, item], [dict(item, expired=True)]):
@@ -142,11 +151,11 @@ def exercise(target, folder, tag, sha256, row):
     registry(target, publish=True)
     shutil.rmtree(CACHE)
     registry(target)
-    item = {"name": tag, "expired": False}
+    item = {"name": tag, "expired": False, "workflow_run": {"id": 41}}
     other = "android" if target == "windows" else "windows"
-    expect_rejection(lambda: select_kit(other, [item]))
-    expect_rejection(lambda: select_kit(target, [item, item]))
-    expect_rejection(lambda: select_kit(target, [dict(item, expired=True)]))
+    expect_rejection(lambda: select_kit(other, "41", [item]))
+    expect_rejection(lambda: select_kit(target, "41", [item, item]))
+    expect_rejection(lambda: select_kit(target, "41", [dict(item, expired=True)]))
     ref = receipts.kit_reference(tag, sha256)
     assert len(ref) <= 128
     assert ref != receipts.kit_reference(tag, "f"*64 if sha256[0] != "f" else "0"*64)

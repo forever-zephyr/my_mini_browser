@@ -13,13 +13,20 @@ from kernel_store import transfer
 from oci.receipts import kit_reference, read_pin
 
 
-def select_kit(target, artifacts):
+def verify_artifact_run(item, run):
+    origin = item.get("workflow_run")
+    if not isinstance(origin, dict) or str(origin.get("id")) != run:
+        raise ValueError(f"Artifact {item['name']} does not belong to build {run}")
+
+
+def select_kit(target, run, artifacts):
     if target not in TARGETS:
         raise ValueError("Unknown platform")
     kits = [item for item in artifacts if not item["expired"] and
             re.fullmatch(f"link-{target}-[a-f0-9]{{64}}", item["name"])]
     if len(kits) != 1:
         raise ValueError(f"Expected one retained {target} link kit from a cache-producing build")
+    verify_artifact_run(kits[0], run)
     return kits[0]
 
 
@@ -40,6 +47,7 @@ def read_build_receipt(target, run, commit, tag, artifacts):
     matches = [a for a in artifacts if not a["expired"] and a["name"] == "receipt-" + tag]
     if len(matches) != 1:
         raise ValueError("Expected one retained receipt from build " + run)
+    verify_artifact_run(matches[0], run)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / RECEIPT.name
         download(matches[0], path)
@@ -63,7 +71,7 @@ def download_kit(target, run, folder):
     info = api("runs/" + run)
     verify_source(target, run, info)
     artifacts = api(f"runs/{run}/artifacts?per_page=100")["artifacts"]
-    item = select_kit(target, artifacts)
+    item = select_kit(target, run, artifacts)
     tag = item["name"]
     # Never use a checked-in record on its own to authorize publication.
     receipt = read_build_receipt(target, run, info["head_sha"], tag, artifacts)
