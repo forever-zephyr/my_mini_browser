@@ -458,6 +458,18 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在 `main` 运行 [OCI 验证与发布](.github/workflows/kernel-registry.yml)，保持 `publish` 关闭。只核对基线时留空三个构建号。要验证当前已复核的浏览内核，将 `windows_build`、`linux_build`、`android_build` 都设为 `pinned`。这两种测试都无需配置 Docker Hub 令牌。
 
+指定链接包后，[源码改动测试](tests/kernel_oci_edits.py)在临时副本中调用构建使用的 `prepare`。它禁止从 Actions 下载或回退到原始分片，逐次检查拉取对象、解包结果、`hit` 和修改后的文件内容。可在日志中搜索 `Verified OCI auto routing`。
+
+| 改动与校验记录 | `auto` 从临时 OCI 仓库拉取的内容 |
+| --- | --- |
+| 只改应用入口，已有匹配的固定记录 | 只拉链接包，跳过记录查询，`hit=true` |
+| 只改应用入口，没有固定记录，查询返回匹配记录 | 只拉链接包，`hit=true` |
+| 再修改内核补丁，新指纹没有匹配记录 | 只拉该平台的基线，`hit=false`，准备重编 |
+
+三个目标都在 Linux 运行器上使用固定的测试工具链标识，模拟 Actions 校验记录查询结果。真实链接包采用临时标签，测试记录留在临时目录。该项不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
+
+提交 `c3bcf19` 的[临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898143809)通过了上表全部 9 种平台与改动组合。补丁变化后，Windows 只取回 36 份基线 ZIP，Linux 和 Android 各取回 24 份。所有源码改动均保留，发布作业已跳过。[同期预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898155807)在每个平台通过 10 项预检、83 项文件改动检查和 6 项下载测试，三个实际指纹均匹配已复核的版本。
+
 [版本 11 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878441363)使用三份已复核的校验记录，关闭 Actions 归档查询后，从临时 OCI 仓库恢复了三个链接包和 84 份基线 ZIP。端口拒绝连接时，`auto` 从 Actions 取得链接包和基线，`hub` 在向 Actions 发起请求前停止。测试使用 `publish=false`，未访问 Docker Hub。
 
 [版本 10 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873033710)以 `publish=false` 和三个 `pinned` 输入运行。关闭 Actions 归档查询后，临时仓库能按固定摘要恢复三个链接包和 84 份基线 ZIP。模拟连接失败时，`auto` 从 Actions 取回链接包和基线，`hub` 停止读取。没有连接 Docker Hub。
