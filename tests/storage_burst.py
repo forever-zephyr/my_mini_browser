@@ -48,6 +48,52 @@ function mount(end) {
 mount(role === "reopen" ? origins.length : Math.min(LIMIT, origins.length));
 </script>"""
 
+# Keep the same top document and 61 of its readers alive. The remaining
+# three readers first request storage while every subscription is occupied.
+rotating_reader = r"""<!doctype html><meta charset=utf-8><body><script>
+const origins = ORIGINS, readers = origins.slice(0, LIMIT), done = new Set();
+let failed = false;
+function fail(reason) {
+  if (!failed) document.title = "Burst-reader-error-"+reason;
+  failed = true;
+}
+function attach(origin, role) {
+  return new Promise(resolve => {
+    const frame = document.createElement("iframe");
+    let ready = false;
+    function relay(e) {
+      if (e.source !== frame.contentWindow || e.origin !== origin) return;
+      const id = origins.indexOf(origin);
+      if (e.data === "ready" && !ready) {
+        ready = true;
+        resolve(() => { removeEventListener("message", relay); frame.remove(); });
+      } else if (ready && role === "reader" && e.data === "done" && !done.has(id)) {
+        done.add(id);
+        if (!failed) document.title = "Burst-reader-done-"+done.size;
+      } else fail(id+"-"+e.data);
+    }
+    addEventListener("message", relay);
+    frame.src = origin+"/"+role;
+    document.body.appendChild(frame);
+  });
+}
+async function rotate() {
+  const fill = await Promise.all(origins.slice(LIMIT, LIMIT+3).map(o => attach(o, "spare")));
+  await Promise.all(readers.slice(0, -3).map(o => attach(o, "reader")));
+  // Cancel a waiting frame before it can consume a newly released slot.
+  const cancel = await attach(origins[LIMIT+3], "spare");
+  await Promise.all(readers.slice(-3, -1).map(o => attach(o, "reader")));
+  const duplicate = await attach(readers.at(-1), "spare");
+  cancel();
+  fill.forEach(remove => remove());
+  // Losing this older document must not cancel the new one sharing its area.
+  await attach(readers.at(-1), "reader");
+  duplicate();
+  if (!failed) document.title = "Burst-reader-ready-"+readers.length;
+}
+rotate().catch(e => fail(e.name));
+</script>"""
+
 child = r"""<!doctype html><meta charset=utf-8><script>
 const home = HOME, id = INDEX, role = location.pathname.slice(1);
 const note = "note-"+id, ack = "seen-"+id;
@@ -60,7 +106,7 @@ function run() {
     return send(local.length === (live ? 2 : 1) && local.note === note &&
                 local.getItem("ack") === (live ? ack : null) ? "done" : "readback");
   if (local.length) return send("initial");
-  if (role === "warm" || role === "prime") return send("ready");
+  if (role === "warm" || role === "prime" || role === "spare") return send("ready");
   session.role = role;
   const writer = role === "writer" || role === "seed";
   // No real-time guarantee beyond the subscription cap. Do not send an
@@ -100,35 +146,42 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(self.server.body)))
+        body = self.server.rotation if self.path == "/reader" and self.server.rotation else self.server.body
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(self.server.body)
+        self.wfile.write(body)
 
 
 @contextmanager
-def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False, revisit=False):
+def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False, revisit=False, rotate=False):
     assert not overrun or count == COUNT
-    assert sum((overrun, prime, revisit)) <= 1
+    assert not rotate or count == LIVE_LIMIT
+    assert sum((overrun, prime, revisit, rotate)) <= 1
     with ExitStack() as stack:
         servers = []
-        for _ in range(count+1):
+        for index in range(count+1 + (4 if rotate else 0)):
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.visits = []
+            server.rotation = None
             server.paths = ["/seed", "/recover", "/reopen"] if overrun else ["/reader", "/writer", "/reopen"]
             if prime:
                 server.paths = ["/prime"]
             if revisit:
                 server.paths.insert(0, "/warm")
+            if rotate and index >= count:
+                server.paths = ["/spare"] + (server.paths if index == count else [])
             servers.append(server)
         root = servers[0]
         home = f"http://localhost:{root.server_port}"
         host = "127.0.0.1"
         if reverse:
-            port = 8768 if count > LIVE_LIMIT else 8767
+            port = 8769 if rotate else 8768 if count > LIVE_LIMIT else 8767
             reverse("reverse", f"tcp:{port}", f"tcp:{root.server_port}")
             home, host = f"http://localhost:{port}", "10.0.2.2"
         origins = [f"http://{host}:{server.server_port}" for server in servers[1:]]
-        root.body = top.replace("ORIGINS", json.dumps(origins)).replace("LIMIT", str(LIVE_LIMIT)).encode()
+        root.body = top.replace("ORIGINS", json.dumps(origins[:count])).replace("LIMIT", str(LIVE_LIMIT)).encode()
+        if rotate:
+            root.rotation = rotating_reader.replace("ORIGINS", json.dumps(origins)).replace("LIMIT", str(LIVE_LIMIT)).encode()
         for i, server in enumerate(servers[1:]):
             server.body = (child.replace("HOME", json.dumps(home)).replace("INDEX", str(i))
                            .replace("LIMIT", str(LIVE_LIMIT)).encode())

@@ -951,9 +951,9 @@ if sys.argv[2:] == ['storage-burst']:
         assert text(field) == url
 
     for count, mode in ((COUNT, 'tabs'), (COUNT, 'windows'), (OVERFLOW_COUNT, 'tabs'),
-                        (OVERFLOW_COUNT, 'navigate'), (OVERFLOW_COUNT, 'return')):
+                        (OVERFLOW_COUNT, 'navigate'), (OVERFLOW_COUNT, 'return'), (LIVE_LIMIT, 'rotate')):
         separate = mode == 'windows'
-        with page_directory() as temp, scenario(count=count, revisit=mode == 'return') as home:
+        with page_directory() as temp, scenario(count=count, revisit=mode == 'return', rotate=mode == 'rotate') as home:
             def launch(stack):
                 global app
                 app = stack.enter_context(running(Path(sys.argv[1]).resolve(), temp, temp))

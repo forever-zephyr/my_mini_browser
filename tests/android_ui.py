@@ -1376,8 +1376,8 @@ def storage_burst_check():
     # origin that already contains a draft in this same browser profile.
     from contextlib import ExitStack
     with ExitStack() as stack:
-        for count in (COUNT, OVERFLOW_COUNT):
-            home = stack.enter_context(scenario(reverse=adb, count=count))
+        for count in (COUNT, OVERFLOW_COUNT, LIVE_LIMIT):
+            home = stack.enter_context(scenario(reverse=adb, count=count, rotate=count == LIVE_LIMIT))
             visit(home+'/reader')
             heading('reader', 'ready')
             pair = new_tab()
