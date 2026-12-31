@@ -26,6 +26,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Location', '/pending')
             self.end_headers()
             return
+        elif self.path == '/finish':
+            number = state.paths.count('/finish')
+            if number == 1:
+                state.finishing.set()
+                if not state.respond.wait(45):
+                    return
+            body = f'<!doctype html><title>Finish-{number}</title>'.encode()
         elif self.path == '/pending':
             index = state.paths.count('/pending') - 1
             if index < len(state.waiting):
@@ -58,6 +65,7 @@ def exercise(ui):
         server.paths = []
         server.waiting = [Event() for _ in range(3)]
         server.closed = [Event() for _ in server.waiting]
+        server.finishing, server.respond = Event(), Event()
         Thread(target=server.serve_forever, daemon=True).start()
         ui.adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
 
@@ -75,11 +83,16 @@ def exercise(ui):
             ui.adb('shell', 'input', 'tap', *ui.screen(False))
             ui.find('·  Draft-' + str(click), 15, stop='Draft-lost')
 
+        def touch(point, action):
+            ui.adb('shell', 'input', 'motionevent', action, *map(str, point))
+
         try:
             initial = ui.processes()
             ui.visit(root + '/draft')
             draft(1)
-            ui.tap(start('/pending', 0))
+            point = ui.center(start('/pending', 0))
+            touch(point, 'DOWN')
+            touch(point, 'UP')
             assert server.closed[0].wait(10), server.paths
             draft(2)
             assert ui.processes() == initial and server.paths == ['/draft', '/pending']
@@ -115,6 +128,27 @@ def exercise(ui):
             assert ui.processes() == pair
             assert server.paths == ['/draft', '/pending', '/redirect'] + ['/pending']*4, server.paths
             print('Three socket closes, independent tabs, Back, retry and refresh verified', server.paths, flush=True)
+
+            # Let the server finish between down and up. Releasing the
+            # former Stop button must not reload the newly committed page.
+            ui.visit(root + '/finish')
+            assert server.finishing.wait(10)
+            point = ui.center(ui.find('停止加载', 12, button=True))
+            touch(point, 'DOWN')
+            try:
+                server.respond.set()
+                ui.find('·  Finish-1', 20, stop='页面已退出')
+                assert ui.center(ui.find('刷新', button=True)) == point
+            finally:
+                touch(point, 'UP')
+            ui.find('·  Finish-1', 10, stop='·  Finish-2')
+            assert server.paths.count('/finish') == 1, server.paths
+            touch(point, 'DOWN')
+            touch(point, 'UP')
+            ui.find('·  Finish-2', 20)
+            assert server.paths.count('/finish') == 2 and ui.processes() == pair
+            print('Held Stop did not reload the committed page, fresh Refresh ran once', flush=True)
         finally:
+            server.respond.set()
             print('Stop navigation paths', server.paths, 'closed', [e.is_set() for e in server.closed], flush=True)
             server.shutdown()
