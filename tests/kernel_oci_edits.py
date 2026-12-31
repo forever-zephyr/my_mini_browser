@@ -33,7 +33,8 @@ def check_edit_routing(target, folder, row):
 
     # Exercise one test tag before it exists, with a different ZIP, and
     # finally with the reviewed ZIP. Never touch the original build's tag.
-    for scenario in ("missing", "mismatch", "pinned", "discovered", "engine"):
+    for scenario in ("missing", "mismatch", "pinned", "discovered", "engine", "reverted", "forced"):
+        mode = "rebuild" if scenario == "forced" else "auto"
         if scenario == "mismatch":
             with TemporaryDirectory() as wrong:
                 sample = Path(wrong) / "kernel.zip"
@@ -58,12 +59,20 @@ def check_edit_routing(target, folder, row):
                 assert engine_cache.fingerprint(target, tools) == original
                 edits = {host: host.read_bytes() + b"\n// edited host\n",
                          other: other.read_bytes() + b"\n# edited another platform\n"}
-                if scenario == "engine":
-                    edits[engine] = engine.read_bytes() + b"\n# edited kernel patch\n"
                 for path, data in edits.items():
                     path.write_bytes(data)
+                assert engine_cache.fingerprint(target, tools) == original
+                if scenario in ("engine", "reverted"):
+                    # Reverting just the kernel patch should recover the old
+                    # link kit even though the host and another port changed.
+                    saved = engine.read_bytes()
+                    engine.write_bytes(saved + b"\n# edited kernel patch\n")
+                    assert engine_cache.fingerprint(target, tools) != original
+                    if scenario == "reverted":
+                        engine.write_bytes(saved)
+                    edits[engine] = engine.read_bytes()
                 tag = engine_cache.fingerprint(target, tools)
-                hit = scenario in ("pinned", "discovered")
+                hit = scenario in ("pinned", "discovered", "reverted")
                 assert (tag == original) == (scenario != "engine")
                 output = root / "selection.txt"
                 rejected = []
@@ -97,16 +106,21 @@ def check_edit_routing(target, folder, row):
                       patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected Actions kit")),
                       patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected Actions archive")),
                       patch.object(kernel_store, "fetch", side_effect=AssertionError("Unexpected source fallback")),
+                      patch.object(engine_cache, "load_kit", wraps=engine_cache.load_kit) as load,
                       patch.object(engine_cache, "transfer", side_effect=read_kit) as kit,
                       patch.object(kernel_store, "transfer", wraps=kernel_store.transfer) as baseline,
                       redirect_stdout(StringIO()) as log):
-                    engine_cache.prepare(target, "auto")
+                    engine_cache.prepare(target, mode)
                 for line in log.getvalue().splitlines():
                     if not line.startswith("::warning::"):
                         print(line)
                 assert rejected == ([scenario] if scenario in ("missing", "mismatch") else [])
-                assert kit.call_count == (0 if scenario == "engine" else 1)
-                if scenario == "pinned":
+                if mode == "rebuild":
+                    load.assert_not_called()
+                else:
+                    load.assert_called_once_with(target, tag, mode)
+                assert kit.call_count == (0 if scenario in ("engine", "forced") else 1)
+                if scenario in ("pinned", "reverted", "forced"):
                     lookup.assert_not_called()
                 else:
                     lookup.assert_called_once_with(target, tag)
@@ -125,4 +139,4 @@ def check_edit_routing(target, folder, row):
                     verify_all(target)
                     assert Path("net/SHA256SUMS").stat().st_size > 0
                     result = f"{len(read_lock(target))} baseline ZIPs only"
-                print("Verified OCI auto routing", target, scenario, result, "edits preserved", flush=True)
+                print(f"Verified OCI {mode} routing", target, scenario, result, "edits preserved", flush=True)
