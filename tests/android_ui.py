@@ -554,6 +554,16 @@ def attachment_checks():
 def transfer_checks():
     before = processes()
     expected = bytes(range(256))*512
+
+    def select_download(label):
+        try:
+            selected = find(label, 5, picker=True)
+        except RuntimeError:
+            tap(find('Show roots', 6, picker=True))
+            tap(find('Downloads', 6, picker=True))
+            selected = find(label, 8, picker=True)
+        tap(selected)
+
     cases = ('normal', 'short', 'extra', 'negative-ack', 'held-open', 'no-ack', 'recovered', 'exit')
     for number, case in enumerate(cases, 1):
         visit('http://127.0.0.1:8765/attachment')
@@ -568,15 +578,23 @@ def transfer_checks():
             find('Concurrent-ready', 15)
             adb('shell', 'input', 'tap', *screen(False))
             tap(find('选择文件', 10, button=True))
-            try:
-                selected = find('transfer-1', 5, picker=True)
-            except RuntimeError:
-                tap(find('Show roots', 6, picker=True))
-                tap(find('Downloads', 6, picker=True))
-                selected = find('transfer-1', 8, picker=True)
-            tap(selected)
+            select_download('transfer-1')
             find('Concurrent-read', 12, stop='Concurrent-error')
             document_grants('upload finished during attachment', writing=True)
+            assert processes() == before
+        if case == 'no-ack':
+            # The previous timed-out save left an empty file in Downloads.
+            # Read it as an invalid CA while the file executor still waits
+            # for the next attachment. Only the writer's grant may survive.
+            document_grants('waiting for attachment acknowledgement', writing=True)
+            tap(find('菜单'))
+            tap(find('推送到 WebDAV'))
+            tap(find('选择 CA 证书', button=True))
+            select_download('transfer-5')
+            find('无法使用此证书', 10)
+            document_grants('CA rejected during attachment', writing=True)
+            tap(find('返回', button=True))
+            tap(find('取消', button=True))
             assert processes() == before
         timeout = case in ('held-open', 'no-ack')
         deadline = monotonic()+(60 if timeout else 15)
