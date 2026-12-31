@@ -6,6 +6,8 @@ import android.app.UiAutomation;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 // The emulator shell's two separate input commands can be delayed arbitrarily
@@ -57,11 +59,30 @@ public final class TestSwipe extends Instrumentation {
                 1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0));
         }
     }
+    private void key(UiAutomation ui,int code,int modifiers) {
+        long now=SystemClock.uptimeMillis();
+        KeyEvent down=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0,modifiers,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,0,0,InputDevice.SOURCE_KEYBOARD);
+        if (!ui.injectInputEvent(down,false) ||
+            !ui.injectInputEvent(KeyEvent.changeAction(down,KeyEvent.ACTION_UP),false))
+            throw new IllegalStateException("Keyboard event rejected");
+    }
     @Override public void onStart() {
+        String mode=args.getString("mode");
+        if ("rename".equals(mode)) {
+            // Queue the same shortcut, fixed title and submit in one burst.
+            // Separate adb processes would let Blink paint between keys.
+            UiAutomation ui=getUiAutomation();
+            key(ui,KeyEvent.KEYCODE_A,KeyEvent.META_CTRL_ON|KeyEvent.META_CTRL_LEFT_ON);
+            for (int code : new int[]{KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_I,KeyEvent.KEYCODE_V,
+                                      KeyEvent.KEYCODE_E,KeyEvent.KEYCODE_R,KeyEvent.KEYCODE_ENTER})
+                key(ui,code,0);
+            finish(Activity.RESULT_OK,new Bundle());
+            return;
+        }
         int x=Integer.parseInt(args.getString("x"));
         int from=Integer.parseInt(args.getString("from"));
         int to=Integer.parseInt(args.getString("to"));
-        String mode=args.getString("mode");
         if ("taps".equals(mode)) {
             UiAutomation ui=getUiAutomation();
             int gap=Integer.parseInt(args.getString("gap"));

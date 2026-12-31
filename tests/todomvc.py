@@ -64,7 +64,7 @@ def exercise(open_page, add, toggle, rename_second, read, close):
             if monotonic() >= deadline:
                 raise AssertionError(('TodoMVC state mismatch', len(rows), len(expected),
                                       [(r['completed'], len(r['title']), r['title'] == SECOND,
-                                        r['title'] == RENAMED) for r in rows]))
+                                        r['title'] == RENAMED, r['title'] == RENAMED[1:]) for r in rows]))
             sleep(.4)
         current = [r['id'] for r in rows]
         assert current[:len(ids)] == ids
@@ -194,7 +194,7 @@ def windows(ui, exe, folder):
         exercise(open_page, add, lambda row: click(box[0]-253, box[1]+94+59*row), rename, read, close)
 
 
-def android(ui):
+def android(ui, *, burst=False):
     adb, find = ui.adb, ui.find
     assert os.getenv('ANDROID_SERIAL') == 'emulator-5554'
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
@@ -258,6 +258,13 @@ def android(ui):
             return blue if blue > 80 else None
 
         wait_paint('inline editor', editing)
+        if burst:
+            assert RENAMED == 'river'  # Fixed sequence in the AVD input driver.
+            result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', 'rename',
+                         ui.keyboard+'/.TestSwipe')
+            assert 'INSTRUMENTATION_CODE: -1' in result, result
+            print('Android TodoMVC queued Ctrl+A, five letters and Enter without paint waits', flush=True)
+            return
         adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
         wait_paint('selected title', selected)
         adb('shell', 'input', 'text', RENAMED)

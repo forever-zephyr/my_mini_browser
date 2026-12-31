@@ -2795,7 +2795,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
     if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust',
                                       'upgrade', 'cookiestore', 'sitefiles', 'storage-long', 'storage-parallel',
-                                      'stability', 'endurance', 'todomvc'):
+                                      'stability', 'endurance', 'todomvc', 'todoburst'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'
@@ -2830,12 +2830,12 @@ try:
             install_test_copy(Path(temp))
     else:
         install_development(adb)
-    if os.getenv('MMB_UI_SUITE') == 'todomvc':
+    if os.getenv('MMB_UI_SUITE') in ('todomvc', 'todoburst'):
         import todomvc
         assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
-        todomvc.android(sys.modules[__name__])
+        todomvc.android(sys.modules[__name__], burst=os.environ['MMB_UI_SUITE']=='todoburst')
         sys.exit(0)
     if os.getenv('MMB_PUBLIC_SITES')=='true' or os.getenv('MMB_UI_SUITE') == 'trust':
         trust = os.getenv('MMB_UI_SUITE') == 'trust'
