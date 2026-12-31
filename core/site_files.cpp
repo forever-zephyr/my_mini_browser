@@ -207,10 +207,9 @@ struct File {
 };
 struct Directory {
 #ifdef __ANDROID__
-    // The four cookie workers and the settings UI now share one process.
-    // POSIX record locks alone do not exclude another thread in that process.
+    // POSIX record locks do not exclude a second worker in this process.
     // Destroy the lock descriptor before releasing this mutex.
-    std::unique_lock<std::mutex> cookieGuard;
+    std::unique_lock<std::mutex> writerGuard;
 #endif
     File dir, lock;
     bool open(const fs::path& path,bool writing,bool cookies=false) {
@@ -221,10 +220,8 @@ struct Directory {
         }
         if (!writing) return true;
 #ifdef __ANDROID__
-        if (cookies) {
-            static std::mutex writers;
-            cookieGuard=std::unique_lock<std::mutex>(writers);
-        }
+        static std::mutex cookiesMutex, storageMutex;
+        writerGuard=std::unique_lock<std::mutex>(cookies ? cookiesMutex : storageMutex);
 #endif
         lock.fd=openat(dir.fd,cookies?cookieLock:".mmb-data.lock",O_WRONLY|O_CREAT|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
         struct stat status{};
@@ -234,7 +231,10 @@ struct Directory {
         if (lock.fd<0 || fstat(lock.fd,&status) || !S_ISREG(status.st_mode) || status.st_nlink!=1)
             throw std::runtime_error(busy);
         for (int i=0;fcntl(lock.fd,F_SETLK,&range);++i) {
-            if (!cookies || i==100 || (errno!=EACCES && errno!=EAGAIN)) throw std::runtime_error(busy);
+#ifndef __ANDROID__
+            if (!cookies) throw std::runtime_error(busy);
+#endif
+            if (i==100 || (errno!=EACCES && errno!=EAGAIN)) throw std::runtime_error(busy);
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
         return true;
@@ -299,7 +299,13 @@ struct Directory {
     }
 };
 #endif
+#ifdef __ANDROID__
+#include "../android/channel-io.inc"
+#endif
 #include "cookie_store.inc"
+#ifdef __ANDROID__
+#include "../android/storage-channel.inc"
+#endif
 }
 
 #ifdef _WIN32
@@ -349,6 +355,16 @@ void preparePageStorage(const fs::path& profile) {
 #endif
 
 #ifdef __ANDROID__
+MmbStorageRecords::Exchange storageChannel(int fd) {
+    if (fd<0) throw std::runtime_error("Missing storage channel");
+    storageSocket=fd;
+    return exchangeStorage;
+}
+
+void serveStorage(const fs::path& directory,int fd) noexcept {
+    if (fd>=0 && directory.is_absolute()) serveStorageChannel(directory,fd);
+}
+
 CookieSync cookieChannel(int fd) {
     if (fd<0) throw std::runtime_error("Missing cookie channel");
     cookieSocket=fd;

@@ -19,6 +19,9 @@ struct Settings {
 
 std::string read_file(const fs::path& path);
 void replace_file(const fs::path& path, std::string_view data);
+#ifdef __ANDROID__
+void replace_storage_file(const fs::path& path, std::string_view data);
+#endif
 #ifdef _WIN32
 void replace_page_file(const fs::path& path, std::string_view data);
 #endif

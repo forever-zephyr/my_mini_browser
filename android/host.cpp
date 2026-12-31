@@ -248,13 +248,14 @@ API void JNICALL NAME(serveCookies)(JNIEnv* env,jclass,jbyteArray folder,jint fd
     mini::sites::serveCookies(mini::fs::path(from(env,folder)),fd);
 } catch (const std::exception& ex) { fail(env,ex); }
 
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache, jint trustFd, jint cookies) try {
-    auto path = from(env, folder);
+API void JNICALL NAME(serveStorage)(JNIEnv* env,jclass,jbyteArray folder,jint fd) try {
+    mini::sites::serveStorage(mini::fs::path(from(env,folder)),fd);
+} catch (const std::exception& ex) { fail(env,ex); }
+
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray cache, jint trustFd, jint cookies, jint storage) try {
     auto temp = from(env, cache);
     if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
         throw std::runtime_error("Application cache unavailable");
-    if (path.empty() || path.front() != '/' || setenv("MMB_STORAGE_DIR", path.c_str(), 1))
-        throw std::runtime_error("Storage unavailable");
     // The service runs exactly one engine and exits when this function returns.
     // Keep the mapping alive through teardown, including outstanding curl handles.
     size_t size=trustFd<0?0:ASharedMemory_getSize(trustFd);
@@ -263,6 +264,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
     if (roots==MAP_FAILED) throw std::runtime_error("Cannot map system roots");
     mmbPageTrust(roots,size);
     mmbCookieProfile(mini::sites::cookieChannel(cookies));
+    mmbStorageChannel(mini::sites::storageChannel(storage));
     mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!createTab()) throw std::runtime_error("Engine initialization failed");

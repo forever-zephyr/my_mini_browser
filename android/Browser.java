@@ -22,8 +22,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
-    static native void start(byte[] dir,byte[] cache,int trustFd,int cookies);
+    static native void start(byte[] cache,int trustFd,int cookies,int storage);
     private static native void serveCookies(byte[] dir,int fd);
+    private static native void serveStorage(byte[] dir,int fd);
     static native boolean dispatch(int kind,int x,int y,int arg,byte[] text);
     static native int frame(int fd,int w,int h);
     static native boolean copy(Bitmap bitmap);
@@ -60,14 +61,21 @@ public final class Browser extends Activity {
     // One endpoint lives only for the connected page. This worker must never
     // run on either main looper or the serial profile/WebDAV executor.
     static ParcelFileDescriptor pageCookies(Context context) throws IOException {
+        return pageChannel(context,true);
+    }
+    static ParcelFileDescriptor pageStorage(Context context) throws IOException {
+        return pageChannel(context,false);
+    }
+    private static ParcelFileDescriptor pageChannel(Context context,boolean cookies) throws IOException {
         byte[] directory=context.getFilesDir().getAbsolutePath().getBytes(UTF_8);
         ParcelFileDescriptor[] pair=ParcelFileDescriptor.createSocketPair();
         try {
             new Thread(()->{
                 try (ParcelFileDescriptor host=pair[0]) {
-                    serveCookies(directory,host.getFd());
+                    if (cookies) serveCookies(directory,host.getFd());
+                    else serveStorage(directory,host.getFd());
                 } catch (IOException ignored) {}
-            },"PageCookies").start();
+            },cookies?"PageCookies":"PageStorage").start();
             return pair[1];
         } catch (RuntimeException | Error failure) {
             try (ParcelFileDescriptor host=pair[0]; ParcelFileDescriptor page=pair[1]) {

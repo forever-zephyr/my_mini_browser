@@ -7,6 +7,10 @@ using SiteObserver = ::blink::mojom::blink::StorageAreaObserver;
 using SiteSignal = void (*)(const char*, const char*, bool);
 static SiteSignal siteSignal = nullptr;
 extern "C" void mmbWatchStorage(SiteSignal fn) { siteSignal = fn; }
+#if defined(__ANDROID__)
+static MmbStorageRecords::Exchange siteExchange = nullptr;
+extern "C" void mmbStorageChannel(MmbStorageRecords::Exchange fn) { siteExchange = fn; }
+#endif
 
 // Blink owns the areas. A page process can have more than one, so a
 // successful write in another frame must not dismiss the pending warning.
@@ -18,19 +22,35 @@ extern "C" int mmbStorageStatus() {
 }
 
 class StorageAreaImpl {
-    using Text = std::u16string;
+    using Records = MmbStorageRecords;
+    using Text = Records::Text;
     using Bytes = WTF::Vector<uint8_t>;
-    using Items = std::map<Text, Text>;
-    static constexpr size_t quota = ::blink::mojom::blink::StorageArea::kPerStorageAreaQuota;
-    // All three targets are little endian. Keep JS UTF-16 code units verbatim.
-    static constexpr std::string_view magic = "\xffMMBLS1\n";
-    static constexpr size_t maxFile = 5 * quota + 32;
+    using Items = Records::Items;
+    static_assert(Records::quota == ::blink::mojom::blink::StorageArea::kPerStorageAreaQuota);
     bool local, persistent, partitioned;
+#if defined(__ANDROID__)
+    std::string record;
+    bool available() const { return !record.empty() && siteExchange; }
+    int exchange(uint32_t op, const std::string& changes, std::string* result = nullptr) const {
+        if (!available()) return -1;
+        return siteExchange(op, record.data(), record.size(), changes.data(), changes.size(), result,
+                            [](void* buffer, size_t size) -> char* {
+            if (!buffer || size > Records::maxFile) return nullptr;
+            auto& bytes = *static_cast<std::string*>(buffer);
+            bytes.resize(size);
+            return bytes.data();
+        });
+    }
+    bool removed() const { return exchange(Records::existsArea, {}) == 0; }
+#else
     base::FilePath path;
+    bool available() const { return !path.empty(); }
+    bool removed() const { return !base::PathExists(path); }
+#endif
     bool cleared = false;
     bool nonempty = false;
     bool beforeClear = false;
-    std::map<Text, std::optional<Text>> pending;
+    Records::Changes pending;
     // Only GUI areas mirror values. The topic identifies both the frame
     // origin and its top-level site, without sending a path to the host.
     std::string origin, writer, topic;
@@ -67,57 +87,33 @@ class StorageAreaImpl {
         if (!text.empty()) memcpy(result.data()+1, text.data(), text.size()*2);
         return result;
     }
-    static bool take(std::string_view& data, Text& text, bool legacy) {
-        if (legacy) {
-            constexpr std::string_view sep = "--mb-sep--\n";
-            size_t n = data.find(sep);
-            if (n == data.npos) return false;
-            if (data.substr(0,n) != "--mb-ept--" &&
-                !base::UTF8ToUTF16(data.data(), n, &text)) return false;
-            data.remove_prefix(n+sep.size());
-        } else {
-            uint32_t size;
-            if (data.size() < sizeof(size)) return false;
-            memcpy(&size, data.data(), sizeof(size));
-            data.remove_prefix(sizeof(size));
-            if (size > data.size()/2 || size > quota/2) return false;
-            text.resize(size);
-            if (size) memcpy(text.data(), data.data(), size*2);
-            data.remove_prefix(size*2);
-        }
-        return true;
-    }
-    static void append(std::string& data, const Text& text) {
-        uint32_t size = static_cast<uint32_t>(text.size());
-        data.append(reinterpret_cast<const char*>(&size), sizeof(size));
-        data.append(reinterpret_cast<const char*>(text.data()), size*2);
-    }
     bool read(Items& items) const {
-        if (!base::PathExists(path)) return true;
         std::string bytes;
-        if (!base::ReadFileToStringWithMaxSize(path, &bytes, maxFile)) return false;
-        std::string_view data(bytes);
-        bool legacy = !data.starts_with(magic);
-        if (!legacy) data.remove_prefix(magic.size());
-        size_t used = 0;
-        while (!data.empty()) {
-            Text key, value;
-            if (!take(data, key, legacy) || !take(data, value, legacy)) return false;
-            used += 2*(key.size()+value.size());
-            if (used > quota || !items.emplace(std::move(key), std::move(value)).second) return false;
-        }
+#if defined(__ANDROID__)
+        int state = exchange(Records::readArea, {}, &bytes);
+        if (state <= 0) return state == 0;
+#else
+        if (!base::PathExists(path)) return true;
+        if (!base::ReadFileToStringWithMaxSize(path, &bytes, Records::maxFile)) return false;
+#endif
+        return Records::parse(bytes, items, [](std::string_view field, Text& value) {
+            return base::UTF8ToUTF16(field.data(), field.size(), &value);
+        });
+    }
+#if defined(__ANDROID__)
+    bool commit() {
+        std::string changes;
+        if (!Records::delta(pending, changes)) return false;
+        int state = exchange(cleared ? Records::clearArea : Records::mergeArea, changes);
+        if (state < 0) return false;
+        nonempty = state != 0;
         return true;
     }
+#else
     bool write(const Items& items) const {
         if (items.empty()) return base::DeleteFile(path);
-        std::string bytes(magic);
-        size_t used = 0;
-        for (const auto& [key,value] : items) {
-            used += 2*(key.size()+value.size());
-            if (used > quota) return false;
-            append(bytes, key);
-            append(bytes, value);
-        }
+        std::string bytes;
+        if (!Records::pack(items, bytes)) return false;
         base::FilePath temp;
         if (!base::CreateTemporaryFileInDir(path.DirName(), &temp)) return false;
         if (base::WriteFile(temp, std::string_view(bytes)) && base::ReplaceFile(temp, path, nullptr))
@@ -148,6 +144,7 @@ class StorageAreaImpl {
         nonempty = !items.empty();
         return true;
     }
+#endif
 public:
     StorageAreaImpl(bool isLocal, const ::blink::BlinkStorageKey& storageKey,
                     const base::FilePath& dir, mojo::RemoteSet<SiteObserver>& listeners)
@@ -155,10 +152,15 @@ public:
           persistent(isLocal && !storageKey.GetNonce() && !storageKey.GetSecurityOrigin()->IsOpaque()
                      && !storageKey.GetTopLevelSite().IsOpaque()),
           partitioned(storageKey.IsThirdPartyContext()), observers(listeners) {
-        if (persistent && dir.IsAbsolute()) {
+        if (persistent) {
             auto name = StorageAreaImplMgr::buildFileNameStringByStorageKey(true, storageKey);
             if (name.empty()) return;
+#if defined(__ANDROID__)
+            record = name.Utf8();
+#else
+            if (!dir.IsAbsolute()) return;
             path = dir.Append(blink::StringToFilePath(name));
+#endif
             if (siteSignal) {
                 if (partitioned) {
                     auto id = storageDigest(name.Utf8());
@@ -179,7 +181,7 @@ public:
     bool isLocal() const { return local; }
     bool wasNonempty() const { return beforeClear; }
     void load(WTF::Vector<::blink::mojom::blink::KeyValuePtr>* out) {
-        if (path.empty()) return;
+        if (!available()) return;
         Items items;
         if (!read(items)) {
             LOG(ERROR) << "Cannot read site data";
@@ -237,7 +239,7 @@ public:
         // An explicit host deletion contains no other site's address. Only
         // invalidate a loaded area if its own file has actually disappeared.
         if (url.empty() && clearEvent) {
-            if (!nonempty || cleared || !pending.empty() || base::PathExists(path)) return;
+            if (!nonempty || cleared || !pending.empty() || !removed()) return;
             nonempty = false;
             known.clear();
             auto from = WTF::String::FromUTF8((origin+"\nsite-manager").c_str());

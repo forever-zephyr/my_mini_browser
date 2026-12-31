@@ -205,9 +205,11 @@ final class Pages {
             Message hello=Message.obtain(null,HELLO);
             hello.replyTo=inbox;
             try (ParcelFileDescriptor trust=Browser.pageTrust();
-                 ParcelFileDescriptor cookies=Browser.pageCookies(context)) {
+                 ParcelFileDescriptor cookies=Browser.pageCookies(context);
+                 ParcelFileDescriptor storage=Browser.pageStorage(context)) {
                 hello.getData().putParcelable("trust",trust);
                 hello.getData().putParcelable("cookies",cookies);
+                hello.getData().putParcelable("storage",storage);
                 if (!send(hello)) return;
                 // Loading the native library and starting Blink can be much
                 // slower than connecting to the bound service on a cold boot.

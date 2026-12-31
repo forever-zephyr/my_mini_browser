@@ -49,6 +49,7 @@ def prepare(root):
     path = root / name
     code = path.read_bytes().decode("latin1").replace("\r\n", "\n")
     backend = Path(__file__).with_name("site-data.inc").read_text(encoding="ascii")
+    records = (Path(__file__).resolve().parents[1] / "core/storage_records.hpp").read_text(encoding="ascii")
 
     def replace(old, new):
         nonlocal code
@@ -61,7 +62,7 @@ def prepare(root):
         j = code.index(end, i)
         replace(code[i:j], new)
 
-    replace("namespace content {", """#include <atomic>
+    replace("namespace content {", records.removeprefix("#pragma once\n") + """#include <atomic>
 #include <map>
 #include <optional>
 #include <set>

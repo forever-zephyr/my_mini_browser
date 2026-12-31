@@ -2,6 +2,10 @@
 #include "profile.hpp"
 #include <cstdint>
 #include <map>
+#ifdef __ANDROID__
+#include "storage_records.hpp"
+extern "C" void mmbStorageChannel(MmbStorageRecords::Exchange fn);
+#endif
 
 // Register the profile callback before mbInit. The standalone engine checks
 // have no browser profile and leave the default in-memory jar untouched.
@@ -23,7 +27,9 @@ Usage list(const fs::path& directory);
 void erase(const fs::path& directory, const std::string& origin);
 using CookieSync = void (*)(void*, MmbCookiePolicy);
 #ifdef __ANDROID__
-// Each page borrows a private socket. Only the host knows the cookie path.
+// Each page borrows separate sockets for cookies and localStorage.
+MmbStorageRecords::Exchange storageChannel(int fd);
+void serveStorage(const fs::path& directory,int fd) noexcept;
 CookieSync cookieChannel(int fd);
 void serveCookies(const fs::path& directory,int fd) noexcept;
 #else

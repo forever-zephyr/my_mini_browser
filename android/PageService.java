@@ -94,10 +94,11 @@ public class PageService extends Service {
             host=msg.replyTo;
             new Thread(null,()->{
                 try (ParcelFileDescriptor trust=data.getParcelable("trust");
-                     ParcelFileDescriptor cookies=data.getParcelable("cookies")) {
-                    if (trust==null || cookies==null) return;
-                    Browser.start(getFilesDir().getAbsolutePath().getBytes(UTF_8),
-                                  getCacheDir().getAbsolutePath().getBytes(UTF_8),trust.getFd(),cookies.getFd());
+                     ParcelFileDescriptor cookies=data.getParcelable("cookies");
+                     ParcelFileDescriptor storage=data.getParcelable("storage")) {
+                    if (trust==null || cookies==null || storage==null) return;
+                    Browser.start(getCacheDir().getAbsolutePath().getBytes(UTF_8),
+                                  trust.getFd(),cookies.getFd(),storage.getFd());
                 } catch (IOException ignored) {
                     // No renderer may outlive a failed startup or shutdown.
                 } finally { terminate(); }

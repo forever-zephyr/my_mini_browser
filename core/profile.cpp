@@ -1,6 +1,9 @@
 #include "profile.hpp"
 #include <atomic>
 #include <fstream>
+#ifdef __ANDROID__
+#include "storage_records.hpp"
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -88,6 +91,10 @@ static void write_file(const fs::path& path, std::string_view data, bool replace
     if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
     static std::atomic_uint serial{};
     fs::path tmp = path;
+#ifdef __ANDROID__
+    // Allow long partition names without appending beyond NAME_MAX.
+    if (pageFile) tmp = path.parent_path()/".mmb-site";
+#endif
 #ifdef _WIN32
     auto pid = GetCurrentProcessId();
 #else
@@ -138,6 +145,14 @@ void replace_file(const fs::path& path, std::string_view data) {
     require(data.size() <= max_profile_size, "Configuration too large");
     write_file(path,data,true);
 }
+
+#ifdef __ANDROID__
+void replace_storage_file(const fs::path& path, std::string_view data) {
+    require(data.size() <= MmbStorageRecords::maxFile && data.starts_with(MmbStorageRecords::magic),
+            "Invalid storage record");
+    write_file(path,data,true,true);
+}
+#endif
 
 #ifdef _WIN32
 // The host writes at medium integrity. Grant the restricted page access to

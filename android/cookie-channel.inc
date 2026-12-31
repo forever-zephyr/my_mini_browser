@@ -3,50 +3,26 @@
 // carry two length-prefixed sets of persistent rows (deletions, updates).
 // No path, directory handle, session value or lock crosses the channel.
 int cookieSocket=-1;
-using CookieClock=std::chrono::steady_clock;
-using CookieDeadline=CookieClock::time_point;
-
-bool cookieBytes(int fd,void* buffer,size_t count,bool sending,CookieDeadline deadline) {
-    auto* cursor=static_cast<char*>(buffer);
-    while (count) {
-        auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-CookieClock::now());
-        if (remaining.count()<=0) return false;
-        pollfd wait{fd,short(sending?POLLOUT:POLLIN),0};
-        int ready=poll(&wait,1,static_cast<int>(remaining.count()));
-        if (ready<0 && errno==EINTR) continue;
-        if (ready<=0 || !(wait.revents&wait.events)) return false;
-        auto n=sending?send(fd,cursor,count,MSG_DONTWAIT|MSG_NOSIGNAL):recv(fd,cursor,count,MSG_DONTWAIT);
-        if (n<0 && (errno==EINTR || errno==EAGAIN)) continue;
-        if (n<=0) return false;
-        count-=n;
-        cursor+=n;
-    }
-    return true;
-}
-
-bool sendCookieBlock(int fd,std::string& data,CookieDeadline deadline) {
+bool sendCookieBlock(int fd,std::string& data,ChannelDeadline deadline) {
     if (data.size()>max_profile_size) return false;
     auto size=static_cast<std::uint32_t>(data.size());
-    return cookieBytes(fd,&size,sizeof(size),true,deadline) &&
-           cookieBytes(fd,data.data(),size,true,deadline);
+    return channelBytes(fd,&size,sizeof(size),true,deadline) &&
+           channelBytes(fd,data.data(),size,true,deadline);
 }
 
-bool receiveCookieBlock(int fd,std::string& data,CookieDeadline deadline) {
+bool receiveCookieBlock(int fd,std::string& data,ChannelDeadline deadline) {
     std::uint32_t size;
-    if (!cookieBytes(fd,&size,sizeof(size),false,deadline) || size>max_profile_size) return false;
+    if (!channelBytes(fd,&size,sizeof(size),false,deadline) || size>max_profile_size) return false;
     data.resize(size);
-    return cookieBytes(fd,data.data(),size,false,deadline);
+    return channelBytes(fd,data.data(),size,false,deadline);
 }
 
 void serveCookieChannel(const fs::path& directory,int fd) noexcept try {
     for (;;) {
         // A perfectly healthy background page may be idle indefinitely.
         // Bound each active exchange, without holding the file lock over IPC.
-        pollfd wait{fd,POLLIN,0};
-        int ready=poll(&wait,1,-1);
-        if (ready<0 && errno==EINTR) continue;
-        if (ready<=0 || !(wait.revents&POLLIN)) return;
-        auto deadline=CookieClock::now()+std::chrono::seconds(5);
+        if (!channelReady(fd)) return;
+        auto deadline=ChannelClock::now()+std::chrono::seconds(5);
         std::string removed,updated,result;
         if (!receiveCookieBlock(fd,removed,deadline) || !receiveCookieBlock(fd,updated,deadline)) return;
         CookieRows old,changes,disk;
@@ -82,7 +58,7 @@ bool exchangeCookies(const CookieRows& previous,const CookieRows& live,std::int6
         }
     }
     if (removed.size()>max_profile_size) return false;
-    auto deadline=CookieClock::now()+std::chrono::seconds(5);
+    auto deadline=ChannelClock::now()+std::chrono::seconds(5);
     if (sendCookieBlock(cookieSocket,removed,deadline) &&
         sendCookieBlock(cookieSocket,updated,deadline) &&
         receiveCookieBlock(cookieSocket,result,deadline)) {
