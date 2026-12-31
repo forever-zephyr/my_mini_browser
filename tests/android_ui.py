@@ -1197,6 +1197,14 @@ def recovery(server):
     raise RuntimeError(('Page left after finish', processes()))
 
 
+def ime_ranges(start, end, first=-1, last=-1):
+    # The keyboard observes only InputMethodService callbacks. The page title
+    # below is an independent reading of the actual DOM selection.
+    label = f'选区-{start}-{end}-{first}-{last}-end'
+    find(label, 20, ime=True)
+    print('Android IME reported', label, flush=True)
+
+
 def selection_edits():
     def check(label, expected):
         find('Sel-'+expected+'-end', 20)
@@ -1212,7 +1220,9 @@ def selection_edits():
 
     # R abbreviates one astral character in the title. Offsets are UTF-16.
     key('原文', 'aR中b-5-5-0-0')
+    ime_ranges(5, 5)
     chord('CTRL', 'A', 'aR中b-0-5-1-0')
+    ime_ranges(0, 5)
     adb('shell', 'input', 'text', 'x')
     check('replace', 'x-1-1-1-0')
     chord('CTRL', 'A', 'x-1-1-2-0')  # Cancelled by the page.
@@ -1228,10 +1238,19 @@ def selection_edits():
     chord('SHIFT', 'DPAD_LEFT', 'aR中b-4-5-2-1')
     key('定位', 'aR中b-1-1-2-1')
     key('右选', 'aR中b-1-3-2-2')
+    ime_ranges(1, 3)
     key('替换', 'aX中b-2-2-2-2')
     key('全选', 'aX中b-0-4-2-2')
     key('原文', 'aR中b-5-5-2-2')
+    ime_ranges(5, 5)
     key('反选', 'aR中b-1-4-2-2')
+    ime_ranges(1, 4)
+    key('定位', 'aR中b-1-1-2-2')
+    ime_ranges(1, 1)
+    key('批选', 'aR中b-1-4-2-2')
+    ime_ranges(1, 1)
+    tap(find('测试键结束', 20, ime=True))
+    ime_ranges(1, 4)
     key('替换', 'aXb-2-2-2-2')
     key('全选', 'aXb-0-3-2-2')
     key('确认', '测试43-4-4-2-2')
@@ -1261,6 +1280,7 @@ def chinese_input(server, selection=False):
         right, top = center(find('访问'))
         adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
         find('Field-focused', 20)
+        find('初始-0-0-end', 20, ime=True)
         if selection:
             selection_edits()
         else:
@@ -1269,6 +1289,12 @@ def chinese_input(server, selection=False):
                                   ('插入', '测试42+1f680+20bb7'), ('双删', '测试42')]:
                 tap(find('测试键'+action, 20, ime=True))
                 find('Typed-'+value+'-end', 20)
+                if action in ('拼音', '候选'):
+                    ime_ranges(len(value), len(value), 0, len(value))
+                elif action == '插入':
+                    ime_ranges(6, 6)
+                else:
+                    ime_ranges(len(value), len(value))
                 print('Android IME edit verified', action, value, flush=True)
         tap(find('测试键提交', 20, ime=True))
         find('已提交-42', 25)

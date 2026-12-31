@@ -9,10 +9,26 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 // Disposable AVD only. This keyboard has no permissions, reads no field
 // contents and can send only the fixed edits to the browser test field.
 public final class TestKeyboard extends InputMethodService {
+    private TextView report;
+    private String initial="",ranges="";
+    private void showRanges(String value) {
+        ranges=value;
+        if (report!=null) report.setText(initial+" "+ranges);
+    }
+    @Override public void onStartInput(EditorInfo info,boolean restarting) {
+        super.onStartInput(info,restarting);
+        initial=target()?"初始-"+info.initialSelStart+"-"+info.initialSelEnd+"-end":"";
+        showRanges("");
+    }
+    @Override public void onUpdateSelection(int oldStart,int oldEnd,int start,int end,int first,int last) {
+        super.onUpdateSelection(oldStart,oldEnd,start,end,first,last);
+        if (target()) showRanges("选区-"+start+"-"+end+"-"+first+"-"+last+"-end");
+    }
     private boolean target() {
         EditorInfo info=getCurrentInputEditorInfo();
         return info!=null && "org.minibrowser.mmb.dev".equals(info.packageName)
@@ -24,9 +40,12 @@ public final class TestKeyboard extends InputMethodService {
     @Override public View onCreateInputView() {
         LinearLayout keys=new LinearLayout(this);
         keys.setOrientation(LinearLayout.VERTICAL);
+        report=new TextView(this);
+        report.setText(initial+" "+ranges);
+        keys.addView(report);
         LinearLayout row=null;
         String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
-                        "原文","全选","反选","定位","右选","替换"};
+                        "原文","全选","反选","定位","右选","替换","批选","结束"};
         for(int i=0;i<names.length;i++) {
             if (i%8==0) {
                 row=new LinearLayout(this);
@@ -68,6 +87,14 @@ public final class TestKeyboard extends InputMethodService {
                 editor.sendKeyEvent(KeyEvent.changeAction(right,KeyEvent.ACTION_UP));
                 break;
             case 13: editor.commitText("X",1); break;
+            case 14:
+                // Leave the outer batch open while the test reads both views.
+                editor.beginBatchEdit();
+                editor.beginBatchEdit();
+                editor.setSelection(4,1);
+                editor.endBatchEdit();
+                break;
+            case 15: editor.endBatchEdit(); break;
         }
     }
 }
