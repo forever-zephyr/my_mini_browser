@@ -194,7 +194,7 @@ def windows(ui, exe, folder):
         exercise(open_page, add, lambda row: click(box[0]-253, box[1]+94+59*row), rename, read, close)
 
 
-def android(ui, *, burst=False):
+def android(ui, *, mode='todomvc'):
     adb, find = ui.adb, ui.find
     assert os.getenv('ANDROID_SERIAL') == 'emulator-5554'
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
@@ -258,16 +258,38 @@ def android(ui, *, burst=False):
             return blue if blue > 80 else None
 
         wait_paint('inline editor', editing)
-        if burst:
+        if mode=='todoburst':
             assert RENAMED == 'river'  # Fixed sequence in the AVD input driver.
             result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', 'rename',
                          ui.keyboard+'/.TestSwipe')
             assert 'INSTRUMENTATION_CODE: -1' in result, result
             print('Android TodoMVC queued Ctrl+A, five letters and Enter without paint waits', flush=True)
             return
-        adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
+        def ctrl(key):
+            adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_'+key)
+
+        ctrl('A')
         wait_paint('selected title', selected)
         adb('shell', 'input', 'text', RENAMED)
+        if mode=='todoclip':
+            # Exercise the actual React editor, with no page instrumentation.
+            # A successful paste must restore the title from the OS over
+            # a different selection, not merely leave the typed title intact.
+            def empty(width, rgb):
+                if not editing(width, rgb):
+                    return False
+                return all(min(rgb(box[0]+x, box[1]+y)) > 228
+                           for x in range(-210, -139, 2) for y in range(141, 166, 2))
+
+            ctrl('A')
+            wait_paint('selected replacement', selected)
+            ctrl('X')
+            wait_paint('empty editor after cutting', empty)
+            adb('shell', 'input', 'text', 'stone')
+            ctrl('A')
+            wait_paint('selected temporary text', selected)
+            ctrl('V')
+            print('Android TodoMVC pasted the cut title over a different selection', flush=True)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
 
     box = start = scale = None

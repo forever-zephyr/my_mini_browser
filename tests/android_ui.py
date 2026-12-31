@@ -2806,7 +2806,7 @@ try:
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
     if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust',
                                       'upgrade', 'cookiestore', 'sitefiles', 'storage-long', 'storage-parallel',
-                                      'stability', 'endurance', 'todomvc', 'todoburst'):
+                                      'stability', 'endurance', 'todomvc', 'todoburst', 'todoclip'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         prepare_profile_checks(adb)
@@ -2838,12 +2838,12 @@ try:
             install_test_copy(Path(temp))
     else:
         install_development(adb)
-    if os.getenv('MMB_UI_SUITE') in ('todomvc', 'todoburst'):
+    if os.getenv('MMB_UI_SUITE') in ('todomvc', 'todoburst', 'todoclip'):
         import todomvc
         assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
-        todomvc.android(sys.modules[__name__], burst=os.environ['MMB_UI_SUITE']=='todoburst')
+        todomvc.android(sys.modules[__name__], mode=os.environ['MMB_UI_SUITE'])
         sys.exit(0)
     if os.getenv('MMB_PUBLIC_SITES')=='true' or os.getenv('MMB_UI_SUITE') == 'trust':
         trust = os.getenv('MMB_UI_SUITE') == 'trust'
@@ -3213,7 +3213,7 @@ finally:
     except (OSError, subprocess.SubprocessError):
         print('Native crash log unavailable', flush=True)
     mappings = adb('reverse', '--list', check=False)
-    if os.getenv('MMB_UI_SUITE') in ('scroll', 'pinch', 'doubletap', 'todomvc'):
+    if os.getenv('MMB_UI_SUITE') in ('scroll', 'pinch', 'doubletap', 'todomvc', 'todoburst', 'todoclip'):
         adb('uninstall', keyboard, check=False)
     if os.getenv('MMB_UI_SUITE') == 'documents':
         print(adb('logcat', '-d', 'MMBDocuments:I', '*:S', check=False), flush=True)
