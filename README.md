@@ -36,7 +36,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,072,608 | `4e2c1889716513d930cc85f2a26537e9e708ecdb56aba68e6cd617c9004d4828` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `9abb514df4f448f6406394ad9e0cf30be68e28fcd1e3b6ca5f73f6c77f19d55d` |
 
-[上一版三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873715981)核对了 `d5e25a1` 的下载表、Android 安装版本 10 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698)核对了 `38a91f6` 的下载表、Android 安装版本 11 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### 当前开发包的浏览和存储回归
 
@@ -61,6 +61,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 [对照测试](tests/android_cookie_store.py)在两个端口访问网页，核对两个标签的增删和通知、取消清理、逐站清理和重开。两版的这些操作都成功。[版本 10](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876036581)的 6 次替换均无法从临时文件名确认进程，未通过新增断言。[版本 11](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877465617)的 6 次替换均带主进程号。复现时在 [Android 工作流](.github/workflows/android-ui.yml) 选择 `suite=sitefiles` 和 `build=52876864717`。[观察程序](tests/android_cookie_writer.c)在模拟器上配对重命名事件，只读文件名。
 
 [ARM64 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877265425)在第五条连接停在半条消息时，通过另外四条连接合并了 80 个键。测试还覆盖旧格式中文与表情、空键、空值、内嵌零、未配对的 UTF-16 代理项、配额、文件锁、链接、畸形消息和断连。[模拟器低空间测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877556672)在可用空间为 4,190,208 字节时保留原有 30 字节文件。释放空间后，同页重试写成 6,291,476 字节，冷启动读回的文件摘要一致。
+
+[四页测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878413929)记录了主进程的 5 次持久 Cookie 替换。从单页到四页、休眠三页、重新打开一页再关闭，`PageCookies` 与 `PageStorage` 各自的线程数都依次为 1、4、1、2、1，原前台会话保留。两段测试各核对 7 次请求。[首次运行](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877477948)中模拟器切页和输入第二个地址用了约 29 秒，超过测试服务器的 25 秒等待上限。该项测试改为最多等 60 秒，仍需两个请求都到达才响应。浏览器超时未变。[偏好回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877622480)另核对了 25 次访问及清除操作。
 
 文件暂不可写时可[重试保存](#网站数据未保存)。通信中断后页面不会自行写文件，该页的新改动可能丢失。页面仍与主进程共享应用 UID，可访问应用文件和网络。主进程检查记录名格式，尚未按页面来源限制可请求的记录。第三方分区仍由内核选择。
 
@@ -90,7 +92,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 #### Android 安装版本 10 的持久 Cookie
 
-[双标签测试](tests/android_cookie_store.py)让两个页面分别设置阅读偏好，再检查合并、清除、旧页面继续访问和重启后的结果。[版本 9](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871074841)与[版本 10](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872239418)的 7 次请求和页面检查都通过。两次测试各观察到 5 次文件替换。旧版由两个页面进程写入，未通过新增的写入进程检查。新版全部由主进程写入。复现时选 `suite=cookiestore`、`build=52871488113`。[观察程序](tests/android_cookie_writer.c)只在一次性模拟器中配对重命名事件，从临时文件名读取进程号，不读取 Cookie 内容。
+[双标签测试](tests/android_cookie_store.py)让两个页面分别设置阅读偏好，再检查合并、清除、旧页面继续访问和重启后的结果。[版本 9](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871074841)与[版本 10](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872239418)的 7 次请求和页面检查都通过。两次测试各观察到 5 次文件替换。旧版由两个页面进程写入，未通过新增的写入进程检查。新版全部由主进程写入。这两次运行使用当时的 `suite=cookiestore`。从安装版本 11 起，该用例还会检查网页本地存储线程。[观察程序](tests/android_cookie_writer.c)只在一次性模拟器中配对重命名事件，从临时文件名读取进程号，不读取 Cookie 内容。
 
 [主进程](android/Browser.java)为每个页面服务创建一对套接字。[页面端](android/cookie-channel.inc)只提交持久记录的增改和删除，主进程在文件锁内合并，解锁后返回仍有效的持久记录。会话 Cookie 留在原页面进程。文件暂时不可用时，下次同步可重试。通信中断后，该页面只使用内存，关闭后可能丢失未保存的偏好。
 
@@ -456,7 +458,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 在 `main` 运行 [OCI 验证与发布](.github/workflows/kernel-registry.yml)，保持 `publish` 关闭。只核对基线时留空三个构建号。要验证当前已复核的浏览内核，将 `windows_build`、`linux_build`、`android_build` 都设为 `pinned`。这两种测试都无需配置 Docker Hub 令牌。
 
-[版本 11 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878441363)使用三份已复核的校验记录，核对从临时 OCI 仓库恢复链接包、恢复基线以及连接失败时的行为。测试使用 `publish=false`，未访问 Docker Hub。
+[版本 11 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878441363)使用三份已复核的校验记录，关闭 Actions 归档查询后，从临时 OCI 仓库恢复了三个链接包和 84 份基线 ZIP。端口拒绝连接时，`auto` 从 Actions 取得链接包和基线，`hub` 在向 Actions 发起请求前停止。测试使用 `publish=false`，未访问 Docker Hub。
 
 [版本 10 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873033710)以 `publish=false` 和三个 `pinned` 输入运行。关闭 Actions 归档查询后，临时仓库能按固定摘要恢复三个链接包和 84 份基线 ZIP。模拟连接失败时，`auto` 从 Actions 取回链接包和基线，`hub` 停止读取。没有连接 Docker Hub。
 
@@ -481,6 +483,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+`38a91f6` 修改了共享网页存储格式的实现和内核补丁，三个平台都从固定基线重编适配代码。[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877933244)复核的链接包分别为 Windows 277,513,310 字节、Linux 168,187,432 字节、Android 185,898,689 字节。随后 `adf79b5` 只包含测试、升级输入和校验记录方面的变化。三次重链均从 Actions 取回对应构建的链接包，跳过内核编译，重新构建应用并通过平台检查。
+
+| 平台 | 从基线重编 | 命中缓存后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [5 分 13 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876887692) | [1 分 47 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878485236) | 3 分 26 秒 |
+| Linux x64 | [7 分 34 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876877423) | [3 分 51 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878474416) | 3 分 43 秒 |
+| Android arm64 | [4 分 15 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876864717) | [1 分 32 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878464080) | 2 分 43 秒 |
+
+以上均为 `cache_mode=archive` 的单次记录，从首个作业开始计至最后一个实际作业结束，含平台检查和作业间等待。未计初次排队，也未测 Docker Hub 传输时间。
 
 `d5e25a1` 修改共享 Cookie 接口和构建脚本，三个平台都从固定基线重编适配代码。[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872647235)复核的新链接包分别为 277,512,681、168,186,159 和 185,898,596 字节。后续提交 `7890a3f` 只改变了测试、升级验证和校验记录，三端都使用原构建的链接包，跳过内核编译，重新链接应用并通过平台检查。
 

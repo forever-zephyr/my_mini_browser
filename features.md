@@ -104,6 +104,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698)核对了 `38a91f6` 的三端下载、Android 版本 11 的三个文件及存储入口。三端[跨提交重链](README.md#内核缓存实测)均跳过了内核编译，单次用时比从基线重编少 2 分 43 秒至 3 分 43 秒。
 - 2026-12-31　[三端缓存](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878452037)在每个平台检查 79 项文件变化和 6 种恢复情况。共享存储头文件使三端重新编译，Android 通信代码变化保留内核缓存。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878441363)验证了已固定的三份校验记录，未对外发布。
 - 2026-12-31　Android [版本 11](README.md#android-安装版本-11-的网页本地存储)由主进程读写网页存储。[ARM64 测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877265425)在一条连接停顿时合并 80 个键。模拟器已从版本 1 和 10 [覆盖升级](README.md#android-覆盖安装与数据保留)，重启后均能读回改过的中文草稿。
 - 2026-12-31　[三端实测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874453058)覆盖独立校验记录先失效的情况。三端均跳过对应链接包，恢复固定的基线。[跨提交重链](README.md#内核缓存实测)比同一批基线重编少用 2 分 58 秒至 4 分 43 秒。
