@@ -49,6 +49,7 @@ def check_inputs(target):
         "android/AttachmentTransfer.java": False, "android/DavCertificate.java": False,
         "tests/android_ui.py": False, "tests/android_upgrade.py": False, "tests/notices.py": False,
         "tests/kernel_downloads.py": False, "tests/kernel_fingerprint.py": False,
+        "tests/kernel_store.py": False, "tests/kernel_oci_edits.py": False,
         "ci/documents/AndroidManifest.xml": False, "ci/documents/TestDocuments.java": False,
         "ci/documents/build.sh": False,
         "ci/elf-network.sh": True, "core/attachment.hpp": True, "core/cookie_store.inc": True,

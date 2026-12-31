@@ -16,6 +16,7 @@ import kernel_store
 from engine_cache import fingerprint
 from kernel_fingerprint import check_inputs
 from kernel_inputs import CACHE, digest, key, read_lock, verify_all
+from kernel_oci_edits import check_edit_routing
 from kernel_store import registry, restore_archive, transfer
 from kernel_tls import private_registry
 from oci import receipts, verified_kit
@@ -151,6 +152,8 @@ def exercise(target, folder, tag, sha256, row):
     assert ref != receipts.kit_reference(tag, "f"*64 if sha256[0] != "f" else "0"*64)
     expected = {"kernel.zip": "sha256:" + sha256}
     transfer(ref, folder, expected, publish=True)
+    if row:
+        check_edit_routing(target, folder, row)
     shutil.rmtree(folder)
     expect_rejection(lambda: transfer(ref, folder, {"kernel.zip": "sha256:" + "f"*64}))
     assert not folder.exists()
