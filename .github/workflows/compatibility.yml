@@ -165,6 +165,12 @@ jobs:
       - name: Verify 4096 alternating edits in two live browser windows
         if: inputs.suite == 'storage-long'
         run: python tests/windows_ui.py MyMiniBrowser.exe storage-long
+      - name: Build the Windows shared journal overflow fixture
+        if: inputs.suite == 'storage-burst'
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64 || exit /b 1
+          clang-cl /nologo /MT /O1 /std:c++20 /EHsc /utf-8 tests\windows_journal.cpp /Fe:journal.exe advapi32.lib
       - name: Verify a burst of writes across 40 live embedded storage areas
         if: inputs.suite == 'storage-burst'
         run: python tests/windows_ui.py MyMiniBrowser.exe storage-burst

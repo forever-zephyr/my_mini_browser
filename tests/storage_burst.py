@@ -24,7 +24,7 @@ addEventListener("message", e => {
     if (ready.has(i)) return report("error-reload-"+i);
     ready.add(i);
     report("ready-"+ready.size);
-    if (role === "writer" && ready.size === origins.length)
+    if ((role === "writer" || role === "seed") && ready.size === origins.length)
       frames.forEach((frame, j) => frame.contentWindow.postMessage("commit", origins[j]));
   } else if (e.data === "done") {
     if (done.has(i)) return report("error-duplicate-"+i);
@@ -51,12 +51,12 @@ function run() {
     return send(local.length === 2 && local.note === note && local.ack === ack ? "done" : "readback");
   if (local.length) return send("initial");
   session.role = role;
-  const writer = role === "writer";
+  const writer = role === "writer" || role === "seed";
   let seen = false;
   addEventListener("storage", e => {
     if (seen || e.storageArea !== local || session.role !== role) return send("unexpected");
     seen = true;
-    const source = location.origin + (writer ? "/reader" : "/writer");
+    const source = location.origin + (role === "recover" ? "/" : writer ? "/reader" : "/writer");
     if (e.url !== source || e.oldValue !== null) return send("source");
     if (e.key !== (writer ? "ack" : "note") || e.newValue !== (writer ? ack : note))
       return send("event");
@@ -65,7 +65,9 @@ function run() {
     send("done");
   });
   if (writer) addEventListener("message", e => {
-    if (e.source === parent && e.origin === home && e.data === "commit") local.note = note;
+    if (e.source !== parent || e.origin !== home || e.data !== "commit") return;
+    local.note = note;
+    if (role === "seed") send("done");
   });
   send("ready");
 }
@@ -78,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path not in ("/reader", "/writer", "/reopen"):
+        if self.path not in self.server.paths:
             return self.send_error(404)
         self.server.visits.append(self.path)
         self.send_response(200)
@@ -90,12 +92,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scenario(reverse=None):
+def scenario(reverse=None, *, overrun=False):
     with ExitStack() as stack:
         servers = []
         for _ in range(COUNT+1):
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.visits = []
+            server.paths = ["/seed", "/recover", "/reopen"] if overrun else ["/reader", "/writer", "/reopen"]
             servers.append(server)
         root = servers[0]
         home = f"http://localhost:{root.server_port}"
@@ -113,7 +116,7 @@ def scenario(reverse=None):
         try:
             yield home
             for server in servers:
-                assert server.visits == ["/reader", "/writer", "/reopen"], server.visits
+                assert server.visits == server.paths, server.visits
         finally:
             visits = Counter(path for server in servers for path in server.visits)
             print("Embedded burst documents", dict(visits), flush=True)

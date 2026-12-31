@@ -980,6 +980,40 @@ if sys.argv[2:] == ['storage-burst']:
                 burst_load('reopen', 'done')
                 post(main, WM_CLOSE)
                 assert app.wait(timeout=15) == 0
+    # Make real committed files visible to an already loaded reader without
+    # publishing their URLs. Only the missed-journal path can discover them.
+    with page_directory() as temp, scenario(overrun=True) as home:
+        profile = Path(temp)/'MyMiniBrowser'
+        folder = profile/'LocalStorage'
+        with ExitStack() as stack:
+            app, main = launch(stack)
+            wait('seed page', visible_page)
+            burst_load('seed', 'done')
+            wait('all notes committed', lambda: len(list(folder.glob('*.localsto'))) == COUNT)
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
+        records = list(folder.glob('*.localsto'))
+        assert len(records) == COUNT
+        for record in records:
+            record.rename(Path(temp)/record.name)
+        with ExitStack() as stack:
+            app, main = launch(stack)
+            reader = wait('live reader', visible_page)
+            burst_load('recover', 'ready')
+            for record in records:
+                (Path(temp)/record.name).rename(record)
+            assert f'Burst-recover-ready-{COUNT}' in text(main)
+            subprocess.run([Path('journal.exe').resolve(), profile], check=True, timeout=10)
+            burst_heading('recover', 'done')
+            assert visible_page() == reader
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
+        with ExitStack() as stack:
+            app, main = launch(stack)
+            wait('recover readback', visible_page)
+            burst_load('reopen', 'done')
+            post(main, WM_CLOSE)
+            assert app.wait(timeout=15) == 0
     sys.exit(0)
 
 
