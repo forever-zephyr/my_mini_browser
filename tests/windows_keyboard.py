@@ -20,6 +20,11 @@ class Editor(BaseHTTPRequestHandler):
         body = f'''<!doctype html><style>html {{background: rgb{colors[self.path[1:]]}}}</style>
         <input id="draft" autofocus><script>
           const field = document.getElementById('draft');
+          // The second editor handles Ctrl+A itself. A host-side select-all
+          // shortcut would incorrectly bypass the page's cancellation.
+          if (location.pathname === '/two') field.addEventListener('keydown', e => {{
+            if (e.ctrlKey && e.keyCode === 65) e.preventDefault();
+          }});
           const events = ['keydown', 'keypress', 'keyup', 'beforeinput', 'input'];
           const counts = Array(events.length).fill(0);
           function report() {{
@@ -130,13 +135,13 @@ class Keyboard:
         if self.user.SendInput(len(events), events, ct.sizeof(Input)) != len(events):
             raise ct.WinError(ct.get_last_error())
 
-    def press(self, target, key, ctrl=False):
-        keys = ([17] if ctrl else []) + [ord(key) if isinstance(key, str) else key]
+    def press(self, target, key, ctrl=False, shift=False):
+        keys = ([17] if ctrl else []) + ([16] if shift else []) + [ord(key) if isinstance(key, str) else key]
         sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
                     for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
         self.send(target, sequence)
         label = {8: 'Backspace', 9: 'Tab', 13: 'Enter'}.get(key, str(key))
-        print('Win32 input', ('Ctrl+' if ctrl else '') + label, flush=True)
+        print('Win32 input', ('Ctrl+' if ctrl else '') + ('Shift+' if shift else '') + label, flush=True)
 
     def type_text(self, target, text):
         # KEYEVENTF_UNICODE passes UTF-16 code units independently of layout.

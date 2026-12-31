@@ -181,9 +181,7 @@ def windows(ui, exe, folder):
             finally:
                 user.ReleaseDC(control, dc)
         ui.wait('TodoMVC inline editor', editing)
-        keyboard.press(control, 35)  # End
-        for _ in SECOND:
-            keyboard.press(control, 8)
+        keyboard.press(control, 'A', ctrl=True)
         keyboard.type_text(control, RENAMED)
         keyboard.press(control, 13)
 

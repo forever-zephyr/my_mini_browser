@@ -528,6 +528,8 @@ if sys.argv[2:] == ['keyboard']:
             wait('first draft', lambda: current() == first and 'Editor-one-[a中]' in text(main))
             focused(first, 'first editor after Ctrl+Tab')
             type_in(first, 'one', 'C', 'a中c')
+            keyboard.press(first, 37, shift=True)  # Shift+Left
+            type_in(first, 'one', 'X', 'a中x')
             # Check selection in a ready web editor independently of the
             # asynchronous switch from a TodoMVC label to its edit field.
             keyboard.press(first, 'A', ctrl=True)
@@ -538,7 +540,9 @@ if sys.argv[2:] == ['keyboard']:
             focused(second, 'second editor after Ctrl+W')
             assert kernel.WaitForSingleObject(first_process, 5000) == 0
             restore(second, 'editor')
+            keyboard.press(second, 'A', ctrl=True)  # Cancelled by the second page.
             type_in(second, 'two', 'D', 'bd')
+            print('Win32 selection, modifier release and page cancellation verified', flush=True)
             keyboard.press(second, 'L', ctrl=True)
             focused(field, 'selected URL')
             assert send(field, 0xB0, 0, wt.DWORD()) == len(text(field)) << 16  # EM_GETSEL
