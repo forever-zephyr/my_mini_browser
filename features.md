@@ -104,6 +104,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661)核对了 `9403ab0` 的三端程序和 Android 版本 12 的三个包内文件。[后续重链](README.md#内核缓存实测)均跳过内核编译，单次用时分别减少 2 分 24 秒、4 分 5 秒和 3 分 25 秒。
 - 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900546458)修复 40 个嵌入来源同时保存只收到 32 份回执的问题，另验证日志溢出补读。[Android 版本 12](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900578003)通过同一组双向编辑及重开。[三端缓存复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52901407657)各检查了 87 项文件改动。
 - 2026-12-31　[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898143809)通过三端共 9 项源码变动与缓存选择检查，发布已跳过。[真实工具链验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898155807)每端核对 83 项文件改动和 6 种下载情况。
 - 2026-12-31　Android 版本 11 在[双标签长测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895579351)中完成 4,096 次交替编辑。[四个标签同时写入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52895924264)核对了 512 次主进程保存和 1,536 次跨页更新。两次强制停止后都能在新会话读回最终结果。[内核复用检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896113384)在每个平台通过了 81 项文件变化检查。

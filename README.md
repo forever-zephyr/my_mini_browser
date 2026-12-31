@@ -36,6 +36,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,072,608 | `3aa610c27b2781da0969f128ebaa11033ea76746ff560ebc86039d13df3dce8c` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `d3907ee55212e32bce4c620e95ab03450ace01bee268520c656bb957f5cc880e` |
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661)核对了 `9403ab0` 的下载链接、ZIP 和程序摘要，以及 Android 安装版本 12 的清单、DEX 和 ARM64 库。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902402661/artifacts/18304247178)可查阅 76 份编译清单、118 份文本和 41 份去重的文件头声明。[摘要、有效期和覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)另列。
+
 #### 当前开发包的浏览和存储回归
 
 `9403ab0` 修复了[多个嵌入页同时保存草稿](#嵌入页跨标签更新)时可能遗漏更新的问题。Windows 和 Android 各用 40 个不同来源的组件验证双向写入和重开。Android 安装版本 12 还通过了[双页公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900594693)和[四页同时编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900621396)。后者核对 512 次主进程保存和 1,536 次跨页更新，强制停止后能读回四份最终草稿。
@@ -511,6 +513,14 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 `9403ab0` 修改了 [core/site_updates.hpp](core/site_updates.hpp) 和 [ci/site-data.inc](ci/site-data.inc)，三端都从固定基线重编。[按运行号复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900998208)后，将新链接包的指纹、基线与摘要保存在 [ci/inputs/](ci/inputs/)。[按固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52901397142)验证了临时仓库里的三个链接包和 84 份基线，断连后 `auto` 从 Actions 恢复。两次都跳过了 Docker Hub 发布。
 
 [各平台真实工具链验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52901407657)各通过 87 项文件变化检查、10 项预检和 6 项下载测试。修改 Windows 窗口代码或测试用例仍可复用链接包，修改共享通知头文件会使三端指纹改变。Windows 复用 291 个文件，Linux 和 Android 各复用 226 个。这批链接包预计在北京时间 2027-01-14 12:20 到期。
+
+提交 `4d542c8` 的三次构建均从 Actions 复用了 `9403ab0` 对应的链接包，跳过内核编译，重新链接应用并通过平台检查。下表按首个实际作业开始至最后一个实际作业结束计算，每项各计一次，含作业间等待。均使用 `cache_mode=archive`，发布作业已跳过。
+
+| 平台 | 从基线重编 | 命中缓存后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [4 分 50 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52899854370) | [2 分 26 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902544604) | 2 分 24 秒 |
+| Linux x64 | [8 分 33 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52899824246) | [4 分 28 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902554124) | 4 分 5 秒 |
+| Android arm64 | [5 分 15 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52899842745) | [1 分 50 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52902565702) | 3 分 25 秒 |
 
 `38a91f6` 修改了共享网页存储格式的实现和内核补丁，三个平台都从固定基线重编适配代码。[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52877933244)复核的链接包分别为 Windows 277,513,310 字节、Linux 168,187,432 字节、Android 185,898,689 字节。随后 `adf79b5` 只包含测试、升级输入和校验记录方面的变化。三次重链均从 Actions 取回对应构建的链接包，跳过内核编译，重新构建应用并通过平台检查。
 
