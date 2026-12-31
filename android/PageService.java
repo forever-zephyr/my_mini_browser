@@ -14,7 +14,7 @@ public class PageService extends Service {
     public static final class Fourth extends PageService {}
     static final int DELETE_CODE_POINTS=18, PINCH=19;
     static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26, RETRY_STORAGE=27;
-    static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=19;
+    static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=21;
     static final int SET_SELECTION=30, SELECT_ALL=31;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));

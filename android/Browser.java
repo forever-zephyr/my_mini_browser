@@ -353,6 +353,11 @@ public final class Browser extends Activity {
         if (!tab.download.isEmpty()) offerDownload(tab);
         if (tab.formRequest>0 && tab.answeredForm!=tab.formRequest) confirmForm(tab);
         if (tab.uploadRequest>0 && tab.answeredUpload!=tab.uploadRequest) pickFiles(tab);
+        if (!tab.linkTarget.isEmpty()) {
+            if (!visible || !hasWindowFocus() || address.hasFocus() || formDialog!=null ||
+                    leaveDialog!=null || downloadDialog!=null || uploadDialog!=null) tab.linkTarget="";
+            else if (!pages.follow(tab)) notice("最多同时打开 4 个标签页");
+        }
     }
     private void pickFiles(Pages.Tab tab) {
         Pages.Selection request=pages.new Selection(tab);

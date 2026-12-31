@@ -22,6 +22,8 @@ extern "C" void mmbEdit(mbWebView, int, int, int, const char*);
 extern "C" void mmbScroll(mbWebView, int, int, int, bool);
 extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
+extern "C" int mmbTakeTabLink(char*,size_t);
+extern "C" void mmbLoadCrossSiteLink(mbWebView,const char*);
 extern "C" void mmbPageTrust(const void*,size_t);
 using HeapReport = void (*)(bool, bool, size_t, size_t, size_t, size_t, int64_t);
 extern "C" void mmbTrimHiddenHeap(mbWebView, bool, HeapReport);
@@ -162,7 +164,11 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
             mbResize(view,x,y);
         }
         break;
-    case 1: beginNavigation(text); mbLoadURL(view, text.c_str()); break;
+    case 1:
+        beginNavigation(text);
+        if (value==2) mmbLoadCrossSiteLink(view,text.c_str());
+        else mbLoadURL(view,text.c_str());
+        break;
     case 2: {
         {
             std::lock_guard guard(metadata);
@@ -312,14 +318,16 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     char site[512]{};
     bool multiple=false;
     const int upload=mmbPendingFiles(site,sizeof(site),&multiple);
-    if (!dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request &&
+    char target[8193];
+    const int link=mmbTakeTabLink(target,sizeof(target));
+    if (!link && !dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request &&
         page.uploadRequest==upload) return nullptr;
     page.uploadRequest=upload;
     page.formRequest=request;
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(13+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(15+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
@@ -339,6 +347,8 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     };
     for (const auto* value:fields) put(*value);
     for (size_t i=1;i<page.editor.size();++i) put(std::to_string(page.editor[i]));
+    put(std::to_string(link));
+    put(link?target:"");
     for (auto it=visits.rbegin();it!=visits.rend();++it) put(*it);
     visits.clear();
     return out;

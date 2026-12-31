@@ -75,6 +75,10 @@ def verify_network(path):
             if not any(f" {entry} " in line and "boundary-20.obj" in line for line in table):
                 sys.exit(f"Missing file input entry {entry}")
         print("Native file picker from boundary-20.obj:", path, flush=True)
+        if not any(" mmbTakeTabLink " in line and "boundary-21.obj" in line for line in table):
+            sys.exit(f"Missing GUI tab link bridge in {path}")
+        if not any(" mmbLoadCrossSiteLink " in line and "boundary-1.obj" in line for line in table):
+            sys.exit(f"Missing cross-site link loader in {path}")
         if not any(" mmbPageTrust " in line and "boundary-3.obj" in line for line in table):
             sys.exit("Missing page CA bundle transfer")
         print("Page CA bundle from boundary-3.obj:", path, flush=True)
@@ -94,7 +98,7 @@ def verify_network(path):
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(21)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(22)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")

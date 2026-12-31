@@ -10,13 +10,14 @@ from windows_keyboard import prepare_keyboard
 from site_data import prepare_keys
 from cookie_adapter import prepare_context
 from file_picker import prepare as prepare_picker
+from auxiliary_links import prepare as prepare_links
 
 verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
 prepare_keyboard(root)
 for index, name in enumerate((*prepare_browser_sources(root), prepare_menu(root), prepare_keys(root),
-                              *prepare_context(root), prepare_picker(root))):
+                              *prepare_context(root), prepare_picker(root), prepare_links(root))):
     project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"
     obj = compile_file(("miniblink108/" + project, Path(name)))
     if not obj:

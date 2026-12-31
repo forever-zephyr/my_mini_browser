@@ -161,7 +161,7 @@ void labelTab(DesktopTab* tab) {
     }
 }
 bool allowLeave(const wchar_t* action,bool exitAll=false);
-void visit(std::string url,const wchar_t* action=L"访问");
+void visit(std::string url,const wchar_t* action=L"访问",LONG linkKind=0);
 
 int px(int n) { return MulDiv(n, dpi, 96); }
 std::wstring wide(const char* value) {
@@ -260,7 +260,7 @@ bool ensurePage() {
     layout();
     return true;
 }
-void visit(std::string url,const wchar_t* action) {
+void visit(std::string url,const wchar_t* action,LONG linkKind) {
     if (url.empty()) return;
     if (!allowLeave(action)) {
         if (selected && !editingAddress) reflectNavigation();
@@ -274,7 +274,7 @@ void visit(std::string url,const wchar_t* action) {
     if (GetForegroundWindow()==window) SetFocus(window);
     selected->nav.begin(url);
     reflectNavigation();
-    selected->worker.send(ipc::Op::load,url);
+    selected->worker.send(ipc::Op::load,url,linkKind);
 }
 void changed(DesktopTab* tab,const char* url,bool back,bool forward) {
     cancelUpload(tab);

@@ -1,6 +1,8 @@
 // MiniBlink is loaded and run only in a page process. The UI subclasses the
 // real web control here so mouse, keyboard and IME stay on its owning thread.
 extern "C" void mmbPageTrust(const void*,size_t);
+extern "C" int mmbTakeTabLink(char*,size_t);
+extern "C" void mmbLoadCrossSiteLink(mbWebView,const char*);
 namespace renderer {
 ipc::Channel* channel;
 mbWebView view;
@@ -57,6 +59,9 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
     const int picker=mmbPendingFiles(origin,sizeof(origin),&multiple);
     if (picker && picker!=shownPicker) notify(multiple?ipc::Op::pickMany:ipc::Op::pick,origin,picker);
     shownPicker=picker;
+    char target[8193];
+    if (const int kind=mmbTakeTabLink(target,sizeof(target)))
+        notify(ipc::Op::tabLink,target,kind);
     auto update=mini::sites::take();
     if (!update.empty()) notify(ipc::Op::storage,update);
     LONG size=ipc::read(channel->extent);
@@ -89,7 +94,10 @@ void CALLBACK pump(HWND,UINT,UINT_PTR,DWORD) {
                 mmbAnswerForm(pending,p.argument>0);
             break;
         case ipc::Op::load:
-            if (!value.empty() && value==mini::address(value)) mbLoadURL(view,value.c_str());
+            if (!value.empty() && value==mini::address(value)) {
+                if (p.argument==2) mmbLoadCrossSiteLink(view,value.c_str());
+                else mbLoadURL(view,value.c_str());
+            }
             break;
         case ipc::Op::html: mbLoadHtmlWithBaseUrl(view,value.c_str(),"about:blank"); break;
         case ipc::Op::back: mbGoBack(view); break;

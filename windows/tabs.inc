@@ -231,6 +231,15 @@ void pollPages() {
                 if (checking) std::fprintf(stderr,"Renderer %lu owns the web control\n",GetProcessId(worker.process));
                 break;
             }
+            case ipc::Op::tabLink:
+                if (tab!=selected || !worker.ready || confirmingLeave || editingAddress ||
+                    !IsWindowEnabled(window) || IsIconic(window) || GetForegroundWindow()!=window ||
+                    tab->nav.loading || !tab->nav.error.empty() || tab->nav.current.empty() ||
+                    (p.argument!=1 && p.argument!=2) || data.empty() || data!=mini::address(data)) break;
+                if (tabs.size()>=8) report("最多同时打开 8 个标签页");
+                else if (createTab()) visit(std::move(data),L"访问",p.argument);
+                else report("无法新建标签页");
+                return; // createTab can invalidate the tabs iterator.
             case ipc::Op::addressKey: case ipc::Op::newTabKey:
             case ipc::Op::closeTabKey: case ipc::Op::nextTabKey:
                 if (tab==selected && worker.ready && GetForegroundWindow()==window &&

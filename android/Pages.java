@@ -75,6 +75,8 @@ final class Pages {
         final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
         final Set<String> storageTopics=new HashSet<>();
         String title="",url="",error="",pending;
+        int pendingKind, linkKind;
+        String linkTarget="";
         long navigationRevision;
         int flags=4;
         EditorState editor=EditorState.NONE;
@@ -100,6 +102,7 @@ final class Pages {
             id=first.id;
             secondAttempt=true;
             pending=url=first.pending;
+            pendingKind=first.pendingKind;
         }
         void bind() {
             ui.postDelayed(timeout,45000);
@@ -247,6 +250,7 @@ final class Pages {
             return send(msg);
         }
         void visibility(boolean shown) {
+            if (!shown) linkTarget="";
             if (ready) send(Message.obtain(null,VISIBILITY,shown?1:0,0));
         }
         void attach() {
@@ -280,14 +284,18 @@ final class Pages {
                 if (dead) return true;
                 if (pending.isEmpty()) {
                     if (command(10,0,0,0,null)) ui.postDelayed(timeout,30000);
-                } else command(1,0,0,0,pending.getBytes(UTF_8));
+                } else command(1,0,0,pendingKind,pending.getBytes(UTF_8));
                 pending=null;
+                pendingKind=0;
                 return true;
             }
             title=values[0];
             // The service includes fresh history entries even if a page
             // navigates away and returns to the same URL between updates.
-            if (values.length>STATE_FIELDS || !url.equals(values[1])) ++navigationRevision;
+            if (values.length>STATE_FIELDS || !url.equals(values[1])) {
+                ++navigationRevision;
+                linkTarget="";
+            }
             url=values[1];
             if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
@@ -304,6 +312,10 @@ final class Pages {
             uploadRequest=Integer.parseInt(values[11]);
             uploadOrigin=values[12];
             multiple="1".equals(values[13]);
+            if (this==selected && visible && !values[20].isEmpty()) {
+                linkKind=Integer.parseInt(values[19]);
+                linkTarget=values[20];
+            }
             if (reading!=null && reading.request.tab==this && !reading.request.current()) cancelRead();
             if (uploadRequest>0 && answeredUpload!=uploadRequest &&
                     (this!=selected || !visible || uploadOrigin.isEmpty() || !uploadOrigin.equals(origin(url))))
@@ -374,11 +386,22 @@ final class Pages {
             next.attach();
         }
     }
-    private boolean add(String url) {
+    boolean follow(Tab source) {
+        String target=source.linkTarget;
+        source.linkTarget="";
+        if (!visible || source!=selected || !source.ready || source.dead || source.url.isEmpty() ||
+            !source.error.isEmpty() || (source.flags&4)!=0 || (source.linkKind!=1 && source.linkKind!=2) ||
+            target.isEmpty() || !target.equals(new String(Browser.address(target.getBytes(UTF_8)),UTF_8)))
+            return true;
+        return add(target,source.linkKind);
+    }
+    private boolean add(String url) { return add(url,0); }
+    private boolean add(String url,int kind) {
         boolean[] used=new boolean[slots.length];
         for (Tab tab:tabs) used[tab.slot]=true;
         for (int i=0;i<slots.length;i++) if (!used[i]) {
             Tab tab=new Tab(i,url);
+            tab.pendingKind=kind;
             tabs.add(tab);
             select(tab);
             tab.bind();
@@ -430,7 +453,8 @@ final class Pages {
                 return true;
             }
             ++tab.navigationRevision;
-            if (!tab.ready) { tab.pending=tab.url=url; dirty=true; return true; }
+            tab.linkTarget="";
+            if (!tab.ready) { tab.pending=tab.url=url; tab.pendingKind=0; dirty=true; return true; }
             ui.removeCallbacks(tab.timeout);
             tab.url=url;
         }

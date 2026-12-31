@@ -18,6 +18,8 @@ def services(root, target, units, changed, patch, *, gui):
     if gui:
         from file_picker import prepare as prepare_picker
         changed.add(prepare_picker(root))
+        from auxiliary_links import prepare as prepare_links
+        changed.add(prepare_links(root))
     base = "base/allocator/partition_allocator/src/partition_alloc/partition_alloc_base/"
     for src in ("rand_util_posix.cc", "files/file_util_posix.cc", "posix/safe_strerror.cc", "log_message.cc",
                 "logging.cc", "strings/cstring_builder.cc", "strings/safe_sprintf_allocator.cc",
