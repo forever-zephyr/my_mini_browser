@@ -118,7 +118,7 @@ def check_recovery(target, row):
         # Same tag suffix, wrong full SHA-256. No file may be extracted.
         save(dict(row, sha256=different(row["sha256"])))
         expect_rejection(lambda: engine_cache.load_kit(target, tag, "hub"))
-        with (patch.object(engine_cache, "find_receipt", return_value=None) as lookup,
+        with (patch.object(engine_cache, "matching_receipts", return_value=[]) as lookup,
               redirect_stdout(StringIO()) as messages):
             assert not engine_cache.load_kit(target, tag, "auto")
             lookup.assert_called_once_with(target, tag)
@@ -129,7 +129,7 @@ def check_recovery(target, row):
         with patch.dict(os.environ, DOCKERHUB_TOKEN=""):
             expect_rejection(lambda: verify_backup(target))
         assert receipts.pinned_receipt(target, different(tag)) is None
-        with patch.object(engine_cache, "find_receipt", return_value=None):
+        with patch.object(engine_cache, "matching_receipts", return_value=[]):
             assert not engine_cache.load_kit(target, tag, "archive")
         assert engine_cache.load_kit(target, tag, "auto")
         assert list(engine_cache.files(target))

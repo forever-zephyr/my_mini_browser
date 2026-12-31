@@ -52,11 +52,11 @@ def check_edit_routing(target, folder, row):
                 output = root / "selection.txt"
                 # Only the result of the Actions receipt lookup is simulated.
                 # No Actions ZIP or original source fallback is permitted.
-                record = fixture if scenario == "discovered" else None
+                records = [fixture] if scenario == "discovered" else []
                 with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
                       patch.object(receipts, "LOCKS", locks),
                       patch.object(engine_cache, "toolchain", return_value=tools),
-                      patch.object(engine_cache, "find_receipt", return_value=record) as lookup,
+                      patch.object(engine_cache, "matching_receipts", return_value=records) as lookup,
                       patch.object(engine_cache, "api", side_effect=AssertionError("Unexpected Actions kit")),
                       patch.object(kernel_store, "api", side_effect=AssertionError("Unexpected Actions archive")),
                       patch.object(kernel_store, "fetch", side_effect=AssertionError("Unexpected source fallback")),

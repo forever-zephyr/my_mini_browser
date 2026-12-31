@@ -114,16 +114,22 @@ def download(item, member):
             z.extractall(member.parent)
 
 
-def find_receipt(target, tag):
+def matching_receipts(target, tag):
+    """Offer the first valid receipt for OCI, then runs still holding a ZIP."""
     workflow = "kernel" if target == "windows" else "relink"
     name = "receipt-" + tag
-    for item in api("artifacts?name=" + name + "&per_page=100")["artifacts"]:
+    items = api("artifacts?name=" + name + "&per_page=100")["artifacts"]
+    retained = None
+    for index, item in enumerate(items):
         if item["name"] != name or item["expired"]:
             continue
-        run = api("runs/" + str(item["workflow_run"]["id"]))
+        run_id = item["workflow_run"]["id"]
+        if retained is not None and run_id not in retained:
+            continue
+        run = api("runs/" + str(run_id))
         if (run["path"] != f".github/workflows/{workflow}.yml" or run["event"] != "workflow_dispatch" or
                 run["head_branch"] != "main" or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
-                or run["conclusion"] != "success"):
+                or run["id"] != run_id or run["status"] != "completed" or run["conclusion"] != "success"):
             continue
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / RECEIPT.name
@@ -132,8 +138,12 @@ def find_receipt(target, tag):
         if (row["tag"] != tag or row["baseline"] != key(target) or row["commit"] != run["head_sha"]
                 or row["run"] != str(run["id"]) or not re.fullmatch("[a-f0-9]{64}", row["sha256"])):
             raise ValueError("Inconsistent link input receipt")
-        return row
-    return None
+        yield row
+        # Reached only when the caller could not use this run. Receipts last
+        # much longer than kits. Avoid fetching every obsolete run and ZIP.
+        if retained is None and index + 1 < len(items):
+            kits = api("artifacts?name=" + tag + "&per_page=100")["artifacts"]
+            retained = {kit["workflow_run"]["id"] for kit in kits if kit["name"] == tag and not kit["expired"]}
 
 
 def pull_kit(receipt, directory, source):
@@ -161,19 +171,26 @@ def load_kit(target, tag, source):
             print("Using repository-pinned receipt", pinned["run"], flush=True)
             receipt = pinned
         else:
-            receipt = find_receipt(target, tag)
-            if not receipt:
+            for receipt in matching_receipts(target, tag):
+                if use_hub and (not pinned or pinned["sha256"] != receipt["sha256"]):
+                    if pull_kit(receipt, directory, source):
+                        break
+                if source == "hub":
+                    raise FileNotFoundError("No private OCI link inputs")
+                # Once on the Actions fallback, do not retry an unavailable
+                # registry for every historical build of the same inputs.
+                use_hub = False
+                items = api("runs/" + receipt["run"] + "/artifacts?per_page=100")["artifacts"]
+                candidates = [v for v in items if v["name"] == tag and not v["expired"]]
+                if not candidates:
+                    print("No retained link ZIP for build", receipt["run"], flush=True)
+                    continue
+                if len(candidates) != 1 or str(candidates[0]["workflow_run"]["id"]) != receipt["run"]:
+                    raise ValueError("Inconsistent link input artifacts")
+                download(candidates[0], path)
+                break
+            else:
                 return False
-            if use_hub and (not pinned or pinned["sha256"] != receipt["sha256"]):
-                pull_kit(receipt, directory, source)
-        if not path.exists():
-            if source == "hub":
-                raise FileNotFoundError("No private OCI link inputs")
-            items = api("runs/" + receipt["run"] + "/artifacts?per_page=100")["artifacts"]
-            candidates = [v for v in items if v["name"] == tag and not v["expired"]]
-            if not candidates:
-                return False
-            download(candidates[0], path)
         if digest(path) != receipt["sha256"]:
             raise ValueError("Link inputs failed the independent receipt check")
         # The whole ZIP is authenticated before extraction.

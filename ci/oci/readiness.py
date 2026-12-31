@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine_cache import find_receipt, fingerprint, toolchain
+from engine_cache import fingerprint, matching_receipts, toolchain
 from kernel_inputs import api, key
 from kernel_store import find_archive
 from oci.receipts import read_pin
@@ -59,8 +59,14 @@ def describe(item):
 def report(target):
     tag = fingerprint(target, toolchain(target))
     pin = read_pin(target)
-    current = find_receipt(target, tag)
-    pair = retained_pair(target, current)
+    current, pair = None, (None, None)
+    for row in matching_receipts(target, tag):
+        candidate = retained_pair(target, row)
+        # If every ZIP is missing, still show the first receipt's expiry.
+        if current is None or all(candidate):
+            current, pair = row, candidate
+        if all(candidate):
+            break
     reviewed = pair if pin == current else retained_pair(target, pin)
     archive = find_archive(target)
     matches = pin and pin["tag"] == tag

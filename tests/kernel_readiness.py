@@ -87,15 +87,18 @@ class Readiness(unittest.TestCase):
                     head_branch="main", head_repository=dict(full_name="test/repo"),
                     event="workflow_dispatch", status="completed", conclusion="success")
 
-    def report(self, changed=False, wrong=False):
+    def report(self, changed=False, wrong=False, older=False):
         def receipt(target, run, commit, tag, items):
             return self.latest if wrong or run == "42" else self.pin
         tag = self.tag[:-1] + "f" if changed else self.tag
+        rows = [] if changed else [self.latest]
+        if older:
+            rows.append(self.pin)
         with (patch.dict(os.environ, GITHUB_REPOSITORY="test/repo"),
               patch.object(readiness, "toolchain", return_value={}),
               patch.object(readiness, "fingerprint", return_value=tag),
               patch.object(readiness, "read_pin", return_value=self.pin),
-              patch.object(readiness, "find_receipt", return_value=None if changed else self.latest),
+              patch.object(readiness, "matching_receipts", return_value=rows),
               patch.object(readiness, "find_archive", return_value=self.archive),
               patch.object(readiness, "api", side_effect=self.api),
               patch.object(readiness, "read_build_receipt", side_effect=receipt)):
@@ -148,6 +151,19 @@ class Readiness(unittest.TestCase):
         self.assertIn("No matching kit", report)
         self.assertIn("`pinned` · incomplete", report)
         self.assertIn("Restore the baseline archive", report)
+
+    def test_earlier_retained_pair_survives_latest_kit_loss(self):
+        self.expired.add(("42", self.tag))
+        self.archive = None
+        report = self.report(older=True)
+        self.assertIn("Reuse the matching link kit", report)
+        self.assertIn("Current fingerprint · link kit | [41]", report)
+        self.assertIn("Current fingerprint · receipt | [41]", report)
+        self.expired.add(("41", "receipt-" + self.tag))
+        report = self.report(older=True)
+        self.assertIn("No matching kit", report)
+        self.assertIn("Current fingerprint · receipt | [42]", report)
+        self.assertIn("Current fingerprint · link kit | Unavailable", report)
 
     def test_expired_review_receipt_does_not_block_current_build(self):
         self.expired.add(("41", "receipt-" + self.tag))
