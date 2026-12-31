@@ -8,7 +8,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
-- **Android 配置和证书读取 · in progress**　安装版本 24 在[单独的线程和授权服务](android/Browser.java)读取配置或 WebDAV CA。支持取消和 30 秒超时。与网页上传共用[文档读取器](android/UploadSelection.java)，核对声明长度和传输状态。[独立文档服务回归](tests/android_settings_read.py)检查截断、取消、超时和重试。真机仍待验证。
+- **Android 配置和证书读取 · implemented**　安装版本 24 在[单独的线程和授权服务](android/Browser.java)读取配置或 WebDAV CA。支持取消和 30 秒超时。与网页上传共用[文档读取器](android/UploadSelection.java)，核对声明长度和传输状态。[Android 14 模拟器](README.md#android-配置和证书读取)已验证截断、取消、超时、屏幕旋转后丢弃迟到的结果、重试和附件传输期间的证书读取。真机仍待验证。
 
 - **Windows 停止加载 · implemented**　[工具栏和 Esc](README.md#windows-停止加载)可在 HTTP(S) 主文档响应前中止当前标签的访问。页面进程按请求编号取消连接，保留原页和草稿。[回环测试](tests/windows_stop.py)覆盖重定向、双标签、主窗口和网页快捷键、重访，以及按下停止后先收到响应的情况。暂不停止后续子资源。
 
@@ -34,7 +34,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
 - **Android 网页证书 · implemented**　版本 8 的[主进程](android/Browser.java)启动时只读取系统 CA，向每个页面服务传递只读共享内存描述符。HTTPS、WSS 和默认 WebDAV 共用这份证书，单次选择的 CA 只交给对应同步操作。[双页测试](README.md#android-安装版本-8-的网页证书)检查两个真实网站、页面进程和旧文件名。各进程仍共享应用 UID 和文件权限。
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975901379)和[版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975883969)覆盖安装版本 23，验证清除旧证书和中断导出的临时文件，保留主页、缩放、书签、持久偏好和网页草稿。两轮导出配置后均未遗留授权，各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997087220)和[版本 23](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997066278)分别升级到版本 24。每轮用同一临时证书重签两个副本，核对 8 次请求。旧证书和中断导出的临时文件已清除，主页、缩放、书签、持久偏好和网页草稿保留。旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。导出配置后均未遗留授权。系统拒绝了签名不同的原包和降级安装。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
@@ -120,6 +120,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2027-01-01　[三端归档验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997902759)每端通过 15 项预检、123 项文件改动和 9 种下载情形。更改时间戳不影响指纹，等长修改共享头文件并恢复时间戳会使三端改用基线。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997920854)通过 30 项选择检查，未连接 Docker Hub。
+- 2027-01-01　Android 版本 24 通过[配置读取与附件并发](README.md#android-配置和证书读取)、[WebDAV 同步](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995407659)、[八项基础回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995497536)和[两条升级路径](README.md#android-覆盖安装与数据保留)。[三端开发包复核](DEPENDENCIES.md#三端开发构建的复核材料)已核对当前 APK 的升级目标和三个成员。
 - 2027-01-01　[版本 23 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52994284345)复现截断配置被导入和关闭表单后证书管道仍在等待的问题。[版本 24](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995063581)复用原内核，通过宿主、ARM64 组件和[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995465217)检查。
 - 2026-12-31　[Android 安装版本 23](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991380378)通过模拟器 WebDAV 复测。系统选择器逐份读取已校验的样本，拒绝与预览后均未保留授权。Apache 返回 201、204、412、200，重启读回书签和 90% 缩放。真机仍待验证。
 - 2026-12-31　[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52992181034)通过三端共 27 项选择验证。新增只换编译器标识时取回基线、固定记录与当前指纹不符时查找匹配包两项。[真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991394883)每端通过 14 项预检、122 项文件改动和 8 种下载情形。未向 Docker Hub 发布。
