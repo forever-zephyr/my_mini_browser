@@ -12,7 +12,7 @@ import struct
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from android_crashes import native_reports
+from android_crashes import describe_faults, native_reports
 from android_install import install_development, prepare_profile_checks
 import webapp
 import viewport
@@ -3200,6 +3200,12 @@ finally:
         if report:
             print('::warning::Native browser crash recorded on the disposable emulator')
             print(*report, sep='\n', flush=True)
+            if any('fault addr 0x' in line for line in report):
+                try:
+                    prepare_profile_checks(adb)
+                    describe_faults(adb, report)
+                except (OSError, subprocess.SubprocessError, RuntimeError, ValueError):
+                    print('Emulator fault region unavailable', flush=True)
     except (OSError, subprocess.SubprocessError):
         print('Native crash log unavailable', flush=True)
     mappings = adb('reverse', '--list', check=False)
