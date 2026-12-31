@@ -208,6 +208,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         break;
     }
     case 32: case 33: case 34: case 35:
+    case 36: case 37: case 38: case 39:
         if (!detached) mmbEdit(view,kind,x,y,text.c_str());
         break;
     case 7: case 11: case 12: case 13: case 18: case 30: case 31:
@@ -250,7 +251,7 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
 }
 // Only a requested selection leaves Blink. Consume the reply once in status().
 extern "C" void mmbClipboardText(int request,int start,const char* text,size_t length) {
-    if (request<=0 || start<0 || !length || length>65536) return;
+    if (request<=0 || start<0 || length>65536) return;
     std::lock_guard guard(metadata);
     page.copyRequest=request;
     page.copyStart=start;
@@ -314,9 +315,9 @@ API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint
     }
     if ((kind == 13 || kind == 18) && (x<0 || y<0 || x>262144 || y>262144)) return false;
     if (kind == 30 && (x<0 || y<x)) return false;
-    if (kind>=32 && kind<=35) {
+    if (kind>=32 && kind<=39) {
         if (x<=0 || y<0) return false;
-        if (kind>=34) {
+        if (kind==34 || kind==35 || kind==38 || kind==39) {
             url=from(env,text,65536);
             if (url.empty()) return false;
         }

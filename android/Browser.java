@@ -544,7 +544,7 @@ public final class Browser extends Activity {
         private Pages.EditorState state=Pages.EditorState.NONE;
         private InputConnection editor;
         private int batchDepth;
-        private int pendingCopy;
+        private int pendingCopy,pasteAfterCopy;
         private long copyDeadline;
         private boolean cutting;
         long lastTap=-10000;
@@ -763,23 +763,39 @@ public final class Browser extends Activity {
             cutText.setAlpha(selection?1f:.4f);
         }
         void resetEditing() {
-            pendingCopy=0;
+            pendingCopy=pasteAfterCopy=0;
             showEditing(false);
         }
         boolean contextAction(int id) {
+            if (id==android.R.id.selectAll) return edit(PageService.SELECT_ALL);
+            if (id==android.R.id.copy) return edit(PageService.COPY_TEXT);
+            if (id==android.R.id.cut) return edit(PageService.CUT_TEXT);
+            if (id==android.R.id.paste || id==android.R.id.pasteAsPlainText) return edit(PageService.PASTE_TEXT);
+            return false;
+        }
+        private boolean edit(int op) {
             if (!editable()) return false;
-            pendingCopy=0;
-            if (id==android.R.id.selectAll)
-                return command(PageService.SELECT_ALL,0,0,0,null);
-            if (id==android.R.id.copy || id==android.R.id.cut) {
+            // The IME can deliver Ctrl+X and Ctrl+V in the same batch.
+            // Never read the old system clip while awaiting the selection.
+            if ((op==PageService.CTRL_PASTE || op==PageService.CTRL_SHIFT_PASTE) &&
+                    pendingCopy!=0 && SystemClock.uptimeMillis()<=copyDeadline) {
+                pasteAfterCopy=op;
+                return true;
+            }
+            pendingCopy=pasteAfterCopy=0;
+            if (op==PageService.SELECT_ALL) return command(op,0,0,0,null);
+            if (op==PageService.COPY_TEXT || op==PageService.CUT_TEXT ||
+                    op==PageService.CTRL_COPY || op==PageService.CTRL_CUT) {
                 if (state.mode==2) return false;
-                cutting=id==android.R.id.cut;
+                cutting=op==PageService.CUT_TEXT || op==PageService.CTRL_CUT;
                 if (++pages.clipboardSequence<=0) pages.clipboardSequence=1;
+                if (!command(op,state.node,pages.clipboardSequence,0,null)) return false;
                 pendingCopy=pages.clipboardSequence;
                 copyDeadline=SystemClock.uptimeMillis()+3000;
-                return command(cutting?PageService.CUT_TEXT:PageService.COPY_TEXT,state.node,pendingCopy,0,null);
+                return true;
             }
-            if (id!=android.R.id.paste && id!=android.R.id.pasteAsPlainText) return false;
+            if (op!=PageService.PASTE_TEXT && op!=PageService.CTRL_PASTE && op!=PageService.CTRL_SHIFT_PASTE)
+                return false;
             try {
                 ClipData data=getSystemService(ClipboardManager.class).getPrimaryClip();
                 // Never resolve a URI, launch an Intent or interpret HTML.
@@ -790,7 +806,7 @@ public final class Browser extends Activity {
                 byte[] text=utf(value);
                 if (text.length>65536) { notice("粘贴内容超过 64 KiB"); return false; }
                 if (value.indexOf(0)>=0 || !value.equals(new String(text,UTF_8))) return false;
-                return command(PageService.PASTE_TEXT,state.node,0,0,text);
+                return command(op,state.node,0,0,text);
             } catch (RuntimeException unavailable) {
                 notice("无法读取剪贴板");
                 return false;
@@ -802,7 +818,8 @@ public final class Browser extends Activity {
             tab.copyRequest=0;
             tab.copied="";
             if (request!=pendingCopy) return;
-            pendingCopy=0;
+            int queued=pasteAfterCopy;
+            pendingCopy=pasteAfterCopy=0;
             if (!editable() || state.mode==2 || SystemClock.uptimeMillis()>copyDeadline ||
                     tab.id!=activeTab || value.isEmpty() || utf(value).length>65536) return;
             try {
@@ -813,7 +830,8 @@ public final class Browser extends Activity {
             }
             // Delete only after the OS accepted the copy. Blink checks the
             // field, offset and selected text again before applying the cut.
-            if (cutting) command(PageService.FINISH_CUT,state.node,tab.copyStart,0,utf(value));
+            if (cutting && !command(PageService.FINISH_CUT,state.node,tab.copyStart,0,utf(value))) return;
+            if (queued!=0) command(queued,state.node,0,0,utf(value));
         }
         private void reportSelection() {
             if (editor==null || batchDepth!=0 || !visible || !hasFocus() || !isAttachedToWindow() ||
@@ -841,6 +859,25 @@ public final class Browser extends Activity {
             if (state.mode==0) ime.hideSoftInputFromWindow(getWindowToken(),0);
             else if (SystemClock.uptimeMillis()-lastTap<2000) ime.showSoftInput(this,0);
         }
+        private boolean clipboardShortcut(KeyEvent event) {
+            if (!event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() || !editable()) return false;
+            int op;
+            switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_C:
+            case KeyEvent.KEYCODE_X:
+                if (event.isShiftPressed()) return false;
+                op=event.getKeyCode()==KeyEvent.KEYCODE_C?PageService.CTRL_COPY:PageService.CTRL_CUT;
+                break;
+            case KeyEvent.KEYCODE_V:
+                op=event.isShiftPressed()?PageService.CTRL_SHIFT_PASTE:PageService.CTRL_PASTE;
+                break;
+            default: return false;
+            }
+            // One user press produces one Blink key pair, including when
+            // Android delivers the same shortcut via InputConnection.
+            if (event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0) edit(op);
+            return true;
+        }
         private int webKey(KeyEvent event) {
             if (event.isAltPressed() || event.isMetaPressed()) return 0;
             switch(event.getKeyCode()) {
@@ -864,6 +901,7 @@ public final class Browser extends Activity {
             return command(8,modifiers,0,key,null);
         }
         @Override public boolean onKeyDown(int code,KeyEvent event) {
+            if (clipboardShortcut(event)) return true;
             int key=webKey(event);
             if (key!=0) return sendWebKey(key,event);
             int ch=event.getUnicodeChar();
@@ -947,6 +985,7 @@ public final class Browser extends Activity {
                 }
                 @Override public boolean sendKeyEvent(KeyEvent event) {
                     if (!currentEditor()) return false;
+                    if (clipboardShortcut(event)) return true;
                     int key=webKey(event);
                     if (key==0) return super.sendKeyEvent(event);
                     return event.getAction()!=KeyEvent.ACTION_DOWN || sendWebKey(key,event);

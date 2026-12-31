@@ -10,16 +10,25 @@
 #include "third_party/blink/renderer/core/editing/frame_selection.h"
 #include "third_party/blink/renderer/core/event_type_names.h"
 #include "third_party/blink/renderer/core/events/clipboard_event.h"
+#include "third_party/blink/renderer/core/events/keyboard_event.h"
 #include "third_party/blink/renderer/core/events/text_event.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
+#include "ui/events/keycodes/dom/dom_code.h"
+#include "ui/events/keycodes/dom/dom_key.h"
 
 // There is no ClipboardHost in this port. Exchange one bounded plain-text
 // value per explicit action. No document can ask the OS for clipboard data.
 extern "C" void mmbClipboardText(int, int, const char*, size_t) __attribute__((weak));
 
 namespace blink {
-static void mmbClipboardEdit(WebLocalFrame* web, int action, int node, int number, const std::string& text)
+struct MmbSelection {
+    unsigned start = 0;
+    std::string text;
+};
+
+static void mmbClipboardEdit(WebLocalFrame* web, int action, int node, int number, const std::string& text,
+                             MmbSelection& copy)
 {
     auto* frame = static_cast<WebLocalFrameImpl*>(web)->GetFrame();
     auto* doc = frame ? frame->GetDocument() : nullptr;
@@ -72,11 +81,46 @@ static void mmbClipboardEdit(WebLocalFrame* web, int action, int node, int numbe
         input->SetAccessPolicy(DataTransferAccessPolicy::kNumb);
         if (result == DispatchEventResult::kNotCanceled && unchanged() && frame->GetEditor().CanPaste())
             field->DispatchEvent(*TextEvent::CreateForPlainTextPaste(frame->DomWindow(), String::FromUTF8(text), false));
-    } else if (mmbClipboardText && number > 0 && (action == 32 || frame->GetEditor().CanCut())) {
+    } else if (number > 0 && (action == 32 || frame->GetEditor().CanCut())) {
         const auto selected = field->Value().Substring(start, end-start).Utf8();
-        if (!selected.empty() && selected.size() <= 65536 && selected.find('\0') == std::string::npos)
-            mmbClipboardText(number, start, selected.data(), selected.size());
+        if (!selected.empty() && selected.size() <= 65536 && selected.find('\0') == std::string::npos) {
+            copy.start = start;
+            copy.text = selected;
+        }
     }
+}
+
+static void mmbClipboardShortcut(WebLocalFrame* web, int action, int node, int number, const std::string& text,
+                                 MmbSelection& copy)
+{
+    auto* frame = static_cast<WebLocalFrameImpl*>(web)->GetFrame();
+    auto* doc = frame ? frame->GetDocument() : nullptr;
+    auto* field = doc ? ToTextControlOrNull(doc->FocusedElement()) : nullptr;
+    if (!field || doc->hidden() || field->GetDomNodeId() != node || !frame->Selection().SelectionHasFocus())
+        return;
+    const bool shift = action == 39;
+    const int key = action == 36 ? 'C' : action == 37 ? 'X' : 'V';
+    const auto code = key == 'C' ? ui::DomCode::US_C : key == 'X' ? ui::DomCode::US_X : ui::DomCode::US_V;
+    const auto start = field->selectionStart(), end = field->selectionEnd();
+    auto dispatch = [&](Element* target, WebInputEvent::Type type) {
+        WebKeyboardEvent raw(type, WebInputEvent::kControlKey | (shift ? WebInputEvent::kShiftKey : 0),
+                             base::TimeTicks::Now());
+        raw.windows_key_code = key;
+        raw.dom_code = static_cast<int>(code);
+        raw.dom_key = ui::DomKey::FromCharacter(shift ? key : key + ('a' - 'A'));
+        auto* event = KeyboardEvent::Create(raw, frame->DomWindow());
+        // Let page listeners cancel the shortcut. Suppress the built-in
+        // desktop command: this port has no system ClipboardHost.
+        event->SetDefaultHandled();
+        target->DispatchEvent(*event);
+        return !event->defaultPrevented();
+    };
+    auto live = [&]() { return doc->GetFrame() == frame && frame->GetDocument() == doc && !doc->hidden(); };
+    if (dispatch(field, WebInputEvent::Type::kRawKeyDown) && live() && doc->FocusedElement() == field &&
+        field->selectionStart() == start && field->selectionEnd() == end)
+        mmbClipboardEdit(web, key == 'C' ? 32 : key == 'X' ? 33 : 34, node, number, text, copy);
+    if (live() && doc->FocusedElement())
+        dispatch(doc->FocusedElement(), WebInputEvent::Type::kKeyUp);
 }
 } // namespace blink
 
@@ -87,13 +131,23 @@ extern "C" void mmbEdit(mbWebView id, int action, int before, int after, const c
             auto* web = view->getWebView();
             auto* frame = web ? web->FocusedFrame() : nullptr;
             auto* ime = frame ? frame->GetInputMethodController() : nullptr;
+            if (action >= 32 && action <= 39) {
+                blink::MmbSelection copy;
+                if (ime && ime->TextInputType() != blink::kWebTextInputTypeNone) {
+                    if (action >= 36) blink::mmbClipboardShortcut(frame, action, before, after, text, copy);
+                    else blink::mmbClipboardEdit(frame, action, before, after, text, copy);
+                }
+                // An empty acknowledgement releases a cancelled request
+                // without writing the clipboard or replaying a queued paste.
+                if ((action == 32 || action == 33 || action == 36 || action == 37) && after > 0 && mmbClipboardText)
+                    mmbClipboardText(after, copy.start, copy.text.data(), copy.text.size());
+                return;
+            }
             if (!ime || ime->TextInputType() == blink::kWebTextInputTypeNone) {
                 if (getenv("MMB_CHECK_INPUT")) fprintf(stderr, "No editable focus (frame=%d ime=%d)\n", !!frame, !!ime);
                 return;
             }
-            if (action >= 32 && action <= 35) {
-                blink::mmbClipboardEdit(frame, action, before, after, text);
-            } else if (action == 12) {
+            if (action == 12) {
                 ime->FinishComposingText(blink::WebInputMethodController::kKeepSelection);
             } else if (action == 13) {
                 frame->DeleteSurroundingText(before, after);

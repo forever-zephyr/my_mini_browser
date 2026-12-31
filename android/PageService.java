@@ -17,6 +17,7 @@ public class PageService extends Service {
     static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=24;
     static final int SET_SELECTION=30, SELECT_ALL=31;
     static final int COPY_TEXT=32, CUT_TEXT=33, PASTE_TEXT=34, FINISH_CUT=35;
+    static final int CTRL_COPY=36, CTRL_CUT=37, CTRL_PASTE=38, CTRL_SHIFT_PASTE=39;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
@@ -166,6 +167,10 @@ public class PageService extends Service {
         case CUT_TEXT:
         case PASTE_TEXT:
         case FINISH_CUT:
+        case CTRL_COPY:
+        case CTRL_CUT:
+        case CTRL_PASTE:
+        case CTRL_SHIFT_PASTE:
             if (foreground && !hidden)
                 Browser.dispatch(msg.what,msg.arg1,msg.arg2,0,data.getByteArray("text"));
             break;

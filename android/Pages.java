@@ -319,7 +319,8 @@ final class Pages {
                 linkKind=Integer.parseInt(values[19]);
                 linkTarget=values[20];
             }
-            if (this==selected && visible && !values[23].isEmpty()) {
+            // A cancelled copy replies with its request number and no text.
+            if (this==selected && visible && !"0".equals(values[21])) {
                 copyRequest=Integer.parseInt(values[21]);
                 copyStart=Integer.parseInt(values[22]);
                 copied=values[23];
