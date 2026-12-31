@@ -48,7 +48,7 @@ public final class TestKeyboard extends InputMethodService {
         LinearLayout row=null;
         String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
                         "原文","全选","反选","定位","右选","替换","批选","结束","连打",
-                        "置文","复制","剪切","粘贴","纯贴","核对"};
+                        "置文","复制","剪切","粘贴","纯贴","核对","多项"};
         for(int i=0;i<names.length;i++) {
             if (i%8==0) {
                 row=new LinearLayout(this);
@@ -111,7 +111,8 @@ public final class TestKeyboard extends InputMethodService {
                 editor.commitText("测试42",1);
                 break;
             case 17:
-                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("fixture","测试42"));
+                getSystemService(ClipboardManager.class).setPrimaryClip(
+                    ClipData.newHtmlText("fixture","测试42","<b>not the plain text</b>"));
                 showRanges("已置文");
                 break;
             case 18: editor.performContextMenuAction(android.R.id.copy); break;
@@ -122,7 +123,14 @@ public final class TestKeyboard extends InputMethodService {
                 // Only compare fixed test values. Never display clipboard contents.
                 ClipData clip=getSystemService(ClipboardManager.class).getPrimaryClip();
                 CharSequence raw=clip==null || clip.getItemCount()!=1 ? null:clip.getItemAt(0).getText();
-                showRanges("剪贴-"+("🚀中".equals(raw)?"选区":"测试42".equals(raw)?"原始":"异常")+"-end");
+                showRanges("剪贴-"+(android.text.TextUtils.equals("🚀中",raw)?"选区":
+                    android.text.TextUtils.equals("测试42",raw)?"原始":"异常")+"-end");
+                break;
+            case 23:
+                ClipData items=ClipData.newPlainText("fixture","first");
+                items.addItem(new ClipData.Item("second"));
+                getSystemService(ClipboardManager.class).setPrimaryClip(items);
+                showRanges("已置多项");
                 break;
         }
     }

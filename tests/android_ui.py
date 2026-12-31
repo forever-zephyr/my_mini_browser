@@ -349,9 +349,9 @@ class Page(BaseHTTPRequestHandler):
                     b'<script>document.title="Android-"+(6*7);'
                     b'let count=48;document.onclick=()=>{document.title="Touch-"+(++count)};'
                     b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
-        elif self.path == '/clipboard':
+        elif self.path in ('/clipboard', '/private-input'):
             import android_clipboard
-            body = android_clipboard.page
+            body = android_clipboard.page if self.path == '/clipboard' else android_clipboard.password
         elif self.path == '/keyorder':
             body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
               <form action="/submit"><input name="q" id="field" autocomplete="off"
@@ -1381,6 +1381,8 @@ def chinese_input(server, suite):
         find('已提交-42', 25)
         assert server.submitted == '测试42'
         print('Android IME', suite, 'edits and UTF-8 form submission verified', flush=True)
+        if suite == 'clipboard':
+            android_clipboard.check_password(visit, find, tap, center, adb)
     finally:
         if '/' in previous:
             adb('shell', 'ime', 'set', previous, check=False)

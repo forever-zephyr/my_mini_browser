@@ -71,6 +71,34 @@ page = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   };
 </script>'''.encode()
 
+password = '''<!doctype html><title>Private-ready</title>
+<input type="password" value="fixture" autocomplete="off"
+  style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh">
+<script>
+  const field=document.querySelector('input');
+  field.onfocus=()=>document.title='Private-focus';
+  field.oncopy=field.oncut=()=>document.title='Private-error';
+  field.oninput=e=>document.title=e.inputType==='insertFromPaste' && field.value==='测试42'
+    ?'Private-pasted':'Private-error';
+</script>'''.encode()
+
+
+def check_password(visit, find, tap, center, adb):
+    visit('http://127.0.0.1:8765/private-input')
+    find('Private-ready')
+    left, bottom = center(find('后退'))
+    right, top = center(find('访问'))
+    adb('shell', 'input', 'tap', str((left+right)//2), str((top+bottom)//2))
+    find('Private-focus')
+    tap(find('编辑网页文字', 20, button=True))
+    tap(find('全选', 20, button=True))
+    tap(find('编辑网页文字', 20, button=True))
+    for action in ('复制', '剪切'):
+        assert find(action, 20).get('enabled') == 'false', action
+    tap(find('粘贴', 20, button=True))
+    find('Private-pasted', 20, stop='Private-error')
+    print('Android password field kept copy and cut disabled, accepted explicit plain paste', flush=True)
+
 
 def check(find, tap, ranges):
     def key(name):
@@ -93,6 +121,11 @@ def check(find, tap, ranges):
     page_result('ready')
     key('反选')
     ranges(1, 4)
+    # A multi-item clip must not even dispatch a paste. Any extra event
+    # fails the page's data and ordering assertions for the rest of the run.
+    key('多项')
+    find('已置多项', 15, ime=True)
+    key('粘贴')
     key('置文')
     system_result('原始')
     key('复制')
