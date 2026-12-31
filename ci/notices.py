@@ -23,7 +23,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52982905263, "c78c94cb6f328e39ef2367538c196bf1ffe2b1b9", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52979201414, "3d8cd132811883346531e850968d92605d1ec4bd", "linux-x64-development", "mmb"),
-    "android": (52974083279, "da7bcd95e259cceba64304137d1d4f117fad6cbc", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52995063581, "7646ab2a9852fe5a465a18b108edac1514f73c92", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -173,6 +173,8 @@ def android_evidence(binary):
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
                            "Lorg/minibrowser/mmb/dev/Browser$DocumentPicker;", "Lorg/minibrowser/mmb/dev/Browser$DocumentAccess;",
                            "Lorg/minibrowser/mmb/dev/Browser$DocumentGrant;", "Lorg/minibrowser/mmb/dev/Browser$UploadAccess;",
+                           "Lorg/minibrowser/mmb/dev/Browser$SettingsAccess;", "Lorg/minibrowser/mmb/dev/Browser$SettingsRead;",
+                           "Lorg/minibrowser/mmb/dev/DocumentInput;", "无法完整读取配置，已保留原配置",
                            "stopSelfResult", "takePersistableUriPermission",
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",

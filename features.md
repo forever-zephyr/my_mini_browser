@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 配置和证书读取 · in progress**　安装版本 24 在[单独的线程和授权服务](android/Browser.java)读取配置或 WebDAV CA。支持取消和 30 秒超时。与网页上传共用[文档读取器](android/UploadSelection.java)，核对声明长度和传输状态。[独立文档服务回归](tests/android_settings_read.py)检查截断、取消、超时和重试。真机仍待验证。
+
 - **Windows 停止加载 · implemented**　[工具栏和 Esc](README.md#windows-停止加载)可在 HTTP(S) 主文档响应前中止当前标签的访问。页面进程按请求编号取消连接，保留原页和草稿。[回环测试](tests/windows_stop.py)覆盖重定向、双标签、主窗口和网页快捷键、重访，以及按下停止后先收到响应的情况。暂不停止后续子资源。
 
 - **Android 停止加载 · implemented**　安装版本 23 在主文档等待 HTTP(S) 响应时显示[停止按钮](README.md#android-停止加载)，也可按系统返回键。页面进程核对请求编号和视图后取消连接，保留原页草稿。[模拟器测试](tests/android_stop.py)覆盖重定向、两个标签、重访和手势中途收到响应。暂不支持单独停止后续脚本和图片，真机待测。
@@ -118,6 +120,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2027-01-01　[版本 23 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52994284345)复现截断配置被导入和关闭表单后证书管道仍在等待的问题。[版本 24](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995063581)复用原内核，通过宿主、ARM64 组件和[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995465217)检查。
 - 2026-12-31　[Android 安装版本 23](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991380378)通过模拟器 WebDAV 复测。系统选择器逐份读取已校验的样本，拒绝与预览后均未保留授权。Apache 返回 201、204、412、200，重启读回书签和 90% 缩放。真机仍待验证。
 - 2026-12-31　[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52992181034)通过三端共 27 项选择验证。新增只换编译器标识时取回基线、固定记录与当前指纹不符时查找匹配包两项。[真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991394883)每端通过 14 项预检、122 项文件改动和 8 种下载情形。未向 Docker Hub 发布。
 - 2026-12-31　[Ubuntu 与 Debian](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52989665368)各完成三次启动。WebDAV 冲突返回 412 后两端文件保持原样，再次拉取后内容相同。[七组内核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52987794364)和两套发行版都验证了端口限制只作用于 TCP，禁用 UDP 需要另加 `--tcp-only`。
