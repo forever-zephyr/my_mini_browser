@@ -22,7 +22,7 @@ def exercise(ui):
         raise AssertionError(('Missing document writer event', marker))
 
     def save(number):
-        if number in (1, 5):
+        if number in (1, 5, 7, 8):
             tap(find('菜单', 15))
             tap(find('导出配置到文件'))
             label = 'profile.mmb'
@@ -105,6 +105,36 @@ def exercise(ui):
     save(6)
     wait('Verified sink out6 bytes 16777216', 35)
     released(6)
+
+    # The provider keeps openFile running despite cancellation. A second
+    # export must not start DocumentsUI, queue a snapshot or take a grant.
+    save(7)
+    wait('Waiting for overlapping import')
+    tap(find('取消保存', 8, button=True))
+    released(7, '已取消保存')
+    tap(find('菜单'))
+    tap(find('导出配置到文件'))
+    tap(find('菜单', 10))
+    find('缩放 · 125%')
+    tap(find('从文件导入配置'))
+    tap(find('继续', button=True))
+    try:
+        document = find('broken.bin', 5, picker=True)
+    except RuntimeError:
+        tap(find('MMB Test Files', 12, picker=True))
+        document = find('broken.bin', 16, picker=True)
+    tap(document)
+    wait('Late writer closed without data', 15)
+    wait('Grant released broken')
+    events = logs()
+    assert events.index('Grant released out7') < events.index('Grant active broken') < events.index(
+        'Returning late writer after cancellation') < events.index('Late writer closed without data')
+    assert events.count('Created out') == 7
+    ui.document_grants('late writer and overlapping import')
+    print('Late writer received zero bytes, duplicate export refused and import completed', flush=True)
+    save(8)
+    wait('Verified sink out8 bytes '+str(len(b'MMB/1\nhome=\nzoom=125\n')))
+    released(8)
     ui.visit('http://127.0.0.1:8765/page')
     find('Android-42')
     assert ui.processes() == initial

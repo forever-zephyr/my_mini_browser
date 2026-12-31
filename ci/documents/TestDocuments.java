@@ -35,7 +35,7 @@ public final class TestDocuments extends DocumentsProvider {
     }
     private void add(MatrixCursor rows,String id) throws FileNotFoundException {
         boolean root=ROOT.equals(id);
-        boolean sink=id.matches("out[1-6]");
+        boolean sink=TestSinks.accepts(id);
         if (!root && !sink && !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
         rows.newRow().add(Document.COLUMN_DOCUMENT_ID,id)
             .add(Document.COLUMN_MIME_TYPE,root?Document.MIME_TYPE_DIR:"application/octet-stream")
@@ -81,12 +81,13 @@ public final class TestDocuments extends DocumentsProvider {
     }
     @Override public ParcelFileDescriptor openDocument(String id,String mode,CancellationSignal signal)
             throws FileNotFoundException {
-        if (id.matches("out[1-6]") && "wt".equals(mode)) {
+        if (TestSinks.accepts(id) && "wt".equals(mode)) {
             watchGrant(id,true);
             return TestSinks.open(id,signal);
         }
         if (!"r".equals(mode) || !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
         CountDownLatch released=watchGrant(id,false);
+        if (id.equals("broken")) TestSinks.overlappingRead.countDown();
         if (id.equals("late")) {
             // Act like a slow provider that returns a valid file despite
             // cancellation. Never return until the grant is actually gone.
@@ -131,7 +132,7 @@ public final class TestDocuments extends DocumentsProvider {
         if (!ROOT.equals(parent)) throw new FileNotFoundException();
         android.content.SharedPreferences ids=getContext().getSharedPreferences("sinks",0);
         int n=ids.getInt("next",1);
-        if (n>6 || !ids.edit().putInt("next",n+1).commit()) throw new FileNotFoundException();
+        if (!TestSinks.accepts("out"+n) || !ids.edit().putInt("next",n+1).commit()) throw new FileNotFoundException();
         Log.i(TAG,"Created out"+n);
         return "out"+n;
     }
