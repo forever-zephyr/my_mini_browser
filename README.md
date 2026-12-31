@@ -414,16 +414,21 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | --- | --- |
 | 只改应用，选择 `auto` | 指纹不变，`hit=true`，直接还原链接包 |
 | 应用和内核补丁一起改，选择 `auto` | 指纹改变，`hit=false`，还原基线 |
-| 应用变更，模拟匹配的链接包已过期，独立校验记录仍在 | 跳过过期文件，`hit=false`，还原基线 |
+| 同一指纹有多次成功构建，最新一次只剩校验记录，选择 `archive` | 查找仍有完整记录和链接包的较早构建，`hit=true`，使用该次构建自己的摘要 |
+| 应用变更，模拟所有匹配的链接包均已过期，独立校验记录仍在 | 跳过过期文件，`hit=false`，还原基线 |
 | 链接包仍在，模拟所有对应的 Actions 校验记录都已失效，选择 `archive` | 不下载未经独立校验的链接包，`hit=false`，还原基线 |
 | 有可用链接包，选择 `rebuild` | 不查询链接包，`hit=false`，还原基线 |
 | 在下载后给临时链接包追加字节 | 独立校验记录与包的 SHA-256 不符，解包前报错，目标目录为空 |
 
-前五项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`cookie-channel.inc`、`channel-io.inc`、`storage-channel.inc`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
+前六项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`cookie-channel.inc`、`channel-io.inc`、`storage-channel.inc`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
 
-[版本 11 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878452037)在每个平台通过 10 项预检、79 项文件改动检查和上表六种情况。[新增两项编辑测试后复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896113384)时，三端各通过 81 项文件改动检查和相同的六种情况。修改共享的 `core/storage_records.hpp` 会使三个指纹改变。单独修改 Android 的两个通信实现时仍可复用链接包，恢复后这些改动逐字节保留。Windows 复用 291 个文件，Linux 和 Android 各复用 226 个。链接包预计在北京时间 2027-01-14 09:17 至 09:18 到期，届时如仍有基线归档可重编适配代码。
+第三项在查询结果前插入一条缺少 ZIP 的模拟记录，较早的记录和链接包从 Actions 真实下载。[修复前](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903511951)，三个平台都提前进入重编路径。`9c89df4` 让[构建](ci/engine_cache.py)和[预检](ci/oci/readiness.py)共用候选记录。查找范围为同一指纹下各自查询返回的前 100 份记录和链接包。缺失或过期才继续查找其他构建。若同一次构建有重复链接包、链接包的运行号不符或摘要错误，构建立即停止。
 
-[版本 10 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873046078)后，[补测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874453058)在每个平台通过 10 项预检、75 项文件改动检查和上表六种情况。先用同一指纹实际取回链接包，再仅在测试进程内把对应的 Actions 校验记录标记为失效。`archive` 模式跳过了未获校验的包，未查询 OCI 仓库。Android 单独修改 Cookie 通信代码时保留指纹，修改共享的 `core/cookie_store.inc` 会使三端指纹失效。只改应用时，Windows 取回 291 个文件，Linux 和 Android 各取回 226 个。进入重编路径时，三个平台分别验证了 36、24、24 份基线 ZIP。损坏的链接包都在解压前被拒绝。当时的链接包预计在北京时间 2027-01-14 08:38 至 08:41 到期。[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)预计在北京时间 2027-01-29 21:00 左右到期，之后仍需有可用的原始分片或其他已核验的备份才能恢复。
+[修复后复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52904851363)在每个平台通过了 13 项预检、90 项文件变更检查和上表 7 种情况。第三项分别恢复了 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903804314) 的 291 个文件，以及 [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903818012) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903829355) 各 226 个文件。均未下载基线。模拟全部链接包过期时，Windows 恢复并核对 36 份基线 ZIP，Linux 和 Android 各 24 份。
+
+[版本 11 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878452037)在每个平台通过 10 项预检、79 项文件改动检查和当时的六种情况。[新增两项编辑测试后复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52896113384)时，三端各通过 81 项文件改动检查和相同的六种情况。修改共享的 `core/storage_records.hpp` 会使三个指纹改变。单独修改 Android 的两个通信实现时仍可复用链接包，恢复后这些改动逐字节保留。Windows 复用 291 个文件，Linux 和 Android 各复用 226 个。链接包预计在北京时间 2027-01-14 09:17 至 09:18 到期，届时如仍有基线归档可重编适配代码。
+
+[版本 10 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873046078)后，[补测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874453058)在每个平台通过 10 项预检、75 项文件改动检查和当时的六种情况。先用同一指纹实际取回链接包，再仅在测试进程内把对应的 Actions 校验记录标记为失效。`archive` 模式跳过了未获校验的包，未查询 OCI 仓库。Android 单独修改 Cookie 通信代码时保留指纹，修改共享的 `core/cookie_store.inc` 会使三端指纹失效。只改应用时，Windows 取回 291 个文件，Linux 和 Android 各取回 226 个。进入重编路径时，三个平台分别验证了 36、24、24 份基线 ZIP。损坏的链接包都在解压前被拒绝。当时的链接包预计在北京时间 2027-01-14 08:38 至 08:41 到期。[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)预计在北京时间 2027-01-29 21:00 左右到期，之后仍需有可用的原始分片或其他已核验的备份才能恢复。
 
 [版本 9 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869858260)在每个平台通过 10 项预检、70 项文件改动检查和当时的五种情况。只改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁、链接包过期和强制重编时，三端都能取回各自的 36、24、24 份基线 ZIP。三次损坏检测都在解包前停止。当时的链接包预计在北京时间 2027-01-14 06:53 至 06:56 到期，届时可从仍保留的基线重编适配代码。
 
@@ -509,6 +514,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+`9c89df4` 修改了参与指纹计算的缓存脚本，三端从[同一批基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)重编。随后 `cff5a5a` 只改测试与验证工作流，三端均命中对应的链接包并跳过内核编译。每项各计一次，从首个实际作业开始计至最后一个实际作业结束，含作业间等待。均使用 `cache_mode=archive`。
+
+| 平台 | 从基线重编 | 命中缓存后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [6 分 57 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903804314) | [2 分 8 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52904906742) | 4 分 49 秒 |
+| Linux x64 | [7 分 45 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903818012) | [4 分 11 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52904917118) | 3 分 34 秒 |
+| Android arm64 | [4 分 20 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52903829355) | [1 分 42 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52904926727) | 2 分 38 秒 |
+
+[按运行号验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52904839835)后，逐项比对原构建日志并固定三份校验记录。[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52905233984)确认三端工具链与记录匹配，链接包预计在北京时间 2027-01-14 12:51 至 12:54 到期。[按固定记录复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52905221529)从临时仓库回读三个链接包和 84 份基线 ZIP，断连时 `auto` 改用 Actions，`hub` 停止。所有发布作业均跳过，未测 Docker Hub 实际传输。
 
 `9403ab0` 修改了 [core/site_updates.hpp](core/site_updates.hpp) 和 [ci/site-data.inc](ci/site-data.inc)，三端都从固定基线重编。[按运行号复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52900998208)后，将新链接包的指纹、基线与摘要保存在 [ci/inputs/](ci/inputs/)。[按固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52901397142)验证了临时仓库里的三个链接包和 84 份基线，断连后 `auto` 从 Actions 恢复。两次都跳过了 Docker Hub 发布。
 
