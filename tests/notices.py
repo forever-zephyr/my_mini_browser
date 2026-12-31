@@ -42,6 +42,8 @@ for target, package in evidence["packages"].items():
         assert apk["classes.dex"]["markers"] == {
             "Lorg/minibrowser/mmb/dev/DavCertificate;": True,
             "Lorg/minibrowser/mmb/dev/AttachmentTransfer;": True,
+            "Lorg/minibrowser/mmb/dev/Browser$SaveState;": True, "Lorg/minibrowser/mmb/dev/DocumentOutput;": True,
+            "取消保存": True, "closeWithError": True,
             "Lorg/minibrowser/mmb/dev/Browser$DocumentPicker;": True,
             "Lorg/minibrowser/mmb/dev/Browser$DocumentAccess;": True,
             "Lorg/minibrowser/mmb/dev/Browser$DocumentGrant;": True,

@@ -20,10 +20,10 @@ from notices import api, artifacts, read_member
 BUILDS = {
     "legacy": (1, 52762328390, "240c1e270a7d95f1e35bdad3359d45e6cd3693a4",
                "008cbf9533a244e64f95d1c67c66041694c2a6a89852ec8a8284e0996f5ad724"),
-    "previous": (23, 52974083279, "da7bcd95e259cceba64304137d1d4f117fad6cbc",
-                 "681f741e5b93ca927eedfbbfd91e419fb39b014fad0013fe79a1af823be587f7"),
-    "after": (24, 52995063581, "7646ab2a9852fe5a465a18b108edac1514f73c92",
-              "73180831cc1872fac213775147c507d4f46c1a0482cb6e8bdcb010e2198d5206"),
+    "previous": (24, 52995063581, "7646ab2a9852fe5a465a18b108edac1514f73c92",
+                 "73180831cc1872fac213775147c507d4f46c1a0482cb6e8bdcb010e2198d5206"),
+    "after": (25, 53003809479, "6d6a872580864d5f0c66df0b6040f5f6d68deff2",
+              "db699f0c254674f2c043fe17b912cd0414218717e74d6b9d543985448f7d2ae5"),
 }
 PACKAGE = "org.minibrowser.mmb.dev"
 MEMBERS = {"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libmmb.so"}

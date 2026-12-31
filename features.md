@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 取消保存 · implemented**　安装版本 25 在[独立写入线程](android/AttachmentTransfer.java)导出配置和保存附件。支持旋转后取消、30 秒写入超时和提供方报错提示。[Android 14 模拟器](README.md#android-取消保存)验证了导出停顿时查看网站数据、六次授权释放、重试后的配置和完整 16 MiB 附件。服务未响应取消时需等其返回才能再次保存。真机和云端持久化仍待验证。
+
 - **Android 配置和证书读取 · implemented**　安装版本 24 在[单独的线程和授权服务](android/Browser.java)读取配置或 WebDAV CA。支持取消和 30 秒超时。与网页上传共用[文档读取器](android/UploadSelection.java)，核对声明长度和传输状态。[Android 14 模拟器](README.md#android-配置和证书读取)已验证截断、取消、超时、屏幕旋转后丢弃迟到的结果、重试和附件传输期间的证书读取。真机仍待验证。
 
 - **Windows 停止加载 · implemented**　[工具栏和 Esc](README.md#windows-停止加载)可在 HTTP(S) 主文档响应前中止当前标签的访问。页面进程按请求编号取消连接，保留原页和草稿。[回环测试](tests/windows_stop.py)覆盖重定向、双标签、主窗口和网页快捷键、重访，以及按下停止后先收到响应的情况。暂不停止后续子资源。
@@ -120,6 +122,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2027-01-01　[Android 版本 25](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53003809479)复用内核 `52979184056`。[版本 24 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53002462930)在导出阻塞时无法打开网站数据。[新版原包](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53004468213)通过取消、超时、报错和重试测试。[故障副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53004515185)验证了附件接收和回执检查。
 - 2027-01-01　[三端归档验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997902759)每端通过 15 项预检、123 项文件改动和 9 种下载情形。更改时间戳不影响指纹，等长修改共享头文件并恢复时间戳会使三端改用基线。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52997920854)通过 30 项选择检查，未连接 Docker Hub。
 - 2027-01-01　Android 版本 24 通过[配置读取与附件并发](README.md#android-配置和证书读取)、[WebDAV 同步](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995407659)、[八项基础回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995497536)和[两条升级路径](README.md#android-覆盖安装与数据保留)。[三端开发包复核](DEPENDENCIES.md#三端开发构建的复核材料)已核对当前 APK 的升级目标和三个成员。
 - 2027-01-01　[版本 23 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52994284345)复现截断配置被导入和关闭表单后证书管道仍在等待的问题。[版本 24](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995063581)复用原内核，通过宿主、ARM64 组件和[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52995465217)检查。

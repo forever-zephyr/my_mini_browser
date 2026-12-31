@@ -89,6 +89,7 @@ def check_inputs(target):
         "tests/android_cookie_store.py": False,
         "android/AttachmentTransfer.java": False, "android/DavCertificate.java": False,
         "tests/android_ui.py": False, "tests/android_stop.py": False, "tests/android_settings_read.py": False,
+        "tests/android_document_write.py": False, "ci/documents/TestSinks.java": False,
         "tests/android_upgrade.py": False, "tests/notices.py": False,
         "tests/kernel_downloads.py": False, "tests/kernel_fingerprint.py": False,
         "tests/kernel_store.py": False, "tests/kernel_oci_edits.py": False,
