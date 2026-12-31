@@ -94,6 +94,7 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   const actions=['','copy','cut','paste','','cut','paste','','paste','cut'];
   const values=[original,original,'ab',original,original,'ab',original,original,'测试42','测试42'];
   let index=-1, pressed=false, action='', inputs=0, before=0, failed=false;
+  let submitting=false, lineBreaks=0;
   function expect(ok, stage) {
     if (!ok && !failed) { failed=true; document.title='Chord-error-'+stage+'-'+index; }
     return ok;
@@ -111,7 +112,11 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   }
   field.onfocus=()=>{if(index<0) document.title='Field-focused'};
   field.onkeydown=e=>{
-    if (e.keyCode===13 && !e.ctrlKey) return;
+    if (e.keyCode===13 && !e.ctrlKey) {
+      expect(e.isTrusted && !pressed && !submitting && index===9,'enter');
+      submitting=true;
+      return;
+    }
     expect(!pressed && ++index<keys.length && valid(e),'down');
     pressed=true;
     action='';
@@ -137,11 +142,17 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   };
   other.onpaste=other.onbeforeinput=other.oninput=()=>expect(false,'wrong-target');
   field.form.onsubmit=e=>{
-    if(!expect(!failed && !pressed && index===9 && inputs===5 && before===5 &&
+    if(!expect(!failed && !pressed && submitting && lineBreaks===1 && index===9 && inputs===5 && before===5 &&
         field.value==='测试42' && other.value==='untouched','submit')) e.preventDefault();
   };
   field.onbeforeinput=e=>{
     if(index<0) return;
+    // InsertNewline in a single-line field dispatches beforeinput, then
+    // submits the form without inserting text or emitting another input.
+    if(submitting) {
+      expect(e.isTrusted && e.inputType==='insertLineBreak' && ++lineBreaks===1,'newline-'+e.inputType);
+      return;
+    }
     expect(e.isTrusted && ++before===inputs+1 &&
       e.inputType===(action==='cut'?'deleteByCut':'insertFromPaste'),'before');
   };
