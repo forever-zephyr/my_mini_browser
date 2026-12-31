@@ -8,6 +8,65 @@ from time import monotonic, sleep
 import preference_profile
 
 
+def lifetime(ui):
+    """Keep the fourth page alive while retiring and restoring other channels."""
+    adb, tap, find = ui.adb, ui.tap, ui.find
+    first = ui.processes()
+    assert set(first) == {'host', 'page0'}
+    host = first['host']
+
+    def workers(*slots):
+        deadline = monotonic()+20
+        while True:
+            current = ui.processes()
+            assert current.get('host') == host, current
+            # Only report the IDs of this app's named cookie workers. A page
+            # can exit before its peer has noticed EOF, so wait for both.
+            files = adb('shell', f'grep -l -x PageCookies /proc/{host}/task/*/comm 2>/dev/null', check=False)
+            ids = {Path(path).parent.name for path in files.splitlines()}
+            assert all(tid.isdigit() for tid in ids)
+            if set(current) == {'host', *slots} and len(ids) == len(slots):
+                print('Android cookie workers', sorted(ids), 'for', current, flush=True)
+                return ids, current
+            assert monotonic() < deadline, (slots, current, ids)
+            sleep(.3)
+
+    with preference_profile.site() as server:
+        adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
+
+        def visit(step):
+            ui.visit('http://127.0.0.1:8767/layout/'+step)
+            find('·  Layout-'+step, 35, stop='Layout-error-')
+
+        original, _ = workers('page0')
+        ui.fill_tabs(lambda: visit('check'))
+        full, pages = workers('page0', 'page1', 'page2', 'page3')
+        assert original < full and first.items() <= pages.items()
+        visit('preview')
+        tap(find('标签页'))
+        tap(find('释放内存', button=True))
+        find('休眠 3 个后台标签')
+        tap(find('休眠', button=True))
+        kept, active = workers('page3')
+        assert kept < full and kept.isdisjoint(original) and active.items() <= pages.items()
+        tap(find('标签页'))
+        tap(find('3  ·  已休眠 · Layout-check'))
+        tap(find('重新访问', button=True))
+        find('·  Layout-check', 120, stop='Layout-error-')
+        resumed, restored = workers('page2', 'page3')
+        assert resumed & full == kept and active.items() <= restored.items()
+        assert restored['page2'] != pages['page2']
+        visit('forget')
+        tap(find('标签页'))
+        tap(find('关闭当前页'))
+        find('·  Layout-preview')
+        assert workers('page3') == (kept, active)
+        visit('cleared')
+        expected = ['check']*3 + ['preview', 'check', 'forget', 'cleared']
+        assert server.observed == [(step, True) for step in expected]
+        print('Sleeping and closing pages retired their workers. The foreground session survived.', flush=True)
+
+
 def exercise(ui):
     adb, tap, find = ui.adb, ui.tap, ui.find
     assert os.environ['GITHUB_ACTIONS'] == 'true' and os.environ['ANDROID_SERIAL'] == 'emulator-5554'
@@ -63,3 +122,4 @@ def exercise(ui):
             print('Two Android pages merged preferences, respected deletion and reopened without session cookies', flush=True)
     finally:
         adb('shell', 'rm', '-f', remote)
+    lifetime(ui)
