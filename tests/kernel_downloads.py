@@ -69,6 +69,31 @@ def prepare_after_expiry(target, tag, output):
     print("Simulated kit expiry with a matching fingerprint and a live receipt", target, flush=True)
 
 
+def prepare_without_receipt(target, tag, output):
+    # The preceding host case proved there is a live matching ZIP. Hide only
+    # its independent Actions receipts, as if they had been deleted early.
+    # A checked-in pin is for OCI recovery and cannot replace that check here.
+    api = engine_cache.api
+    hidden = []
+
+    def hide_receipts(path, *args):
+        assert path.startswith("artifacts?name=receipt-" + tag + "&"), path
+        data = api(path, *args)
+        for item in data["artifacts"]:
+            if item["name"] == "receipt-" + tag and not item["expired"]:
+                hidden.append(item["id"])
+                item["expired"] = True
+        return data
+
+    with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+          patch.object(engine_cache, "api", hide_receipts),
+          patch.object(engine_cache, "transfer", side_effect=AssertionError("Unexpected OCI lookup")),
+          patch.object(kernel_store, "fetch", side_effect=AssertionError("Expected the retained baseline"))):
+        engine_cache.prepare(target, "archive")
+    assert hidden, "Expected a live Actions receipt before simulating its loss"
+    print("Skipped a matching kit without a live Actions receipt", target, flush=True)
+
+
 def verify(target):
     assert os.environ["GITHUB_ACTIONS"] == "true" and not os.getenv("DOCKERHUB_TOKEN")
     host = {"linux": "linux/main.cpp", "windows": "windows/main.cpp", "android": "android/Browser.java"}[target]
@@ -79,9 +104,9 @@ def verify(target):
     reject_damaged_kit(target, original)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
         print("\n- Damaged download · The independent receipt rejected the ZIP before extraction.", file=report)
-    for scenario in ("host", "engine", "expired", "forced"):
+    for scenario in ("host", "engine", "expired", "no-receipt", "forced"):
         hit = scenario == "host"
-        mode = "rebuild" if scenario == "forced" else "auto"
+        mode = {"forced": "rebuild", "no-receipt": "archive"}.get(scenario, "auto")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for folder in ("ci", "core", ".github/workflows", Path(host).parent):
@@ -115,8 +140,10 @@ def verify(target):
                 output = root / "selection.txt"
                 if scenario == "expired":
                     prepare_after_expiry(target, tag, output)
+                elif scenario == "no-receipt":
+                    prepare_without_receipt(target, tag, output)
                 elif scenario == "forced":
-                    # The host case just restored this exact fingerprint.
+                    # The host case restored this exact fingerprint.
                     # A forced rebuild must skip the lookup, even on a hit.
                     with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
                           patch.object(engine_cache, "load_kit", side_effect=AssertionError("Unexpected link kit lookup")),
@@ -152,7 +179,8 @@ def verify(target):
                     result = f"Prepared a rebuild from {len(baseline)} verified baseline ZIPs"
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                    case = {"expired": "simulated kit expiry", "forced": "forced rebuild"}.get(scenario, scenario + " edits")
+                    case = {"expired": "simulated kit expiry", "no-receipt": "no live Actions receipt",
+                            "forced": "forced rebuild"}.get(scenario, scenario + " edits")
                     print(f"\n- {case} · `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
 
 
