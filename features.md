@@ -69,7 +69,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **公网兼容性 · in progress**　三端已验证 gzip、deflate 和 Brotli，并能访问 example.org 及 IANA 示例域名说明页。Linux 核对标题与正文，Win32 和 Android 模拟器核对地址与显示标题。复杂应用、登录流程和媒体播放尚未验收。
 - **动态应用 · implemented**　三端都已在 HTTP 清单页完成模块导入、Fetch、中文 JSON、Canvas 像素读回、页面内路径切换和一次 POST。Linux 还验证回执正文。外部复杂应用待测。
 - **单页导航 · implemented**　三端脚本及 Windows、Android 原生按钮都能前进和后退，不重复下载同一文档。连续创建 55 条历史后最多保留 50 条，回退 49 步再访问新路径时只保留两条。
-- **Android 网页输入 · implemented**　[输入连接](android/Browser.java)核对编辑框、当前标签与焦点，[Blink 适配](ci/android-editing.inc)区分 UTF-16 单元删除与 Unicode 码点删除。ARM64 独立程序已验证光标两侧各删除一个补充字符。Android 14 模拟器已验证英文编辑、滚动、中文组词、候选替换、退格和提交。[安装版本 18](README.md#网页输入)支持 Ctrl+A、按住 Shift 扩展选区和输入法定位，向键盘报告选区及组词位置。嵌套批量编辑结束后再通知。密码框省略位置，逆向选择会整理为正序。常用输入法和组合表情仍需在真机上验证。
+- **Android 网页输入 · implemented**　[输入连接](android/Browser.java)核对编辑框、当前标签与焦点，[Blink 适配](ci/android-editing.inc)区分 UTF-16 单元删除与 Unicode 码点删除。ARM64 独立程序已验证光标两侧各删除一个补充字符。Android 14 模拟器已验证英文编辑、滚动、中文组词、候选替换、退格和提交。[安装版本 18](README.md#网页输入)支持 Ctrl+A、按住 Shift 扩展选区和输入法定位，向键盘报告选区及组词位置。嵌套批量编辑结束后再通知。[安装版本 19](README.md#按键和文字的先后顺序)让全选、方向键和紧随其后的文字在同一 Blink 队列中按序处理，连打测试逐项检查 124 个网页事件。密码框省略位置，逆向选择会整理为正序。常用输入法和组合表情仍需在真机上验证。
 - **Android 界面重建 · implemented**　Activity 因旋转重建或从后台返回时保留原有页面服务和网页状态。同一标签可继续编辑地址草稿，退出后不保留。原生画面缓冲支持局部更新、跨行复制和完整刷新，已通过组件和四标签模拟器检查。
 - **访问状态与最近访问 · implemented**　桌面和移动端共用 `core/navigation.hpp`。仅在内存保留 32 个不同的已提交地址。Windows 已验证证书错误提示和重试地址。Android 模拟器已验证失败重试、前进后退和列表清空。
 
@@ -107,6 +107,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　Android 版本 18 连续两次出现文字早于全选按下或抬起事件的问题。版本 19 在[两轮逐事件对照](README.md#按键和文字的先后顺序)中均通过，网页和输入法对最终位置的记录一致。[公网待办](README.md#公网待办应用)也通过了两轮无等待改名，旧版在公网未稳定复现缺字。三端复用 `31c33f5` 的缓存后分别节省 [3 分 28 秒、4 分 11 秒和 3 分 32 秒](README.md#内核缓存实测)。
 - 2026-12-31　[`8accfe4` 开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937089779)已核对三端 ZIP、解压文件和 Android 升级目标。Android 版本 1、17 分别[升级到 18](README.md#android-覆盖安装与数据保留)并保留草稿。[公网改名](README.md#公网待办应用)一次少写一个字符，同包重试及两次核对编辑框与高亮的运行均通过，原因尚未确认。
 - 2026-12-31　[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52932232712) 输入 `a🚀中b` 后按全选，光标仍在末尾。[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287) 已验证网页接收和取消快捷键，输入法可选中整个表情、反向指定选区并替换。[中文输入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154) 核对了拼音、候选和提交时的系统通知。三端[重编与复用](README.md#内核缓存实测)均通过，每个平台检查 110 项文件变更。
 - 2026-12-31　[版本 17 同期的三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930724062)已核对下载表与升级输入。[缓存回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930736258)每端验证 104 项文件修改、14 项预检和 7 种下载情形。[固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930748700)确认无关平台的专用补丁不影响复用，本平台补丁改变后取回基线。Windows、Linux 和 Android 复用后各次实测分别用时 2 分 5 秒、4 分 7 秒和 1 分 36 秒。
