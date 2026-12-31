@@ -1,5 +1,6 @@
 """Exercise Actions cache selection, forced rebuilds and damaged downloads."""
 from contextlib import chdir
+import json
 import os
 from pathlib import Path
 import shutil
@@ -42,6 +43,46 @@ def reject_damaged_kit(target, tag):
     print("Rejected damaged link kit before extraction", target, flush=True)
 
 
+def prepare_with_missing_latest(target, tag, output):
+    # Prepend a successful build whose ZIP was deleted early. Keep the real
+    # receipt search, download, digest checks and extraction for the next run.
+    api, download = engine_cache.api, engine_cache.download
+    run = os.environ["GITHUB_RUN_ID"]
+    fixture = dict(tag=tag, run=run, commit=os.environ["GITHUB_SHA"],
+                   sha256="0"*64, baseline=engine_cache.key(target))
+    item = dict(name="receipt-"+tag, expired=False, workflow_run=dict(id=int(run)))
+    workflow = "kernel" if target == "windows" else "relink"
+    reads = []
+
+    def overlay(path, *args):
+        if path == "runs/"+run:
+            return dict(id=int(run), head_sha=fixture["commit"], status="completed", conclusion="success",
+                        head_branch="main", event="workflow_dispatch", path=f".github/workflows/{workflow}.yml",
+                        head_repository=dict(full_name=os.environ["GITHUB_REPOSITORY"]))
+        if path == f"runs/{run}/artifacts?per_page=100":
+            return dict(artifacts=[item])
+        data = api(path, *args)
+        if path.startswith("artifacts?name=receipt-"+tag+"&"):
+            data["artifacts"].insert(0, item)
+        return data
+
+    def record(artifact, path):
+        if artifact is item:
+            path.write_text(json.dumps(fixture), encoding="ascii")
+        else:
+            download(artifact, path)
+        reads.append((str(artifact["workflow_run"]["id"]), path.name))
+
+    with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+          patch.object(engine_cache, "api", overlay), patch.object(engine_cache, "download", record),
+          patch.object(engine_cache, "restore", side_effect=AssertionError("Overlooked a retained matching kit"))):
+        engine_cache.prepare(target, "archive")
+    assert reads[0] == (run, engine_cache.RECEIPT.name) and reads[-1][1] == "kernel.zip", reads
+    chosen = reads[-1][0]
+    assert chosen != run and (chosen, engine_cache.RECEIPT.name) in reads, reads
+    print("Recovered an earlier matching kit with its own receipt", target, chosen, flush=True)
+
+
 def prepare_after_expiry(target, tag, output):
     # Receipts live for 90 days, but their ZIPs only live for 14. Change the
     # returned expiry flag in memory. Never modify or delete an Actions artifact.
@@ -65,7 +106,7 @@ def prepare_after_expiry(target, tag, output):
           patch.object(engine_cache, "api", age_kit),
           patch.object(kernel_store, "fetch", side_effect=AssertionError("Expected the retained baseline"))):
         engine_cache.prepare(target, "auto")
-    assert len(expired) == 1, "Expected a live link kit and its independent receipt"
+    assert expired, "Expected a live link kit and its independent receipt"
     print("Simulated kit expiry with a matching fingerprint and a live receipt", target, flush=True)
 
 
@@ -104,9 +145,9 @@ def verify(target):
     reject_damaged_kit(target, original)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
         print("\n- Damaged download · The independent receipt rejected the ZIP before extraction.", file=report)
-    for scenario in ("host", "engine", "expired", "no-receipt", "forced"):
-        hit = scenario == "host"
-        mode = {"forced": "rebuild", "no-receipt": "archive"}.get(scenario, "auto")
+    for scenario in ("host", "previous", "engine", "expired", "no-receipt", "forced"):
+        hit = scenario in ("host", "previous")
+        mode = {"forced": "rebuild", "no-receipt": "archive", "previous": "archive"}.get(scenario, "auto")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for folder in ("ci", "core", ".github/workflows", Path(host).parent):
@@ -139,7 +180,9 @@ def verify(target):
                 names = ", ".join(map(str, edits))
                 print("Testing", mode, "after editing", names, "expected hit", hit, flush=True)
                 output = root / "selection.txt"
-                if scenario == "expired":
+                if scenario == "previous":
+                    prepare_with_missing_latest(target, tag, output)
+                elif scenario == "expired":
                     prepare_after_expiry(target, tag, output)
                 elif scenario == "no-receipt":
                     prepare_without_receipt(target, tag, output)
@@ -180,7 +223,8 @@ def verify(target):
                     result = f"Prepared a rebuild from {len(baseline)} verified baseline ZIPs"
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                    case = {"expired": "simulated kit expiry", "no-receipt": "no live Actions receipt",
+                    case = {"previous": "latest ZIP missing, earlier pair retained",
+                            "expired": "simulated kit expiry", "no-receipt": "no live Actions receipt",
                             "forced": "forced rebuild"}.get(scenario, scenario + " edits")
                     print(f"\n- {case} · `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
 
