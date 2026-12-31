@@ -46,7 +46,22 @@ def exercise(ui):
         if name == 'slow':
             find('Recent files', 15, picker=True)
             tap(find('MMB Test Files', 15, picker=True))
-        document = find(name, 16, picker=True)
+        label = name+'.bin'
+        try:
+            document = find(label, 5, picker=True)
+        except RuntimeError:
+            # DocumentsUI shows only six of the seven fixtures on the
+            # Pixel 5 AVD. Check the folder before scrolling, including
+            # when the next launch remembers the previous scroll position.
+            find('Files from MMB Test Files', 10, picker=True)
+            x, y = map(int, ui.screen(False, painted=False))
+            start, end = 3*y//2, 3*y//4
+            if name in ('blocked', 'broken', 'opening'):
+                start, end = end, start
+            adb('shell', 'input', 'swipe', str(x), str(start), str(x), str(end), '450')
+            document = find(label, 12, picker=True)
+            print('Scrolled test document folder for', label, flush=True)
+        assert document.get('text') == label
         print('DocumentsUI selected', name, flush=True)
         tap(document)
 
