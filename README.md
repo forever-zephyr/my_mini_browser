@@ -54,7 +54,7 @@ Windows 可在等待主文档响应时[停止加载](#windows-停止加载)，�
 
 同一开发包通过了[公网待办](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974876382)的剪切粘贴改名、勾选和两次重启，[连续八次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974893357)每次只请求一次主页，无自动重试。[分段加载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974908937)连续完成 40 轮脚本模块导入、Fetch 和 UTF-8 JSON 提交。结束时模拟器上主进程和一个页面进程合计 PSS 为 365,350 KiB，其中 56,539 KiB 在交换区。[表单历史](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974471842)也通过了跨站导航、重提确认和过期确认处理。[从版本 1 和 22 升级](#android-覆盖安装与数据保留)后配置和草稿均保留。早前启动和公网访问时两次原生崩溃的原因仍未确定。
 
-[版本 23 首次复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975867763)时，Windows、Linux 均使用 `1a330a7`。当时的检查范围见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
+[本次三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984356801)确认上表中的下载地址、构建提交、ZIP 和单文件摘要均与实际产物一致。[版本 23 首次复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52975867763)时，Windows、Linux 均使用 `1a330a7`。当时的检查范围见 [DEPENDENCIES.md](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### 安装版本 22 同期的浏览和存储回归
 
@@ -576,6 +576,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。该选项默认关闭，需要与当前工具链匹配的链接包、独立校验记录和基线都在 Actions 保留期内。[下载测试](tests/kernel_downloads.py)只改运行器里的临时副本，不改远端归档，不使用 Docker Hub，也不编译或发布测试改动。
 
+[最新下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984401460)在三端分别通过 14 项预检、122 项文件改动和下表 8 种情形。另检查了补丁新增、改名、移除、编译器变化和三个平台的独立基线。只撤销内核改动后，Windows 从原链接包取回 292 个文件，Linux 和 Android 各取回 226 个，三端均未下载基线。损坏的包都在解压前被拒绝。
+
 | 测试条件 | 预期结果 |
 | --- | --- |
 | 改应用和其他平台的专用补丁，选择 `auto` | 指纹不变，`hit=true`，直接还原链接包 |
@@ -658,7 +660,9 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 三个目标都在 Linux 运行器上使用固定的测试工具链标识，模拟 Actions 校验记录查询结果。真实链接包采用临时标签，测试记录留在临时目录。该项不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
 
-[三端临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)通过了上表全部 21 种组合。撤销内核改动后，三端都只拉回链接包。指纹相同而选择强制重编时，Windows 只下载 36 份基线 ZIP，Linux 和 Android 各下载 24 份。仓库拒绝连接后，`auto` 成功从 Actions 恢复链接包和基线，`hub` 在查询 Actions 前停止。发布作业已跳过。[同期实际下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)在每个平台核对 116 项文件改动和 7 种下载情形，单改 Android 停止加载测试不会改变内核指纹。
+[三端临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984381117)使用当前三份固定记录，逐一验证了上表 21 种组合以及仓库拒绝连接后的行为。`auto` 从 Actions 恢复了链接包和基线，`hub` 对有固定记录的链接包直接报告失败。发布作业已跳过，未连接 Docker Hub。
+
+[此前的临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)通过了上表全部 21 种组合。撤销内核改动后，三端都只拉回链接包。指纹相同而选择强制重编时，Windows 只下载 36 份基线 ZIP，Linux 和 Android 各下载 24 份。仓库拒绝连接后，`auto` 成功从 Actions 恢复链接包和基线，`hub` 在查询 Actions 前停止。发布作业已跳过。[同期实际下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)在每个平台核对 116 项文件改动和 7 种下载情形，单改 Android 停止加载测试不会改变内核指纹。
 
 [三端验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过了当时的 15 种组合。同一个临时标签先返回 404，再指向摘要不符的 ZIP，最后恢复为正确的链接包。前两次各拉取一次已核验的基线，正确包恢复后立即命中。三端均保留源码修改。仓库断连时，`auto` 从 Actions 恢复，`hub` 停止。发布作业已跳过。[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968723317)将链接包查询也计入基线下载次数，`ec559df` 修正了测试计数。
 
@@ -691,6 +695,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+在 `1c8416f` 上重新构建三端。构建日志的 `Reused verified link inputs` 分别指向下表左列的原构建号。两轮均使用 `cache_mode=archive`，从首个实际作业开始计至最后一个实际作业结束，包含排队间隔、重新链接、打包及平台检查。运行器负载会影响这些时间。
+
+| 平台 | 从固定基线重编适配代码 | 复用并重链 | 本次少用 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [5 分 28 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52982905263) | [2 分 16 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984435051) | 3 分 12 秒 |
+| Linux x64 | [10 分 08 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52979201414) | [4 分 30 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984992403) | 5 分 38 秒 |
+| Android arm64 | [5 分 19 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52979184056) | [1 分 32 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52985006508) | 3 分 47 秒 |
+
+本轮链接包预计在北京时间 2027-01-14 22:15 至 22:41 到期。[下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984401460)和[临时 OCI 验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984381117)均已通过。开发包下载仍指向完成回归的版本，复用测试不替换开发包。
 
 将停止加载适配移到两端共用的模块时，缓存指纹实现也发生了变化，[首次预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52979215084)显示三端都需要从基线重编。随后只改 Windows 的按键适配，[第二次预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980840995)显示仅 Windows 需要重编，Linux 和 Android 分别可复用运行 `52979201414` 和 `52979184056`。每端核对 119 项文件改动，单独修改 `ci/document_stop.py` 只会影响 Windows 和 Android。
 

@@ -117,6 +117,9 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　`1c8416f` 从 Actions 复用三端的内核链接包，通过应用重链与平台检查。相比对应的基线重编，Windows 少用 3 分 12 秒，Linux 少用 5 分 38 秒，Android 少用 3 分 47 秒。见[构建记录和计时范围](README.md#内核缓存实测)。
+- 2026-12-31　[三端下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984401460)各通过 14 项预检、122 项文件变更和 8 种下载场景。只撤销本平台内核改动后，仍可从 Actions 取回原链接包，保留宿主和其他平台的改动。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984381117)通过 21 种组合并验证了连接失败时的回退。Docker Hub 发布作业跳过。
+- 2026-12-31　[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984356801)验证了 Windows `c78c94c`、Linux `3d8cd13` 和 Android `da7bcd9` 的开发包及下载表。详见[复核材料](DEPENDENCIES.md#三端开发构建的复核材料)。
 - 2026-12-31　Windows `c78c94c` 通过了[七组回归](README.md#当前开发包的验证)。[停止加载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52983807225)实际断开了四次连接，按住停止时收到响应不会误刷新。[键盘测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52983791966)核对了 15 个虚拟键和 4 个扫描码的名称、物理键、键区位置及网页取消操作。
 - 2026-12-31　[提取主文档取消逻辑后](README.md#内核缓存实测)，Linux 重编后的可执行文件与原版摘要相同，Android 也保持了清单、DEX 和原生库的摘要。[Linux 四项回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980862744)和[Android 八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980042119)通过。只改 Windows 键盘模块后，[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980840995)显示另两端的链接包仍可复用。
 - 2026-12-31　[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)验证三端共 21 种组合，新增撤销本平台补丁和强制重编。[真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)核对了每端 116 项文件改动和 7 种下载情形。未连接 Docker Hub。
