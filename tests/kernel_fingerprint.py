@@ -47,6 +47,7 @@ def check_inputs(target):
         "tests/android_storage_channel.cpp": False, "core/storage_records.hpp": True,
         "tests/android_storage.py": False, "tests/android_parallel_storage.py": False,
         "tests/storage_burst.py": False, "core/site_updates.hpp": True,
+        "tests/storage_topics.cpp": False, "tests/windows_process.cpp": False,
         "windows/storage_updates.hpp": False, "windows/tabs.inc": False,
         "tests/android_cookie_channel.cpp": False, "tests/android_cookie_writer.c": False,
         "tests/android_cookie_store.py": False,
