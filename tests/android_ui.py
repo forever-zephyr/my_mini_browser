@@ -234,6 +234,9 @@ class Page(BaseHTTPRequestHandler):
                         history.pushState({}, "", "/kept");
                         document.title = "Moved-while-confirming";
                         fetch("/moved");
+                        fetch("/wait-for-reload").then(reply => {
+                            if (reply.ok) location.reload();
+                        });
                     });
                 </script>'''
         elif self.path == '/wait-for-confirmation':
@@ -242,6 +245,25 @@ class Page(BaseHTTPRequestHandler):
             body = b'ok'
         elif self.path == '/moved':
             self.server.moved.set()
+            body = b'ok'
+        elif self.path == '/wait-for-reload':
+            if not self.server.reload_now.wait(90):
+                return self.send_error(504)
+            body = b'ok'
+        elif self.path == '/kept':
+            self.server.tab_visits.append(self.path)
+            body = b'''<!doctype html><title>Reloaded-in-background</title>
+                <style>html{background:#df4422}</style><input id="draft">
+                <script>
+                const draft = document.getElementById("draft");
+                draft.value = "new document";
+                document.onclick = () => {
+                    document.title = draft.value === "new document" ? "Draft-retained" : "Draft-lost";
+                };
+                window.onload = () => fetch("/reloaded");
+                </script>'''
+        elif self.path == '/reloaded':
+            self.server.reloaded.set()
             body = b'ok'
         elif self.path in ('/pinch', '/pinch?next'):
             self.server.pinch_visits += 1
@@ -2130,6 +2152,7 @@ def fourth_tab_startup(server):
 def sleep_tabs(server):
     root = 'http://127.0.0.1:8765'
     paths = ['/tab/1', '/tab/2', '/tab/3']
+    server.reload_now, server.reloaded = Event(), Event()
     first = prepare_three_tabs(server)
     open_test_tab(3)
 
@@ -2198,6 +2221,24 @@ def sleep_tabs(server):
     assert find('android.widget.EditText').get('text') == root+'/kept'
     assert processes() == restored and server.tab_visits == paths+['/tab/2']
     print('Android stale sleep confirmation skipped the new address', flush=True)
+    # A second confirmation now targets /kept. Reload the same URL while
+    # the dialog is visible and prove the new document's draft stays live.
+    switch('1  ·  Session-3')
+    find('·  Session-3')
+    tap(find('标签页'))
+    tap(find('释放内存', button=True))
+    find('休眠 1 个后台标签')
+    server.reload_now.set()
+    assert server.reloaded.wait(20), 'Background reload did not finish'
+    tap(find('休眠', button=True))
+    tap(find('标签页'))
+    tap(find('3  ·  Reloaded-in-background', 15, stop='已休眠 · Reloaded-in-background'))
+    find('·  Reloaded-in-background')
+    assert find('android.widget.EditText').get('text') == root+'/kept'
+    adb('shell', 'input', 'tap', *screen(False))
+    find('·  Draft-retained', stop='Draft-lost')
+    assert processes() == restored and server.tab_visits == paths+['/tab/2', '/kept']
+    print('Android stale sleep confirmation preserved the reloaded document and draft', flush=True)
     print('Android manual tab sleep verified, PSS KiB before and after:', before, after,
           'requests', server.tab_visits, flush=True)
 
