@@ -101,6 +101,10 @@ def exercise(ui):
             # Boot both services before holding two sockets. On a busy AVD a
             # cold engine can take most of the network's 60 second timeout.
             pair = ui.new_tab()
+            # UIAutomator can expose the hint as the text of an empty field.
+            # Compare with this very tab before any address was entered.
+            blank = ui.find('android.widget.EditText').get('text')
+            assert blank in ('', '输入网址'), blank
             ui.tap(ui.find('标签页'))
             ui.tap(ui.find('1  ·  Draft-2'))
             ui.find('·  Draft-2')
@@ -112,7 +116,9 @@ def exercise(ui):
             ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             assert server.closed[2].wait(10), server.paths
             ui.find('·  Mini Browser', 20, stop='页面已退出')
-            assert ui.find('android.widget.EditText').get('text') == ''
+            restored = ui.find('android.widget.EditText').get('text')
+            print('New tab before and after Stop', repr(blank), repr(restored), flush=True)
+            assert restored == blank, restored
             assert ui.processes() == pair and not server.closed[1].is_set()
             ui.tap(ui.find('标签页'))
             ui.tap(ui.find('1  ·  '))
