@@ -21,13 +21,16 @@ def lifetime(ui):
         while True:
             current = ui.processes()
             assert current.get('host') == host, current
-            # Only report the IDs of this app's named cookie workers. A page
-            # can exit before its peer has noticed EOF, so wait for both.
-            files = adb('shell', f'grep -l -x PageCookies /proc/{host}/task/*/comm 2>/dev/null', check=False)
-            ids = {Path(path).parent.name for path in files.splitlines()}
-            assert all(tid.isdigit() for tid in ids)
-            if set(current) == {'host', *slots} and len(ids) == len(slots):
-                print('Android cookie workers', sorted(ids), 'for', current, flush=True)
+            # A page can exit before its peers have noticed EOF.
+            kinds = ('PageCookies', 'PageStorage')
+            files = adb('shell', f'grep -H -x -e PageCookies -e PageStorage /proc/{host}/task/*/comm 2>/dev/null',
+                        check=False)
+            ids = {(kind, Path(path).parent.name) for path, kind in
+                   (line.rsplit(':', 1) for line in files.splitlines())}
+            assert all(kind in kinds and tid.isdigit() for kind, tid in ids)
+            if set(current) == {'host', *slots} and all(
+                    sum(kind == name for kind, _ in ids) == len(slots) for name in kinds):
+                print('Android cookie and storage workers', sorted(ids), 'for', current, flush=True)
                 return ids, current
             assert monotonic() < deadline, (slots, current, ids)
             sleep(.3)

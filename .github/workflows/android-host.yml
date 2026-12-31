@@ -2,7 +2,7 @@ name: Android host source checks
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'core/frame.hpp', 'core/picked_files.hpp', 'core/site_files.*', 'core/cookie_store.inc', 'ci/android-input.sh', 'tests/android_cookie_channel.cpp', 'tests/android_page_frame.cpp', 'tests/picked_files.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
+    paths: ['android/**', 'core/frame.hpp', 'core/picked_files.hpp', 'core/site_files.*', 'core/cookie_store.inc', 'core/profile.*', 'core/storage_records.hpp', 'ci/android-input.sh', 'tests/android_cookie_channel.cpp', 'tests/android_storage_channel.cpp', 'tests/android_page_frame.cpp', 'tests/picked_files.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
 permissions:
   contents: read
   actions: read
@@ -36,15 +36,17 @@ jobs:
           "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
             tests/picked_files.cpp -o picker-check
           if readelf -d picker-check | grep NEEDED; then exit 1; fi
-      - name: Link the Android cookie channel with the APK's curl and storage code
+      - name: Link both Android page channels with the APK's curl and storage code
         run: |
           set -euo pipefail
           cc="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
-          "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
-            -ffunction-sections -fdata-sections -Wl,--gc-sections -Inet/include \
-            tests/android_cookie_channel.cpp core/site_files.cpp core/profile.cpp \
-            net/lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o cookie-check
-          if readelf -d cookie-check | grep NEEDED; then exit 1; fi
+          for channel in cookie storage; do
+            "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
+              -ffunction-sections -fdata-sections -Wl,--gc-sections -Inet/include \
+              "tests/android_${channel}_channel.cpp" core/site_files.cpp core/profile.cpp \
+              net/lib/lib{curl,ssl,crypto}.a -pthread -ldl -lm -o "$channel-check"
+            if readelf -d "$channel-check" | grep NEEDED; then exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: frame-check
@@ -52,6 +54,7 @@ jobs:
             frame-check
             picker-check
             cookie-check
+            storage-check
           retention-days: 1
   frame:
     needs: host
@@ -68,3 +71,8 @@ jobs:
           mkdir cookie-profile
           cd cookie-profile
           timeout 45 ../cookie-check
+      - run: |
+          chmod +x storage-check
+          mkdir storage-profile
+          cd storage-profile
+          timeout 60 ../storage-check

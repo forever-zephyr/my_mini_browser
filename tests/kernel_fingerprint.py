@@ -41,6 +41,8 @@ def check_inputs(target):
         "windows/upload.inc": False, "android/UploadSelection.java": False, "tests/file_picker.py": False,
         "android/Pages.java": False, "tests/android_documents.py": False, "tests/upload_reads.py": False,
         "android/cookie-channel.inc": False, ".github/workflows/android-host.yml": False,
+        "android/channel-io.inc": False, "android/storage-channel.inc": False,
+        "tests/android_storage_channel.cpp": False, "core/storage_records.hpp": True,
         "tests/android_cookie_channel.cpp": False, "tests/android_cookie_writer.c": False,
         "tests/android_cookie_store.py": False,
         "android/AttachmentTransfer.java": False, "android/DavCertificate.java": False,
