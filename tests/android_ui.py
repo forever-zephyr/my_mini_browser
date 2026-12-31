@@ -3020,6 +3020,11 @@ try:
             file_picker_check()
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'settings-read':
+            import android_settings_read
+            android_settings_read.exercise(sys.modules[__name__])
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'documents':
             import android_documents
             android_documents.exercise(sys.modules[__name__])
@@ -3279,7 +3284,7 @@ finally:
     mappings = adb('reverse', '--list', check=False)
     if os.getenv('MMB_UI_SUITE') in ('scroll', 'pinch', 'doubletap', 'todomvc', 'todoburst', 'todoclip'):
         adb('uninstall', keyboard, check=False)
-    if os.getenv('MMB_UI_SUITE') == 'documents':
+    if os.getenv('MMB_UI_SUITE') in ('documents', 'settings-read'):
         print(adb('logcat', '-d', 'MMBDocuments:I', '*:S', check=False), flush=True)
         adb('uninstall', 'org.minibrowser.mmb.testdocs', check=False)
     for port in ('tcp:8769', 'tcp:8768', 'tcp:8767', 'tcp:8766', 'tcp:8765'):

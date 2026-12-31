@@ -112,7 +112,9 @@ public final class TestDocuments extends DocumentsProvider {
                 }
                 out.write(new byte[]{0,-1,0});
             } else {
-                out.write(new byte[]{1,2,3});
+                // A complete-looking prefix must never replace the profile
+                // when the transfer stalls, fails, or ends short of its size.
+                out.write("MMB/1\nhome=\nzoom=90\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 if (id.equals("broken")) writer.closeWithError("incomplete test stream");
                 if (id.equals("blocked")) {
                     // Keep the pipe open and silent until the browser closes
