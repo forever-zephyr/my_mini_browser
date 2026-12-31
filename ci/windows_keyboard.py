@@ -13,16 +13,22 @@ def prepare_keyboard(root):
     if src.count(marker) != 1:
         raise ValueError("Review the Win32 key handler namespace")
     src = b'#include "ui/events/keycodes/dom/keycode_converter.h"\n' + src.replace(marker, b"""
-static unsigned mmbCaptureKeyState(unsigned flags, LPARAM message)
+static unsigned mmbCaptureKeyState(unsigned flags, LPARAM message, unsigned vk)
 {
     int state = 0;
     if (::GetKeyState(VK_CONTROL) & 0x8000) state |= blink::WebInputEvent::kControlKey;
     if (::GetKeyState(VK_SHIFT) & 0x8000) state |= blink::WebInputEvent::kShiftKey;
     if (::GetKeyState(VK_MENU) & 0x8000) state |= blink::WebInputEvent::kAltKey;
+    // SendInput with only a virtual key can leave the scan code zero.
+    // Resolve it on the window thread using its current keyboard layout.
+    // The message's extended bit distinguishes the two Enter keys.
+    unsigned scan = HIWORD(message) & 0xffu;
+    if (!scan && vk && vk != VK_PACKET && vk != VK_PROCESSKEY)
+        scan = ::MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) & 0xffu;
     // The private high word carries modifiers (16..18), scan code
     // (20..27) and the snapshot marker. MB_EXTENDED stays in the low word.
     return flags | (1u << 31) | (static_cast<unsigned>(state) << 16)
-        | ((static_cast<unsigned>(HIWORD(message)) & 0xffu) << 20);
+        | (scan << 20);
 }
 
 """ + marker)
@@ -30,7 +36,8 @@ static unsigned mmbCaptureKeyState(unsigned flags, LPARAM message)
         send = b"mbFireKey"+name+b"EventImpl(getWebviewHandle(), "+code+b", flags,"
         if src.count(send) != 1:
             raise ValueError("Review Win32 key message dispatch")
-        src = src.replace(send, send.replace(b", flags,", b", mmbCaptureKeyState(flags, lParam),"))
+        vk = b"0" if name == b"Press" else code
+        src = src.replace(send, send.replace(b", flags,", b", mmbCaptureKeyState(flags, lParam, " + vk + b"),"))
     src = apply_modifiers(src)
     marker = b"static void mmbApplyKeyState("
     call = b"    mmbApplyKeyState(keyEvent, flags);"
@@ -47,7 +54,21 @@ static void mmbApplyWinKey(blink::WebKeyboardEvent& event, unsigned flags)
     if (scan) {
         const auto code = ::ui::KeycodeConverter::NativeKeycodeToDomCode(
             scan | ((flags & MB_EXTENDED) ? 0xe000 : 0));
-        if (code != ::ui::DomCode::NONE) event.dom_code = static_cast<int>(code);
+        if (code != ::ui::DomCode::NONE) {
+            event.dom_code = static_cast<int>(code);
+            // mb* passes compact flags, not a native LPARAM. Blink's
+            // original keypad check reads the extended bit from HIWORD.
+            using Input = blink::WebInputEvent;
+            using Location = ::ui::DomKeyLocation;
+            int mods = event.GetModifiers() & ~(Input::kIsKeyPad | Input::kIsLeft | Input::kIsRight);
+            switch (::ui::KeycodeConverter::DomCodeToLocation(code)) {
+            case Location::LEFT: mods |= Input::kIsLeft; break;
+            case Location::RIGHT: mods |= Input::kIsRight; break;
+            case Location::NUMPAD: mods |= Input::kIsKeyPad; break;
+            case Location::STANDARD: break;
+            }
+            event.SetModifiers(mods);
+        }
     }
     using Key = ::ui::DomKey;
     const int vk = event.windows_key_code;
