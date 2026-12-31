@@ -2433,7 +2433,8 @@ try:
         adb('shell', 'setprop', 'log.tag.MiniBrowserFrames', 'DEBUG')
     if os.getenv('MMB_UI_SUITE') == 'frameheap':
         adb('shell', 'setprop', 'log.tag.MMBTestFrame', 'WARN')
-    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust', 'upgrade', 'cookiestore', 'sitefiles'):
+    if os.getenv('MMB_UI_SUITE') in ('recovery', 'limits', 'closeguard', 'navguard', 'diskfull', 'trust',
+                                      'upgrade', 'cookiestore', 'sitefiles', 'storage-long'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
         assert adb('shell', 'getprop', 'ro.debuggable') == '1'

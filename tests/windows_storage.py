@@ -1,5 +1,6 @@
 """Observe the two participating windows without driving the page event loop."""
 from time import monotonic, sleep
+import struct
 import subprocess
 
 
@@ -19,7 +20,27 @@ def sample(pids, completed, start):
           [values[pid] for pid in pids], flush=True)
 
 
-def observe(hosts, turns, text, check_host):
+def saved_turn(root, port):
+    # Only inspect this run's synthetic counter after a timeout. Opening the
+    # record during the test could itself interfere with replacement on NTFS.
+    key = '当前页码'.encode('utf-16le')
+    prefix = b'\xffMMBLS1\n'+struct.pack('<I', len(key)//2)+key
+    try:
+        record, = root.glob(f'local_http_127.0.0.1_{port}_*.localsto')
+        data = record.read_bytes()
+        if data.startswith(prefix):
+            length, = struct.unpack_from('<I', data, len(prefix))
+            value = data[len(prefix)+4:]
+            if length <= 5 and len(value) == length*2:
+                text = value.decode('utf-16le')
+                if text.isascii() and text.isdecimal():
+                    return int(text)
+    except (OSError, ValueError, struct.error) as error:
+        return type(error).__name__
+    return 'unrecognized counter'
+
+
+def observe(hosts, turns, text, check_host, root, port):
     pids = [pid for process, _, _, renderer in hosts for pid in (process.pid, renderer)]
     start = last = monotonic()
     progress = mark = 0
@@ -49,5 +70,8 @@ def observe(hosts, turns, text, check_host):
         if done == turns:
             return
         if monotonic() - last > 75 or monotonic() - start > 1050:
+            print('Paired storage stalled, saved turn', saved_turn(root, port),
+                  'titles', [ascii(text(host[1])) for host in hosts], flush=True)
+            sample(pids, done, start)
             raise TimeoutError(('No paired storage progress', checkpoints))
         sleep(.4)

@@ -1611,7 +1611,7 @@ if sys.argv[2:] in (['storage'], ['storage-long']):
                 pages.append(page_handle(hosts, host[3]))
         use_host(c, 'turn-b')
         if endurance:
-            observe((b, c), turns, text, use_host)
+            observe((b, c), turns, text, use_host, Path(temp)/'MyMiniBrowser'/'LocalStorage', store.server_port)
             assert all(kernel.WaitForSingleObject(handle, 0) == 258 for handle in pages)  # WAIT_TIMEOUT
         use_host(b, event='turn-a-done')
         use_host(c, event='turn-b-done')
