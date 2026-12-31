@@ -42,13 +42,16 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 #### 当前开发包的验证
 
+[复核工作流](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937089779)已核对下载链接、提交号、ZIP 摘要、解压文件的大小及摘要、Android 升级目标与 [APK 内部文件](DEPENDENCIES.md#三端开发构建的复核材料)。[复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937089779/artifacts/18318188229)包括 76 份编译清单、118 份文本和 41 份去重的文件头声明。
+
 | 检查内容 | Windows x64 | Linux x64 | Android 14 模拟器 |
 | --- | --- | --- | --- |
 | 基本浏览 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935296352) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935507543) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883) |
+| 公网待办应用 | [全选改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935286776) | [筛选和清理](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935516858) | [双击和全选改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936637557) |
 | 网页输入 | [全选和焦点](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935274427) | 不适用 | [中英文输入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154)、[选区和批量编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287)、[双击](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935183147) |
 | 多页写入和重启 | [嵌入组件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935268026) | 不适用 | [嵌入组件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935162398)、[四个标签](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935176880) |
 
-[Android 网页证书](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935148228)验证了两个公网 HTTPS 页面和系统信任根。模拟器为 API 34 x86_64，使用 ARM64 转译。另有 [ARM64 Linux 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934375864)执行 NDK 静态程序检查，尚缺 Android 真机结果。
+[Android 网页证书](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935148228)验证了两个公网 HTTPS 页面和系统信任根。已用临时签名分别从版本 1 和 17 [覆盖安装到版本 18](#android-覆盖安装与数据保留)。模拟器为 API 34 x86_64，使用 ARM64 转译。另有 [ARM64 Linux 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934375864)执行 NDK 静态程序检查，尚缺 Android 真机结果。
 
 #### 安装版本 17 同期的浏览和存储回归
 
@@ -1372,9 +1375,11 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 打开 [Playwright 的 TodoMVC 演示](https://demo.playwright.dev/todomvc/)，输入待办事项后按回车。退出浏览器再重开，新增一条，勾选第一条。双击第二条的文字可改名，回车保存。再次退出、打开同一网址并勾选第二条。测试使用临时配置，不需要账号。
 
-[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930095329)通过鼠标双击和 `Ctrl+A` 替换任务标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926439316)通过触摸、系统按键和两次重启完成上述步骤。[测试程序](tests/todomvc.py)在每次操作后检查这一个来源的 `react-todos`，验证改名和勾选保留原任务标识。最后一次勾选还要求新开的页面把两条记录重新写入磁盘。
+[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935286776)通过鼠标双击和 `Ctrl+A` 替换任务标题。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936637557)在双击后检查编辑框边框，按 `Ctrl+A` 后检查标题选中区域，再一次输入完整的新标题。[测试程序](tests/todomvc.py)在每次操作后检查这一个来源的 `react-todos`，验证改名和勾选保留原任务标识。最后一次勾选还要求新开的页面把两条记录重新写入磁盘。
 
-[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926890414)在自己的临时配置里写入两条合成任务，实际加载演示站点的全部、未完成和已完成视图，逐一检查脚本生成的正文。用 `--clear-site-data https://demo.playwright.dev` 清理后重开列表为空。CLI 没有模拟触摸或键盘输入。
+Android 有[一次改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935164449)只保存了预期 5 个字符中的 4 个。[同一 APK 重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936100830)成功。增加编辑框和选区绘制检查后，[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936637557)和[第二次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936664862)都通过了两次重启和逐次读回。[独立输入页](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936650697)连续替换四个词，逐步核对了网页全文和输入法光标。此前少一个字符的原因尚未确认。
+
+[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935516858)在自己的临时配置里写入两条合成任务，实际加载演示站点的全部、未完成和已完成视图，逐一检查脚本生成的正文。用 `--clear-site-data https://demo.playwright.dev` 清理后重开列表为空。CLI 没有模拟触摸或键盘输入。
 
 在 [Windows 或 Linux 工作流](.github/workflows/compatibility.yml) 或 [Android 工作流](.github/workflows/android-ui.yml) 选择 `suite=todomvc` 和对应构建号。Android 保持 `public_sites=false`。本项会访问公网，页面内容和布局由演示站点维护。
 
@@ -1439,6 +1444,8 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 [Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52934429723`，关闭 `public_sites` 和 `sign_update`。默认 `upgrade_from=previous` 从[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925835175) 升级，`upgrade_from=legacy` 从使用旧版 Cookie 格式的[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 升级。目标均为[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934429723)。每次只用同一把临时密钥重签本次测试的两个副本。所选旧包和新版都需要在 Actions 保留期内。版本 1 和 17 的下载分别预计在北京时间 2027-01-06 21:47 和 2027-01-07 15:49 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
+
+Android 14 模拟器分别从[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937105571) 和[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937122271) 升级到版本 18。每轮用同一张临时证书签署两个测试副本，各核对 8 次请求，应用 UID 和首次安装时间都没变。升级后重启仍保留主页、125% 缩放、书签、持久偏好和编辑后的中文草稿，原网页会话结束，导出配置后没有遗留文档授权。两轮都拒绝不同签名的安装和降级安装，均未生成长期签名包。
 
 Android 14 模拟器已通过[版本 16 升到 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52927576651)和[版本 1 升到 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52927588621)。每次使用一张临时证书，核对 8 次请求，升级前后 UID 和首次安装时间一致。重启后保留主页、缩放、书签、持久偏好和中文草稿，原网页会话结束。系统拒绝不同签名的安装和降级安装。两轮均未生成长期签名包。
 
@@ -1741,6 +1748,8 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 在 [Android 验证工作流](.github/workflows/android-ui.yml) 中选择 `build=52934429723`，关闭 `public_sites`，分别运行 `suite=selection` 和 `suite=ime`。[版本 17 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52932232712)在输入 `a🚀中b` 后按全选，网页未收到快捷键，光标仍为 5。[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287)同时检查网页实际选区和[测试键盘](ci/ime/TestKeyboard.java)收到的系统通知。网页取消第二次全选时仍可追加文字。批量编辑时，网页已选中 1 到 4，键盘仍显示 1 到 1，直到外层结束才收到 1 到 4。
 
 [组词与提交](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154)中，拼音 `ceshi` 的组词范围是 0 到 5，换成“测试”后是 0 到 2。确认候选后组词范围清空。回环服务器实际收到“测试42”。测试键盘只在一次性模拟器里安装，退出测试时恢复原输入法并移除测试包。
+
+[同类输入框切换](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937549787)先在第一个文本框中写入“测试42”，再切到预选了 🚀 的第二个文本框。键盘的新连接以 1 到 3 为初始选区，输入 X 后第二个框变成 `aXb`，光标在 2。切回来时，第一个框的原文未变，光标恢复到 4。最后提交的仍是第一个框的文字。
 
 `deleteSurroundingText` 按 UTF-16 单元计数。输入法调用 `deleteSurroundingTextInCodePoints` 时，[页面服务](android/PageService.java)通过 [JNI](android/host.cpp) 将范围交给 [Blink 的码点删除接口](ci/android-editing.inc)。文字、组词、按键和提交操作会核对当前输入连接、标签和焦点。多个码点组成的表情仍可能被分开删除。
 
