@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52929068644, "617a2cec4ed6f816851694bb3fb14b9c966e909a", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52925844691, "88216f189fd9768e8d5a3f4ef51fcd66c60754e4", "linux-x64-development", "mmb"),
-    "android": (52925835175, "88216f189fd9768e8d5a3f4ef51fcd66c60754e4", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52934468656, "8accfe41579e0ee792a87275b2dcddae96d55913", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52934444977, "8accfe41579e0ee792a87275b2dcddae96d55913", "linux-x64-development", "mmb"),
+    "android": (52934429723, "8accfe41579e0ee792a87275b2dcddae96d55913", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -174,6 +174,8 @@ def android_evidence(binary):
                            "stopSelfResult", "takePersistableUriPermission",
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
+                           "Lorg/minibrowser/mmb/dev/Pages$EditorState;", "updateSelection",
+                           "initialSelStart", "initialSelEnd", "beginBatchEdit", "endBatchEdit",
                            "pageCookies", "createSocketPair", "serveCookies", "PageCookies",
                            "pageStorage", "serveStorage", "PageStorage",
                            "shareReadOnly", "receiveUpload", "选择文件上传",

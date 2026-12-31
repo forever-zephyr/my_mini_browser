@@ -18,29 +18,39 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 ## 0.1.0-dev 开发包
 
-三个开发包都支持[网页生成的文件上传](#网页文件上传)。Windows 和 Android 还支持[从系统选择文件上传](#从系统选择文件上传)。两端在刷新或前进后退需要再次发送表单时，会先让你[确认是否重提](#重新提交表单)。Linux 命令行会跳过需要确认的重提，保留第一次的回执。Windows 和 Android 也会在导航或关闭页面前提醒你处理[未保存的网站数据](#网站数据未保存)。Android 安装版本号 `versionCode` 为 16，支持[逐页核对休眠确认](#后台标签与动画)，由主进程保存[网页本地存储](#android-安装版本-11-的网页本地存储)和[持久 Cookie](#android-安装版本-10-的持久-cookie)，[文件操作结束后释放临时授权](#android-安装版本-9-的文档授权)。网页和默认同步使用[内存中的系统证书](#android-网页的系统证书)。
+三个开发包都支持[网页生成的文件上传](#网页文件上传)。Windows 和 Android 还支持[从系统选择文件上传](#从系统选择文件上传)。两端在刷新或前进后退需要再次发送表单时，会先让你[确认是否重提](#重新提交表单)。Linux 命令行会跳过需要确认的重提，保留第一次的回执。Windows 和 Android 也会在导航或关闭页面前提醒你处理[未保存的网站数据](#网站数据未保存)。Android 安装版本号 `versionCode` 为 18，支持[逐页核对休眠确认](#后台标签与动画)，由主进程保存[网页本地存储](#android-安装版本-11-的网页本地存储)和[持久 Cookie](#android-安装版本-10-的持久-cookie)，[文件操作结束后释放临时授权](#android-安装版本-9-的文档授权)。网页和默认同步使用[内存中的系统证书](#android-网页的系统证书)。
 
 三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 15:49 至 16:17 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 16:54 至 16:57 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
-| [Windows x64 · 617a2ce](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52929068644) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52929068644/artifacts/18314423107)，运行 `MyMiniBrowser.exe` | `b13e4b9809cc33f0f0f66c689139f7554d3ffccb65a494b5ea5a2d14d47d5436` |
-| [Linux x64 · 88216f1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925844691) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925844691/artifacts/18312749282)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `f89e1dfc0255ef29c6d2c41ef039456442880bf75ef5e5e2fae851a43fbc783e` |
-| [Android arm64 · 88216f1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925835175) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925835175/artifacts/18314425097)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `ad941127fc2689c1ce2b0690445810cf056b03dbff99601195339055622e7c00` |
+| [Windows x64 · 8accfe4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934468656) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934468656/artifacts/18317522689)，运行 `MyMiniBrowser.exe` | `0af22ea55242447ff4fa77be5317920ee31441e34783f138ac5875e11e1b16b6` |
+| [Linux x64 · 8accfe4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934444977) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934444977/artifacts/18318050956)，解压后执行 `chmod +x mmb` 和 `./mmb --version` | `74e3bf52512f2b642efa58b83fa3373051cc4199a707da7b7e208e1102f47454` |
+| [Android arm64 · 8accfe4](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934429723) | [下载 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934429723/artifacts/18316518333)，解压得到 `MiniBrowser-dev.apk`，最低 Android 8.0 | `d006f23778734e07de3c8bc13f818ff19fa0c114a8fd14105a9700d25b95fea8` |
 
 解压后可以用下表核对单个文件。
 
 | 文件 | 解压后字节数 | 文件 SHA-256 |
 | --- | ---: | --- |
-| `MyMiniBrowser.exe` | 28,611,072 | `114f542c5ed971e234242b9f4423ecb92825231d17a8f883575f318bdbfb4ee9` |
-| `mmb` | 34,073,848 | `8cbbf14e1634ceda5ba314d7cfd5dd7f95a7339b38fdbfab150d230c1794719f` |
-| `MiniBrowser-dev.apk` | 95,891,976 | `c7d0ad5d028c16ee8c4f3637596ef08f63923dd0dd7a2145248985a566364758` |
+| `MyMiniBrowser.exe` | 28,611,584 | `f50667d75deee6267970421725d9d2121ba054d95d8f9395c5bb0a01f50ce530` |
+| `mmb` | 34,073,848 | `aa9aa980cc6b68cef9ce8e6fb7d62a8b97d6cb61440b3fc34ad641baa5ede111` |
+| `MiniBrowser-dev.apk` | 95,891,976 | `9ba1a11e93f7ce66cbc0fdad04a6c61b2b4d025f0b40ca9570327fbcc25f1a87` |
 
-Windows `617a2ce` 修复了[网页编辑时全选失效](#windows-键盘与焦点)，Android `88216f1` 安装版本 17 修复了[双击丢失](#android-网页双击)。[公网待办应用](#公网待办应用)在两端都能跨重启创建、改名和勾选任务。Linux `88216f1` 通过了同一应用的动态筛选和逐站清理。
+三端来自同一提交 `8accfe4`。Android 安装版本 18 支持在网页里[全选和替换文字](#网页输入)，并向输入法报告光标和中文组词范围。Windows 和 Android 现在共用[按键修饰状态转换](ci/key_modifiers.py)。
 
 #### 当前开发包的验证
+
+| 检查内容 | Windows x64 | Linux x64 | Android 14 模拟器 |
+| --- | --- | --- | --- |
+| 基本浏览 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935296352) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935507543) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883) |
+| 网页输入 | [全选和焦点](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935274427) | 不适用 | [中英文输入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154)、[选区和批量编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287)、[双击](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935183147) |
+| 多页写入和重启 | [嵌入组件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935268026) | 不适用 | [嵌入组件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935162398)、[四个标签](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935176880) |
+
+[Android 网页证书](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935148228)验证了两个公网 HTTPS 页面和系统信任根。模拟器为 API 34 x86_64，使用 ARM64 转译。另有 [ARM64 Linux 运行器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934375864)执行 NDK 静态程序检查，尚缺 Android 真机结果。
+
+#### 安装版本 17 同期的浏览和存储回归
 
 [三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930724062)逐一核对了下载表中的链接、提交、ZIP 摘要、解压文件大小和摘要，以及版本 17 的升级输入和 [APK 内文件](DEPENDENCIES.md#三端开发构建的复核材料)。[复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930724062/artifacts/18314944511)包含 76 份编译清单、118 份文本和 41 份去重的文件头声明。
 
@@ -471,7 +481,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 [构建指纹](ci/engine_cache.py)包括目标平台、工具链信息、基线清单、构建脚本、内核补丁和共享头文件。Windows 还包含按 V8 参数编译的 `windows/v8-memory.cpp`。普通窗口代码、Android 界面、Linux 入口和说明文档不参与指纹。首次构建将原链接输入移开，解包新缓存后再链接，防止漏收对象文件。命中缓存时日志包含 `Reused verified link inputs` 和原构建号。两种路径都要重链、检查程序并测试压缩后的桌面程序。
 
-[平台范围表](ci/engine_cache.py)列出 10 个已核对调用路径的文件。改 Windows 键盘补丁只会使 Windows 重编，改 Android 证书补丁只会使 Android 重编。改 `ci/elf_revision.py` 会使 Linux 和 Android 重编。新增的 `ci/` 顶层补丁默认影响三端。若把已有的专用补丁接入另一个平台，需要同时更新范围表和[指纹测试](tests/kernel_fingerprint.py)。
+[平台范围表](ci/engine_cache.py)列出 15 个已核对调用路径的文件。改 Windows 窗口按键代码只会使 Windows 重编，改 `ci/android-editing.inc` 只会使 Android 重编。两端共用的 `ci/key_modifiers.py` 不影响 Linux。`ci/elf_revision.py`、`ci/elf_system.py` 和 `ci/elf-page.cpp` 只影响 Linux 和 Android。新增的 `ci/` 顶层补丁默认影响三端。已有补丁接入其他平台时，要同时更新范围表和[指纹测试](tests/kernel_fingerprint.py)。
 
 链接输入在 Actions 保存 14 天，独立的 SHA-256 校验记录保存 90 天。记录必须来自本仓库 `main` 上成功的对应构建。可以在 [ci/inputs/](ci/inputs/) 为每个平台固定一份已复核的 `link-平台.json`。当平台、构建指纹与基线完全匹配，且对应链接包已上传时，Actions 记录过期后仍能从私有仓库恢复。OCI 标签由构建指纹和 ZIP 摘要的前 32 个十六进制字符组成，同一套输入重新编译也能保留原包。下载前检查清单中的完整摘要，按清单摘要拉取，解包前核对整个 ZIP 的 SHA-256。
 
@@ -485,7 +495,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
-预检和[导入](ci/oci/verified_kit.py)会检查选定构建中的链接包和独立校验记录。只要其中一份的 `workflow_run.id` 缺失或与所选运行号不同，就停止处理这组文件。名称或指纹相同的两个构建仍可能生成内容不同的 ZIP。[预检及真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930736258)在三端各通过了 14 项预检、104 项文件变更和下表 7 种情况。[临时仓库导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930748700)还逐项模拟了两份文件的来源对象缺失、运行号缺失和运行号错配，均在下载所选构建的文件前拒绝。测试没有向 Docker Hub 发布。
+预检和[导入](ci/oci/verified_kit.py)会检查选定构建中的链接包和独立校验记录。只要其中一份的 `workflow_run.id` 缺失或与所选运行号不同，就停止处理这组文件。名称或指纹相同的两个构建仍可能生成内容不同的 ZIP。[预检及真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936303439)在三端各通过了 14 项预检、110 项文件变更和下表 7 种情况。[临时仓库导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936314922)还逐项模拟了两份文件的来源对象缺失、运行号缺失和运行号错配，均在下载所选构建的文件前拒绝。测试没有向 Docker Hub 发布。
 
 要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。该选项默认关闭，需要与当前工具链匹配的链接包、独立校验记录和基线都在 Actions 保留期内。[下载测试](tests/kernel_downloads.py)只改运行器里的临时副本，不改远端归档，不使用 Docker Hub，也不编译或发布测试改动。
 
@@ -593,6 +603,18 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+本次由 `8accfe4` 生成三份链接包。随后 `04936bd` 只改模拟器键盘和输入测试，三端都从 Actions 命中前一次的链接包，重新链接并验证了当前应用。两次构建都用 `cache_mode=archive`。从首个实际作业开始计至最后一个实际作业结束，包含作业间等待。下表是单次结果，运行器和网络速度会有波动。
+
+| 平台 | 从基线重编适配代码 | 只改测试后复用 | 本次节省 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [5 分 51 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934468656) | [2 分 18 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935541768) | 3 分 33 秒 |
+| Linux x64 | [7 分 36 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934444977) | [3 分 37 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935528343) | 3 分 59 秒 |
+| Android arm64 | [4 分 40 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934429723) | [1 分 45 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935514504) | 2 分 55 秒 |
+
+[按运行号导入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935488709)和[按固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52936314922)都核对了 3 个链接包和 84 份基线 ZIP，在运行器内的临时 OCI 仓库测试恢复和断连回退。两轮均跳过 Docker Hub 发布。链接包预计在北京时间 2027-01-14 16:54 至 16:56 到期。
+
+##### 上一轮复用对照
 
 `617a2ce` 修改了指纹算法，三端均从原有基线重编。随后 `0a94294` 只改了 Windows 的测试代码和公网待办测试。三份构建日志都记录了 `Reused verified link inputs` 和对应的原构建号，应用重新链接并通过平台检查。两轮均选 `cache_mode=archive`。下表是各一次实测，从首个实际作业开始至最后一个实际作业结束，包含中间等待。
 
@@ -1414,7 +1436,7 @@ Android 的独立应用不提供 Chrome 的 Java 服务。首轮完整编译 [52
 
 本项目的开发包名为 `org.minibrowser.mmb.dev`。要保留应用数据，前后两个版本应使用[同一把签名密钥](https://developer.android.com/studio/publish/app-signing)并提高 `versionCode`。下载表中的 `MiniBrowser-dev.apk` 使用构建时临时生成的证书。即使两个版本都显示 `0.1.0-dev`，签名也可能不同。遇到签名冲突时请保留旧安装，先导出配置，并在各网站单独保存重要草稿。配置导出不包含网站数据。
 
-[Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52925835175`，关闭 `public_sites` 和 `sign_update`。默认 `upgrade_from=previous` 从[版本 16](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52918711265) 升级，`upgrade_from=legacy` 从使用旧版 Cookie 格式的[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 升级。目标均为[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925835175)。每次只用同一把临时密钥重签本次测试的两个副本。所选旧包和新版都需要在 Actions 保留期内。版本 1 和 16 的下载分别预计在北京时间 2027-01-06 21:47 和 2027-01-07 14:54 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
+[Android 验证工作流](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-ui.yml)在 `main` 上选择 `suite=upgrade`、`build=52934429723`，关闭 `public_sites` 和 `sign_update`。默认 `upgrade_from=previous` 从[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925835175) 升级，`upgrade_from=legacy` 从使用旧版 Cookie 格式的[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52762328390) 升级。目标均为[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52934429723)。每次只用同一把临时密钥重签本次测试的两个副本。所选旧包和新版都需要在 Actions 保留期内。版本 1 和 17 的下载分别预计在北京时间 2027-01-06 21:47 和 2027-01-07 15:49 到期。替换测试版本时，在[升级脚本](ci/upgrade/apk.py)更新复核过的安装版本号、运行号、完整提交和 APK 摘要，并同步[开发包记录](ci/notices.py)。
 
 如需制作固定签名的开发包，在仓库中配置单行 Base64 密钥库 `KEY_JKS`、`ANDROID_STORE_PASSWORD` 和 `ANDROID_KEY_PASSWORD` 三项 Actions Secret，另用变量 `ALIAS` 指定别名，也兼容同名 Secret。仅在明确选择 `sign_update` 且升级测试通过后，独立运行器才会重新下载已复核的新版，核对 SHA-256 后签名。产物 `android-arm64-update` 只包含 `MiniBrowser-update.apk`，保存 7 天。该仓库公开，登录 GitHub 的用户可下载 Actions 产物。首次改用固定签名无法覆盖另一签名的旧包，后续版本须沿用同一密钥。没有创建 GitHub Release。
 
@@ -1711,6 +1733,14 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 新版 [普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633711569) 和[延迟退出副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52633670595)都通过了三次重开。普通包三次操作分别用时 2.07、1.64、2.04 秒，计时到发出新建操作并检查日志为止，不含等待网页加载。副本还验证了等待中按返回键取消。两组均核对了新旧进程、第一页的脚本和回环服务器的请求次数。
 
 #### 网页输入
+
+在 Android 网页输入框里，接入键盘后可用 `Ctrl+A` 全选，用 `Home`、`End` 移到行首或行尾，按住 `Shift` 移动可扩展选区。网页可以取消快捷键的默认行为。输入法也可以调用 `setSelection` 或发出全选命令。位置以 UTF-16 代码单元计数，例如 `a🚀中b` 的长度为 5，选中 🚀 时两个端点是 1 和 3。逆序端点按从小到大处理，不保留拖动方向。
+
+[页面服务](android/PageService.java)随页面状态发回当前编辑框编号、输入类型、选区和组词范围。该通道不传字段正文，密码框不发回范围。切到另一编辑框时，旧连接失效，新连接从当前选区开始。编辑过程中由系统输入法接收位置变化。嵌套批量编辑期间推迟通知，最外层结束后报告最新位置。
+
+在 [Android 验证工作流](.github/workflows/android-ui.yml) 中选择 `build=52934429723`，关闭 `public_sites`，分别运行 `suite=selection` 和 `suite=ime`。[版本 17 对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52932232712)在输入 `a🚀中b` 后按全选，网页未收到快捷键，光标仍为 5。[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287)同时检查网页实际选区和[测试键盘](ci/ime/TestKeyboard.java)收到的系统通知。网页取消第二次全选时仍可追加文字。批量编辑时，网页已选中 1 到 4，键盘仍显示 1 到 1，直到外层结束才收到 1 到 4。
+
+[组词与提交](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154)中，拼音 `ceshi` 的组词范围是 0 到 5，换成“测试”后是 0 到 2。确认候选后组词范围清空。回环服务器实际收到“测试42”。测试键盘只在一次性模拟器里安装，退出测试时恢复原输入法并移除测试包。
 
 `deleteSurroundingText` 按 UTF-16 单元计数。输入法调用 `deleteSurroundingTextInCodePoints` 时，[页面服务](android/PageService.java)通过 [JNI](android/host.cpp) 将范围交给 [Blink 的码点删除接口](ci/android-editing.inc)。文字、组词、按键和提交操作会核对当前输入连接、标签和焦点。多个码点组成的表情仍可能被分开删除。
 

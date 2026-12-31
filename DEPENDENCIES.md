@@ -108,9 +108,11 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [临时仓库的认证测试](tests/kernel_tls.py)采用 [Distribution 的 TLS 和 htpasswd 配置](https://github.com/distribution/distribution/blob/f38ddef084a9ce6fe1060d51cd45ad3d3cbceb61/docs/content/about/configuration.md#htpasswd)。在 Ubuntu 24.04 运行器上使用系统 [OpenSSL](https://github.com/openssl/openssl/blob/openssl-3.0/LICENSE.txt) 命令生成只供本次运行的证书，通过 [Apache HTTP Server 的 htpasswd](https://httpd.apache.org/docs/2.4/programs/htpasswd.html) 从标准输入生成临时用户记录。两个工具均采用 Apache-2.0，只用于测试，不进入浏览内核、链接包或开发包。
 
-## 窗口键盘、Android 网页点按与公网待办测试
+## 窗口键盘、Android 网页输入和点按与公网待办测试
 
 [Windows GetKeyState](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getkeystate) 返回调用线程读到输入消息时的按键状态。[上游按键入口](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/mbvip/core/mb.cpp#L736-L784)异步转发到 Blink，[原修饰键读取](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/content/renderer/PlatformEventHandler.cpp#L419-L432)发生在另一个线程。[Windows 适配](ci/windows_keyboard.py)在窗口线程记录 Ctrl、Shift 和 Alt，再在构建按下、字符、抬起事件时恢复。低 16 位继续保存原有标志。网页可以取消默认编辑行为。没有新增依赖。
+
+Android 14 的 [InputConnection.setSelection](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/view/inputmethod/InputConnection.java#L828-L872) 规定编辑器通过 `InputMethodManager.updateSelection` 通知输入法，并在批量编辑结束后再发送更新。[网页视图](android/Browser.java)接收硬件按键和输入法事件。[按键转换](ci/key_modifiers.py)由 Windows 和 Android 共用，只在 Actions 的固定源码副本中应用。[Blink 的输入状态](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/third_party/blink/renderer/platform/widget/widget_base.cc#L1043-L1110)提供当前节点、选区和组词范围。[系统适配](ci/elf_system.py)将数字传给 Android 宿主，不转发输入值，密码框省略范围。使用现有 SDK 和内核代码，未增加运行库。
 
 [Android 14 的 GestureDetector](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/view/GestureDetector.java#L428)会将实现了双击接口的监听器自动注册为双击处理器。[第二次抬手](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/view/GestureDetector.java#L743-L759)可能只发给双击处理器。[浏览器视图](android/Browser.java)取消这项自动注册，让两次触摸都经过原有的单击、拖动、长按与取消逻辑。系统的双击超时和触摸容差用于配对，间隔取自触摸事件的设备时间。
 
@@ -134,7 +136,7 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 安装版本 11 同期的[运行 52878999698](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698)复核了 [Windows `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876887692)、[Linux `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876877423) 和 [Android `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876864717) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698/artifacts/18294151713)，SHA-256 为 `a740f3c334dcb8578c4ce661bfa251bf4e2b6477d67564621b5a94c93864516f`，预计北京时间 2027-01-30 09:31 到期。
 
-[Android 安装版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926509669) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`Pages$SleepPlan`、`UploadSelection`、`Pages$Selection`、`Pages$DocumentRead`、`Browser$SystemRoots`、`Browser$DocumentPicker`、`Browser$DocumentAccess`、`Browser$UploadAccess`、`Browser$DocumentGrant` 十二个类名、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`pageCookies`、`pageStorage`、`createSocketPair`、`serveCookies`、`serveStorage`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile`、`stopSelfResult` 方法名和“选择文件上传”“取消读取”“重新提交表单？”“后台标签状态已变化，请重新确认”提示、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记、线程名 `PageCookies`、`PageStorage` 及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记，也未检出 `takePersistableUriPermission`。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+[Android 安装版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935148228) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`Pages$SleepPlan`、`UploadSelection`、`Pages$Selection`、`Pages$EditorState`、`Pages$DocumentRead`、`Browser$SystemRoots`、`Browser$DocumentPicker`、`Browser$DocumentAccess`、`Browser$UploadAccess`、`Browser$DocumentGrant` 十三个类名、`updateSelection`、`beginBatchEdit`、`endBatchEdit`、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`pageCookies`、`pageStorage`、`createSocketPair`、`serveCookies`、`serveStorage`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile`、`stopSelfResult` 方法名和“选择文件上传”“取消读取”“重新提交表单？”“后台标签状态已变化，请重新确认”提示、`initialSelStart`、`initialSelEnd`、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记、线程名 `PageCookies`、`PageStorage` 及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记，也未检出 `takePersistableUriPermission`。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 复核记录确认 Android 的重编清单包含[页面证书补丁](ci/android_page_trust.py)涉及的三个源码文件。剥离符号前的清单中各有一个 `mmbPageTrust` 和 `Browser.shareReadOnly` 定义。普通 APK 中的原生库含 `mini-readonly` 标记，未检出 `MMB_CA_FILE` 和 `roots.pem` 字符串。DEX 保留[清理旧文件](android/Browser.java)使用的两个文件名。
 
@@ -146,9 +148,9 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `AndroidManifest.xml` | 3,688 | `a9038d6bbdf2d288c129bb0db68593158b11618f7233256ad5767df4bd5623b7` |
-| `classes.dex` | 127,988 | `b38ed51a40931277b79a2ff7419aba6def8fbc96fda8b74fa2f29b7a18348f44` |
-| `lib/arm64-v8a/libmmb.so` | 95,815,928 | `93ce2e211e9b6bc66beeae64ad020bba7ed5b3ca6a4b349efe44c1fc5a7ef4ce` |
+| `AndroidManifest.xml` | 3,688 | `e3dd40568c872e0f8c46d2c98d7cc1fab8288972b93fb3867f9d7157b7eff4d2` |
+| `classes.dex` | 130,404 | `08c019b846f96911bba173814e1ff3d3b7685e9fc8cf63fb1170e8929fc37a11` |
+| `lib/arm64-v8a/libmmb.so` | 95,815,928 | `22ebee1e4e10a2e2fd27e6a02bae89714eda3fc891c8ed40b44f93f1350aa773` |
 
 Android 的 [`versionCode`](https://developer.android.com/studio/publish/versioning) 升至 17。与[版本 16 的复核记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345)相比，安装清单和 ARM64 库的字节数不变，DEX 增加 1,256 字节，三个文件的摘要均改变。完整 APK 仍为 95,891,976 字节。[升级检查](ci/upgrade/apk.py)以完整 APK 摘要确定签名输入，使用 Android Build Tools 35.0.0 的 [apksigner](https://developer.android.com/tools/apksigner)、`aapt` 和 `zipalign` 逐个检查签名证书、包名、版本号及 16 KiB 对齐，并比较重签前后清单、DEX、原生库和可能存在的资源表。上表记录按次签名的原始开发包。
 

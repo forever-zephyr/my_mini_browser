@@ -49,6 +49,8 @@ for target, package in evidence["packages"].items():
             "stopSelfResult": True, "takePersistableUriPermission": False,
             "Lorg/minibrowser/mmb/dev/UploadSelection;": True, "Lorg/minibrowser/mmb/dev/Pages$Selection;": True,
             "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;": True, "pageTrust": True, "loadRoots": True,
+            "Lorg/minibrowser/mmb/dev/Pages$EditorState;": True, "updateSelection": True,
+            "initialSelStart": True, "initialSelEnd": True, "beginBatchEdit": True, "endBatchEdit": True,
             "pageCookies": True, "createSocketPair": True, "serveCookies": True, "PageCookies": True,
             "pageStorage": True, "serveStorage": True, "PageStorage": True,
             "shareReadOnly": True, "receiveUpload": True, "选择文件上传": True,

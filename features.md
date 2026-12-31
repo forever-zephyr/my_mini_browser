@@ -29,7 +29,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **刷新与页面重开 · implemented**　[导航适配](ci/cookie_adapter.py)在提交顶层文档时记录此前是否跨站。原生刷新保留该判定，脚本刷新和地址栏重新访问各自判断。[回归](tests/cookie_history.py)在 Windows、Android 14 模拟器各检查 19 次请求，Linux 用三个进程检查 9 次。重开后只读到持久偏好。
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
-- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。已限定 10 个文件的适用平台。新补丁默认影响三端。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
+- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。已限定 15 个文件的适用平台。Windows 和 Android 共用的按键转换不影响 Linux，ELF 系统适配不影响 Windows。新补丁默认影响三端。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
 - **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，说明 `auto` 的读取顺序，列出匹配构建、已复核构建和基线的保留时间。缺少令牌却启用了自动发布时给出提示。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
 - **内核命中和未命中实测 · implemented**　启用 `verify_downloads` 后，[下载测试](tests/kernel_downloads.py)在临时副本中使用各端真实工具链和 Actions 归档核对 `auto`、`archive` 和 `rebuild` 的选择。只改宿主入口和存储实现时只下载链接包。首条匹配记录缺少 ZIP 时，继续查找相同指纹下仍有完整归档的成功构建，使用该次构建自己的摘要。修改内核补丁且没有匹配记录，或所有匹配包均已过期时，恢复重编所需的基线。只用 Actions 时，缺少独立校验记录也会跳过仍在保留期内的链接包。强制重编会跳过链接包查询。恢复后复查各项改动和指纹。临时链接包的内容改变时，独立校验记录会在解包前拒绝它。[测试条件与结果](README.md#构建前检查可复用的内核)列出所需归档。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。预检和手动导入分别核对链接包、校验记录所属的运行号。任一来源缺失或不符都会停止。同一指纹后来产生新包时仍可复核旧包。
@@ -69,7 +69,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **公网兼容性 · in progress**　三端已验证 gzip、deflate 和 Brotli，并能访问 example.org 及 IANA 示例域名说明页。Linux 核对标题与正文，Win32 和 Android 模拟器核对地址与显示标题。复杂应用、登录流程和媒体播放尚未验收。
 - **动态应用 · implemented**　三端都已在 HTTP 清单页完成模块导入、Fetch、中文 JSON、Canvas 像素读回、页面内路径切换和一次 POST。Linux 还验证回执正文。外部复杂应用待测。
 - **单页导航 · implemented**　三端脚本及 Windows、Android 原生按钮都能前进和后退，不重复下载同一文档。连续创建 55 条历史后最多保留 50 条，回退 49 步再访问新路径时只保留两条。
-- **Android 网页输入 · implemented**　[输入连接](android/Browser.java)核对当前标签与焦点，[Blink 适配](ci/android-editing.inc)区分 UTF-16 单元删除与 Unicode 码点删除。ARM64 独立程序已验证光标两侧各删除一个补充字符。Android 14 模拟器已验证英文编辑、滚动、中文组词、候选替换、退格和提交。真机常用输入法和组合表情仍待测试。
+- **Android 网页输入 · implemented**　[输入连接](android/Browser.java)核对编辑框、当前标签与焦点，[Blink 适配](ci/android-editing.inc)区分 UTF-16 单元删除与 Unicode 码点删除。ARM64 独立程序已验证光标两侧各删除一个补充字符。Android 14 模拟器已验证英文编辑、滚动、中文组词、候选替换、退格和提交。[安装版本 18](README.md#网页输入)支持 Ctrl+A、按住 Shift 扩展选区和输入法定位，向键盘报告选区及组词位置。嵌套批量编辑结束后再通知。密码框省略位置，逆向选择会整理为正序。常用输入法和组合表情仍需在真机上验证。
 - **Android 界面重建 · implemented**　Activity 因旋转重建或从后台返回时保留原有页面服务和网页状态。同一标签可继续编辑地址草稿，退出后不保留。原生画面缓冲支持局部更新、跨行复制和完整刷新，已通过组件和四标签模拟器检查。
 - **访问状态与最近访问 · implemented**　桌面和移动端共用 `core/navigation.hpp`。仅在内存保留 32 个不同的已提交地址。Windows 已验证证书错误提示和重试地址。Android 模拟器已验证失败重试、前进后退和列表清空。
 
@@ -107,6 +107,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52932232712) 输入 `a🚀中b` 后按全选，光标仍在末尾。[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287) 已验证网页接收和取消快捷键，输入法可选中整个表情、反向指定选区并替换。[中文输入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154) 核对了拼音、候选和提交时的系统通知。三端[重编与复用](README.md#内核缓存实测)均通过，每个平台检查 110 项文件变更。
 - 2026-12-31　[版本 17 同期的三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930724062)已核对下载表与升级输入。[缓存回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930736258)每端验证 104 项文件修改、14 项预检和 7 种下载情形。[固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930748700)确认无关平台的专用补丁不影响复用，本平台补丁改变后取回基线。Windows、Linux 和 Android 复用后各次实测分别用时 2 分 5 秒、4 分 7 秒和 1 分 36 秒。
 - 2026-12-31　`617a2ce` 修复 Windows 网页全选失效，[选区测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930075531)和[公网改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930095329)通过。自检在第一页重新显示并产生两帧后才发送点击。[三端临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52930235556)已恢复对应的链接包及 84 份基线 ZIP。
 - 2026-12-31　`88216f1` 修复了[Android 版本 16 只收到首次点击](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52925087562)的问题。[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926424580)按设备时间成对计数，取消和拖动不产生额外点击。[待办页面](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926439316)重启后仍能编辑原记录。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52926890414)验证了按完成状态筛选及清空后重开。
