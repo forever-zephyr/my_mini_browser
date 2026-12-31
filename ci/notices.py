@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52861743807, "48dde37f2965395c78bad3f4a72df6ab32a2be76", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52829545574, "2fb2c0a78fae1d8a5b6efa73cf9bec19e2d423f4", "linux-x64-development", "mmb"),
-    "android": (52867454506, "bd8a93621d3ee70d3f079e74d129a382f4f1006c", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52871510361, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52871498553, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "linux-x64-development", "mmb"),
+    "android": (52871488113, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -122,6 +122,8 @@ def symbol_evidence(platform, run):
     for key, prefix in (("mini::sites::list", b"_ZN4mini5sites4list"),
                         ("mini::sites::erase", b"_ZN4mini5sites5erase"),
                         ("mini::sites::cookieScopes", b"_ZN4mini5sites12cookieScopes"),
+                        ("mini::sites::cookieChannel", b"_ZN4mini5sites13cookieChannelE"),
+                        ("mini::sites::cookieStore", b"_ZN4mini5sites11cookieStoreE"),
                         ("mini::sites::eraseCookieScope", b"_ZN4mini5sites16eraseCookieScope"),
                         ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
                         ("mbnet::attachCookieTransfer", b"_ZN5mbnet20attachCookieTransferE"),
@@ -136,6 +138,7 @@ def symbol_evidence(platform, run):
                         ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
                         ("Browser.shareReadOnly", b"Java_org_minibrowser_mmb_dev_Browser_shareReadOnly"),
                         ("Browser.receiveUpload", b"Java_org_minibrowser_mmb_dev_Browser_receiveUpload"),
+                        ("Browser.serveCookies", b"Java_org_minibrowser_mmb_dev_Browser_serveCookies"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
     # The return type is std::string. libstdc++ marks this method with
@@ -168,6 +171,7 @@ def android_evidence(binary):
                            "stopSelfResult", "takePersistableUriPermission",
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
+                           "pageCookies", "createSocketPair", "serveCookies", "PageCookies",
                            "shareReadOnly", "receiveUpload", "选择文件上传",
                            "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;", "取消读取", "org/minibrowser/mmb/testdocs/",
                            "acquireUnstableContentProviderClient", "openAssetFile",

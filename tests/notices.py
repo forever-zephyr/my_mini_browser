@@ -49,6 +49,7 @@ for target, package in evidence["packages"].items():
             "stopSelfResult": True, "takePersistableUriPermission": False,
             "Lorg/minibrowser/mmb/dev/UploadSelection;": True, "Lorg/minibrowser/mmb/dev/Pages$Selection;": True,
             "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;": True, "pageTrust": True, "loadRoots": True,
+            "pageCookies": True, "createSocketPair": True, "serveCookies": True, "PageCookies": True,
             "shareReadOnly": True, "receiveUpload": True, "选择文件上传": True,
             "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;": True, "取消读取": True,
             "acquireUnstableContentProviderClient": True, "openAssetFile": True,
@@ -91,6 +92,9 @@ for target, package in evidence["packages"].items():
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         assert symbols["matches"]["Browser.siteData"] == int(target == "android")
+        assert symbols["matches"]["Browser.serveCookies"] == int(target == "android")
+        for function, platform in (("mini::sites::cookieChannel", "android"), ("mini::sites::cookieStore", "linux")):
+            assert (symbols["matches"][function] > 0) == (target == platform), (target, function, symbols["matches"])
         for function in ("mmbPageSocketPolicy", "mmbConfigurePageSocket"):
             assert symbols["matches"][function] == int(target == "linux"), symbols
         for function in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap"):
