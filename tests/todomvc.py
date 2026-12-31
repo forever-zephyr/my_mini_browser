@@ -63,7 +63,8 @@ def exercise(open_page, add, toggle, rename_second, read, close):
                 break
             if monotonic() >= deadline:
                 raise AssertionError(('TodoMVC state mismatch', len(rows), len(expected),
-                                      [r['completed'] for r in rows]))
+                                      [(r['completed'], len(r['title']), r['title'] == SECOND,
+                                        r['title'] == RENAMED) for r in rows]))
             sleep(.4)
         current = [r['id'] for r in rows]
         assert current[:len(ids)] == ids
@@ -169,7 +170,20 @@ def windows(ui, exe, folder):
 
     def rename():
         click(box[0]-175, box[1]+153, 2)
-        keyboard.press(control, 'A', ctrl=True)
+        # Wait for the inline editor's left border to replace the view.
+        # The native child keeps focus throughout the React state change.
+        def editing():
+            dc = user.GetDC(control)
+            assert dc
+            try:
+                return any((keyboard.gdi.GetPixel(dc, box[0]+x, box[1]+153) & 255) < 215
+                           for x in range(-235, -224))
+            finally:
+                user.ReleaseDC(control, dc)
+        ui.wait('TodoMVC inline editor', editing)
+        keyboard.press(control, 35)  # End
+        for _ in SECOND:
+            keyboard.press(control, 8)
         keyboard.type_text(control, RENAMED)
         keyboard.press(control, 13)
 
