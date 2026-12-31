@@ -9,6 +9,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
+import engine_cache
 import kernel_store
 from oci import readiness
 
@@ -164,6 +165,30 @@ class Readiness(unittest.TestCase):
         self.assertIn("No matching kit", report)
         self.assertIn("Current fingerprint · receipt | [42]", report)
         self.assertIn("Current fingerprint · link kit | Unavailable", report)
+
+    def test_reject_inconsistent_kit_before_download_or_fallback(self):
+        current = self.item("42", self.tag)
+        for items in ([self.item("41", self.tag)], [current, current]):
+            with (self.subTest(items=items),
+                  patch.object(engine_cache, "matching_receipts", return_value=[self.latest, self.pin]),
+                  patch.object(engine_cache, "api", return_value=dict(artifacts=items)) as lookup,
+                  patch.object(engine_cache, "download") as download):
+                with self.assertRaisesRegex(ValueError, "Inconsistent link input artifacts"):
+                    engine_cache.load_kit("linux", self.tag, "archive")
+                lookup.assert_called_once_with("runs/42/artifacts?per_page=100")
+                download.assert_not_called()
+
+    def test_one_registry_attempt_when_multiple_archives_are_missing(self):
+        with (patch.dict(os.environ, DOCKERHUB_TOKEN="fixture-only"),
+              patch.object(engine_cache, "pinned_receipt", return_value=None),
+              patch.object(engine_cache, "matching_receipts", return_value=[self.latest, self.pin]),
+              patch.object(engine_cache, "pull_kit", return_value=False) as pull,
+              patch.object(engine_cache, "api", return_value=dict(artifacts=[])) as lookup):
+            self.assertFalse(engine_cache.load_kit("linux", self.tag, "auto"))
+            pull.assert_called_once()
+            self.assertEqual(pull.call_args.args[0], self.latest)
+            self.assertEqual([call.args[0] for call in lookup.call_args_list],
+                             ["runs/42/artifacts?per_page=100", "runs/41/artifacts?per_page=100"])
 
     def test_expired_review_receipt_does_not_block_current_build(self):
         self.expired.add(("41", "receipt-" + self.tag))

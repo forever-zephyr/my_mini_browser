@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_downloads:
-        description: Test host and engine edits, kit and receipt expiry, forced rebuild and damaged downloads (needs live kits and baselines)
+        description: Test source edits, fallback to an older kit, expiry, forced rebuild and damaged downloads (needs live kits and baselines)
         type: boolean
         default: false
 permissions:

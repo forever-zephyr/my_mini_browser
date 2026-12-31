@@ -30,6 +30,7 @@ def check_inputs(target):
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
         "android/host.cpp": False, "android/PageService.java": False, "ci/android_page_trust.py": True,
         "ci/notices.py": False, "ci/upgrade/apk.py": False, "ci/kernel_store.py": False,
+        "ci/engine_cache.py": True, "ci/oci/receipts.py": False, "tests/kernel_readiness.py": False,
         "ci/install-oci.sh": False, "ci/oci/verify_backup.py": False, "ci/oci/readiness.py": False,
         ".github/workflows/verify-kernel-hub.yml": False, ".github/workflows/kernel-readiness.yml": False,
         "windows/v8-memory.cpp": windows, ".github/workflows/kernel.yml": windows,
