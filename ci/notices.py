@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52871510361, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52871498553, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "linux-x64-development", "mmb"),
-    "android": (52871488113, "d5e25a1c442d1fcd3c8f3a8a5f0c35ee7f0c8ee3", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52876887692, "38a91f6b3ccfc59f7c0c6be64c1818c125eb1c89", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52876877423, "38a91f6b3ccfc59f7c0c6be64c1818c125eb1c89", "linux-x64-development", "mmb"),
+    "android": (52876864717, "38a91f6b3ccfc59f7c0c6be64c1818c125eb1c89", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -112,7 +112,7 @@ def symbol_evidence(platform, run):
     markers = ["mbCreateWebView", "DefaultPlatformWrap", "nodeCreateDefaultPlatform", "mmbPageVisible"]
     counts = {marker: listing.count(marker.encode("ascii")) for marker in markers}
     for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
-                   "mmbWatchStorage", "mmbRefreshStorage", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
+                   "mmbWatchStorage", "mmbRefreshStorage", "mmbStorageChannel", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
                    "mmbPendingForm", "mmbAnswerForm", "mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
                    "mmb_net_compress2", "mmb_net_uncompress", "mmbPageTrust"):
         # Count defined C functions only, excluding local lambdas and imports.
@@ -123,6 +123,7 @@ def symbol_evidence(platform, run):
                         ("mini::sites::erase", b"_ZN4mini5sites5erase"),
                         ("mini::sites::cookieScopes", b"_ZN4mini5sites12cookieScopes"),
                         ("mini::sites::cookieChannel", b"_ZN4mini5sites13cookieChannelE"),
+                        ("mini::sites::storageChannel", b"_ZN4mini5sites14storageChannelE"),
                         ("mini::sites::cookieStore", b"_ZN4mini5sites11cookieStoreE"),
                         ("mini::sites::eraseCookieScope", b"_ZN4mini5sites16eraseCookieScope"),
                         ("WebCookieJarImpl::setCookiesFromDOM", b"_ZN5mbnet16WebCookieJarImpl17setCookiesFromDOM"),
@@ -139,6 +140,7 @@ def symbol_evidence(platform, run):
                         ("Browser.shareReadOnly", b"Java_org_minibrowser_mmb_dev_Browser_shareReadOnly"),
                         ("Browser.receiveUpload", b"Java_org_minibrowser_mmb_dev_Browser_receiveUpload"),
                         ("Browser.serveCookies", b"Java_org_minibrowser_mmb_dev_Browser_serveCookies"),
+                        ("Browser.serveStorage", b"Java_org_minibrowser_mmb_dev_Browser_serveStorage"),
                         ("Browser.siteData", b"Java_org_minibrowser_mmb_dev_Browser_siteData")):
         counts[key] = listing.count(b" " + prefix)
     # The return type is std::string. libstdc++ marks this method with
@@ -172,6 +174,7 @@ def android_evidence(binary):
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
                            "pageCookies", "createSocketPair", "serveCookies", "PageCookies",
+                           "pageStorage", "serveStorage", "PageStorage",
                            "shareReadOnly", "receiveUpload", "选择文件上传",
                            "Lorg/minibrowser/mmb/dev/Pages$DocumentRead;", "取消读取", "org/minibrowser/mmb/testdocs/",
                            "acquireUnstableContentProviderClient", "openAssetFile",
