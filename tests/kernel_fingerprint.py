@@ -43,6 +43,7 @@ def check_inputs(target):
         "android/cookie-channel.inc": False, ".github/workflows/android-host.yml": False,
         "android/channel-io.inc": False, "android/storage-channel.inc": False,
         "tests/android_storage_channel.cpp": False, "core/storage_records.hpp": True,
+        "tests/android_storage.py": False, "tests/android_parallel_storage.py": False,
         "tests/android_cookie_channel.cpp": False, "tests/android_cookie_writer.c": False,
         "tests/android_cookie_store.py": False,
         "android/AttachmentTransfer.java": False, "android/DavCertificate.java": False,
