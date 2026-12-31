@@ -104,6 +104,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345)通过，确认了下载表、版本 16 的升级目标和 APK 内文件。[三端常规构建](README.md#内核缓存实测)复用 `7eb5af5` 的链接包后均通过平台检查。Windows、Linux 和 Android 这次分别少用 3 分 36 秒、3 分 43 秒和 2 分 59 秒。
 - 2026-12-31　`7eb5af5` 修复了等待登记时已保存草稿却没有通知其他标签的问题。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919588339) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919406253) 从 64 份回执恢复到 72 份，重启后全部可读。版本 16 通过了[两条覆盖安装路径](README.md#android-覆盖安装与数据保留)和[四页同时编辑](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919447382)。
 - 2026-12-31　[三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920511410)每端通过 93 项文件修改、14 项预检和 7 种下载情况。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920500263)按固定记录恢复三个链接包和 84 份基线 ZIP，断连后自动模式能从 Actions 恢复。未向 Docker Hub 发布。
 - 2026-12-31　[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52916334517)确认版本 15 的升级目标与下载表一致。Android 14 模拟器通过[同址刷新与另一页同时休眠](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915967503)、[网站数据管理](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915979005)和[嵌入页更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915990110)。[多标签回归](README.md#android-多页稳定性与资源回收)分别在版本 15 开关 12 个动态页、版本 14 开关 36 个动态页。

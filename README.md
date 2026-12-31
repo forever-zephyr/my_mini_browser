@@ -40,6 +40,8 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 三个开发包均来自 `7eb5af5`。Windows 和 Android 在同页有超过 64 个记事组件时，会在名额空出后[补发已保存草稿的通知](#嵌入页跨标签更新)。Linux 命令行的文件大小和 SHA-256 与上版相同。
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345)确认了下载链接、提交、大小与摘要，以及 Android 版本 16 的升级目标和 [APK 内文件](DEPENDENCIES.md#三端开发构建的复核材料)。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345/artifacts/18312431432)可查看 76 份编译清单、118 份文本和 41 份去重的文件头声明。
+
 #### 当前开发包的浏览和存储回归
 
 Windows 和 Android 的写入页曾在 72 个组件中只收到 64 份回执。这次两端都在原页面收齐 72 份，重启后读回全部草稿和回执。测试期间每页同时登记的上限仍是 64 个分区，详见[等待期间的写入和名额释放](#嵌入页跨标签更新)。
@@ -578,6 +580,14 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 `7eb5af5` 修改了 [core/site_updates.hpp](core/site_updates.hpp)，三端指纹均改变，Actions 从原有基线重编适配代码。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52919851488)按运行号校验三份链接包后，将原构建的提交、运行号、指纹和内层 ZIP 摘要固定到 [ci/inputs/](ci/inputs/)。[按固定记录回读](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920500263)恢复了三份链接包和 84 份基线 ZIP。临时仓库断开后，`auto` 从 Actions 恢复，`hub` 停止。没有向 Docker Hub 发布。
 
 [真实下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52920511410)每端检查 93 项文件修改、14 项预检和 7 种下载情况。只改宿主时复用，内核输入改变或指定重编时恢复基线，最新包缺失时可使用较早的同指纹包。过期或缺少独立校验记录的包会跳过，下载内容损坏时在解压前终止。三份链接包预计在北京时间 2027-01-14 14:53 至 14:55 到期。
+
+`b43e438` 与上述开发包相比只改了测试和复核记录。再次运行常规构建，三端日志均显示从 `7eb5af5` 恢复已验证的链接包，跳过内核编译，重新链接应用并通过平台检查。两轮均选择 `cache_mode=archive`，发布作业均跳过。下表为各一次观测，从首个实际作业开始至最后一个实际作业结束，含中间等待。
+
+| 平台 | 共享头文件改变后重编 | 复用链接包后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [6 分 1 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52918701122) | [2 分 25 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921382128) | 3 分 36 秒 |
+| Linux x64 | [8 分 5 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52918727402) | [4 分 22 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921407256) | 3 分 43 秒 |
+| Android arm64 | [4 分 23 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52918711265) | [1 分 24 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921394980) | 2 分 59 秒 |
 
 [Android 安装版本 15](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914555480)只改动应用界面、标签管理、安装清单和测试。`cache_mode=archive` 从[版本 14](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52910973104)恢复了已校验的链接包，跳过内核编译，再链接并测试新应用。两版的 ARM64 库摘要相同，DEX 和安装清单已改变。Docker Hub 客户端安装和发布均跳过。
 
