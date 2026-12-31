@@ -13,12 +13,14 @@ import android.system.*;
 import android.util.Log;
 import java.io.*;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 // No storage access or network. DocumentsUI grants the real browser access
 // to individual streams. Test IDs never become filesystem paths.
 public final class TestDocuments extends DocumentsProvider {
     private static final String TAG="MMBDocuments", ROOT="fixtures", TITLE="MMB Test Files";
-    private static final String[] names={"blocked","broken","opening","retry","short","slow"};
+    private static final String[] names={"blocked","broken","late","opening","retry","short","slow"};
     private static final String[] columns={Document.COLUMN_DOCUMENT_ID,Document.COLUMN_MIME_TYPE,
         Document.COLUMN_DISPLAY_NAME,Document.COLUMN_FLAGS,Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED};
 
@@ -53,7 +55,8 @@ public final class TestDocuments extends DocumentsProvider {
     }
     // Check only the caller's access to the selected synthetic document.
     // Query the system grant table, not whether the already-open pipe works.
-    private void watchGrant(String id) throws FileNotFoundException {
+    private CountDownLatch watchGrant(String id) throws FileNotFoundException {
+        CountDownLatch released=new CountDownLatch(1);
         int uid=Binder.getCallingUid();
         Uri document=DocumentsContract.buildDocumentUri("org.minibrowser.mmb.testdocs",id);
         int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
@@ -66,17 +69,34 @@ public final class TestDocuments extends DocumentsProvider {
                 if (getContext().checkUriPermission(document,-1,uid,read)!=PackageManager.PERMISSION_GRANTED &&
                     getContext().checkUriPermission(document,-1,uid,write)!=PackageManager.PERMISSION_GRANTED) {
                     Log.i(TAG,"Grant released "+id);
+                    released.countDown();
                     return;
                 }
                 SystemClock.sleep(100);
             }
             Log.e(TAG,"Grant retained "+id);
         },"GrantCheck").start();
+        return released;
     }
     @Override public ParcelFileDescriptor openDocument(String id,String mode,CancellationSignal signal)
             throws FileNotFoundException {
         if (!"r".equals(mode) || !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
-        watchGrant(id);
+        CountDownLatch released=watchGrant(id);
+        if (id.equals("late")) {
+            // Act like a slow provider that returns a valid file despite
+            // cancellation. Never return until the grant is actually gone.
+            long start=SystemClock.elapsedRealtime();
+            Log.i(TAG,"Awaiting cancelled import");
+            try {
+                if (!released.await(25,TimeUnit.SECONDS)) throw new FileNotFoundException();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new FileNotFoundException();
+            }
+            while (signal!=null && !signal.isCanceled() && SystemClock.elapsedRealtime()-start<27000)
+                SystemClock.sleep(50);
+            if (signal==null || !signal.isCanceled()) throw new FileNotFoundException();
+        }
         if (id.equals("opening")) {
             Log.i(TAG,"Waiting in open");
             long deadline=SystemClock.elapsedRealtime()+45000;
@@ -91,7 +111,11 @@ public final class TestDocuments extends DocumentsProvider {
         }
         try {
             ParcelFileDescriptor[] pipe=ParcelFileDescriptor.createReliablePipe();
-            new Thread(()->write(pipe[1],id)).start();
+            if (id.equals("late")) {
+                // Small enough to prefill, even if the client rejects the descriptor.
+                write(pipe[1],id);
+                Log.i(TAG,"Returning profile after cancellation and grant release");
+            } else new Thread(()->write(pipe[1],id)).start();
             return pipe[0];
         } catch (IOException e) { throw new FileNotFoundException(); }
     }

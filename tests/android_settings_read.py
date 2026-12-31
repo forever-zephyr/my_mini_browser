@@ -102,6 +102,23 @@ def exercise(ui):
     released('broken', 1)
     assert zoom() == '缩放 · 100%'
 
+    # The provider deliberately answers the old Activity only after the
+    # browser cancels the open and releases its temporary grant on rotation.
+    choose('late')
+    wait('Awaiting cancelled import')
+    find('取消读取', 10, button=True)
+    ui.document_grants('before rotating during import', reading=True)
+    adb('shell', 'wm', 'user-rotation', 'lock', '1')
+    ui.screen(True, painted=False)
+    released('late', 1)
+    wait('Returning profile after cancellation and grant release')
+    assert 'Finished late' in logs() and 'Writer failed for late' not in logs()
+    adb('shell', 'wm', 'user-rotation', 'lock', '0')
+    ui.screen(False, painted=False)
+    find('·  Mini Browser', 30)
+    assert zoom() == '缩放 · 100%'
+    print('Ignored valid late profile after rotation and grant release', flush=True)
+
     choose('blocked')
     wait('Pipe waiting', 2)
     find('取消读取', 10, button=True)
