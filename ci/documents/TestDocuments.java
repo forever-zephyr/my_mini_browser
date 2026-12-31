@@ -29,17 +29,18 @@ public final class TestDocuments extends DocumentsProvider {
         MatrixCursor rows=new MatrixCursor(projection!=null?projection:new String[]{Root.COLUMN_ROOT_ID,
             Root.COLUMN_TITLE,Root.COLUMN_FLAGS,Root.COLUMN_DOCUMENT_ID,Root.COLUMN_MIME_TYPES,Root.COLUMN_ICON});
         rows.newRow().add(Root.COLUMN_ROOT_ID,ROOT).add(Root.COLUMN_TITLE,TITLE)
-            .add(Root.COLUMN_FLAGS,Root.FLAG_LOCAL_ONLY).add(Root.COLUMN_DOCUMENT_ID,ROOT)
+            .add(Root.COLUMN_FLAGS,Root.FLAG_LOCAL_ONLY|Root.FLAG_SUPPORTS_CREATE).add(Root.COLUMN_DOCUMENT_ID,ROOT)
             .add(Root.COLUMN_MIME_TYPES,"*/*").add(Root.COLUMN_ICON,android.R.drawable.ic_menu_save);
         return rows;
     }
     private void add(MatrixCursor rows,String id) throws FileNotFoundException {
         boolean root=ROOT.equals(id);
-        if (!root && !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
+        boolean sink=id.matches("out[1-6]");
+        if (!root && !sink && !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
         rows.newRow().add(Document.COLUMN_DOCUMENT_ID,id)
             .add(Document.COLUMN_MIME_TYPE,root?Document.MIME_TYPE_DIR:"application/octet-stream")
             .add(Document.COLUMN_DISPLAY_NAME,root?TITLE:id+".bin")
-            .add(Document.COLUMN_FLAGS,0)
+            .add(Document.COLUMN_FLAGS,root?Document.FLAG_DIR_SUPPORTS_CREATE:sink?Document.FLAG_SUPPORTS_WRITE:0)
             .add(Document.COLUMN_SIZE,("short".equals(id) || "retry".equals(id))?65539:null);
     }
     @Override public Cursor queryDocument(String id,String[] projection) throws FileNotFoundException {
@@ -55,12 +56,12 @@ public final class TestDocuments extends DocumentsProvider {
     }
     // Check only the caller's access to the selected synthetic document.
     // Query the system grant table, not whether the already-open pipe works.
-    private CountDownLatch watchGrant(String id) throws FileNotFoundException {
+    private CountDownLatch watchGrant(String id,boolean writing) throws FileNotFoundException {
         CountDownLatch released=new CountDownLatch(1);
         int uid=Binder.getCallingUid();
         Uri document=DocumentsContract.buildDocumentUri("org.minibrowser.mmb.testdocs",id);
         int read=Intent.FLAG_GRANT_READ_URI_PERMISSION,write=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
-        if (getContext().checkUriPermission(document,-1,uid,read)!=PackageManager.PERMISSION_GRANTED)
+        if (getContext().checkUriPermission(document,-1,uid,writing?write:read)!=PackageManager.PERMISSION_GRANTED)
             throw new FileNotFoundException("Missing test document grant");
         Log.i(TAG,"Grant active "+id);
         new Thread(()->{
@@ -80,8 +81,12 @@ public final class TestDocuments extends DocumentsProvider {
     }
     @Override public ParcelFileDescriptor openDocument(String id,String mode,CancellationSignal signal)
             throws FileNotFoundException {
+        if (id.matches("out[1-6]") && "wt".equals(mode)) {
+            watchGrant(id,true);
+            return TestSinks.open(id,signal);
+        }
         if (!"r".equals(mode) || !Arrays.asList(names).contains(id)) throw new FileNotFoundException();
-        CountDownLatch released=watchGrant(id);
+        CountDownLatch released=watchGrant(id,false);
         if (id.equals("late")) {
             // Act like a slow provider that returns a valid file despite
             // cancellation. Never return until the grant is actually gone.
@@ -118,6 +123,17 @@ public final class TestDocuments extends DocumentsProvider {
             } else new Thread(()->write(pipe[1],id)).start();
             return pipe[0];
         } catch (IOException e) { throw new FileNotFoundException(); }
+    }
+    // Created documents are write-only test sinks. No uploaded bytes or user
+    // filenames are stored. An emulator run always starts with a fresh APK.
+    @Override public synchronized String createDocument(String parent,String mime,String name)
+            throws FileNotFoundException {
+        if (!ROOT.equals(parent)) throw new FileNotFoundException();
+        android.content.SharedPreferences ids=getContext().getSharedPreferences("sinks",0);
+        int n=ids.getInt("next",1);
+        if (n>6 || !ids.edit().putInt("next",n+1).commit()) throw new FileNotFoundException();
+        Log.i(TAG,"Created out"+n);
+        return "out"+n;
     }
     private void write(ParcelFileDescriptor writer,String id) {
         try (OutputStream out=new ParcelFileDescriptor.AutoCloseOutputStream(writer)) {
