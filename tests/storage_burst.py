@@ -12,7 +12,11 @@ OVERFLOW_COUNT = LIVE_LIMIT + 8
 
 top = r"""<!doctype html><meta charset=utf-8><body><script>
 const origins = ORIGINS, role = location.pathname.slice(1);
-const frames = [], ready = new Set(), done = new Set();
+const frames = [], ready = new Set(), done = new Set(), saved = new Set();
+const waiting = Math.max(0, origins.length - LIMIT);
+function write(first, end) {
+  for (let i = first; i < end; ++i) frames[i].contentWindow.postMessage("commit", origins[i]);
+}
 let failed = false;
 function report(state) {
   if (failed) return;
@@ -27,14 +31,25 @@ addEventListener("message", e => {
     ready.add(i);
     report("ready-"+ready.size);
     // Register the same first 64 origins in both renderers, regardless of
-    // HTTP completion order. Later origins also write and survive restart.
+    // HTTP completion order. Commit the waiting writers' notes first.
     if (ready.size === LIMIT) mount(origins.length);
     if ((role === "writer" || role === "seed") && ready.size === origins.length)
-      frames.forEach((frame, j) => frame.contentWindow.postMessage("commit", origins[j]));
+      write(waiting ? LIMIT : 0, origins.length);
+  } else if (e.data === "saved") {
+    if (role !== "writer" || i < LIMIT || saved.has(i)) return report("error-save-"+i);
+    saved.add(i);
+    if (saved.size === waiting) write(0, LIMIT);
   } else if (e.data === "done") {
     if (done.has(i)) return report("error-duplicate-"+i);
     done.add(i);
     report("done-"+done.size);
+    // Neither page releases a slot until every initial component on that
+    // page has responded. Keep the waiting frames and both top documents.
+    if (waiting && role !== "reopen" && done.size === LIMIT) {
+      for (let j = 0; j < LIMIT; ++j)
+        if (!done.has(j)) return report("error-early-"+j);
+      frames.slice(0, waiting).forEach(frame => frame.remove());
+    }
   } else report("error-"+i+"-"+e.data);
 });
 function mount(end) {
@@ -101,17 +116,12 @@ function send(state) { parent.postMessage(state, home); }
 function run() {
   const local = localStorage, session = sessionStorage;
   if (session.length) return send("session");
-  const live = id < LIMIT;
   if (role === "reopen")
-    return send(local.length === (live ? 2 : 1) && local.note === note &&
-                local.getItem("ack") === (live ? ack : null) ? "done" : "readback");
+    return send(local.length === 2 && local.note === note && local.ack === ack ? "done" : "readback");
   if (local.length) return send("initial");
   if (role === "warm" || role === "prime" || role === "spare") return send("ready");
   session.role = role;
   const writer = role === "writer" || role === "seed";
-  // No real-time guarantee beyond the subscription cap. Do not send an
-  // acknowledgement there, even if a later build routes additional events.
-  if (!live && !writer) return send("ready");
   let seen = false;
   addEventListener("storage", e => {
     if (seen || e.storageArea !== local || session.role !== role) return send("unexpected");
@@ -127,7 +137,8 @@ function run() {
   if (writer) addEventListener("message", e => {
     if (e.source !== parent || e.origin !== home || e.data !== "commit") return;
     local.note = note;
-    if (!live || role === "seed") send("done");
+    if (role === "seed") send("done");
+    else if (id >= LIMIT) setTimeout(() => send("saved"), 0);
   });
   send("ready");
 }

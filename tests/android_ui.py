@@ -1416,11 +1416,10 @@ def reader_profile():
 def storage_burst_check():
     from storage_burst import COUNT, LIVE_LIMIT, OVERFLOW_COUNT, scenario
     def heading(role, state):
-        expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
-        expected = f'Burst-{role}-{state}-{expected_count}'
+        expected = f'Burst-{role}-{state}-{count}'
         start = monotonic()
         if role == 'writer':
-            # The larger run visits 72 frames and exchanges 64 receipts.
+            # The larger run waits for eight queued writers to take over slots.
             # Bound idle time independently of time spent making progress.
             best, idle = -1, start + 65
             while monotonic() < min(idle, start + 210):
@@ -1454,7 +1453,7 @@ def storage_burst_check():
             visit(home+'/writer')
             heading('writer', 'done')
             tap(find('标签页'))
-            tap(find(f'1  ·  Burst-reader-done-{min(count, LIVE_LIMIT)}', stop='Burst-reader-error'))
+            tap(find(f'1  ·  Burst-reader-done-{count}', stop='Burst-reader-error'))
             heading('reader', 'done')
             assert processes() == pair
             reopen()

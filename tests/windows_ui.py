@@ -932,9 +932,7 @@ if sys.argv[2:] == ['storage-burst']:
     from windows_startup import running
 
     def burst_heading(role, state):
-        expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
-        if role == 'prime':
-            expected_count = COUNT
+        expected_count = COUNT if role == 'prime' else count
         expected = f'Burst-{role}-{state}-{expected_count}'
         try:
             wait(expected, lambda: expected in text(main) or 'Burst-'+role+'-error' in text(main), 50)
