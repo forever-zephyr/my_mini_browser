@@ -13,6 +13,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from android_crashes import native_reports
+from android_install import install_development
 import webapp
 import viewport
 
@@ -22,9 +23,10 @@ package = 'org.minibrowser.mmb.dev'
 keyboard = 'org.minibrowser.mmb.testime'
 
 
-def adb(*args, check=True):
+def adb(*args, check=True, capture_errors=False):
     return subprocess.run(['adb', '-s', 'emulator-5554', *args], check=check,
-                          stdout=subprocess.PIPE, text=True, timeout=60).stdout.strip()
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE if capture_errors else None,
+                          text=True, timeout=60).stdout.strip()
 
 
 def system_root_files():
@@ -504,7 +506,7 @@ def profile_round_trip():
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
     assert 'Success' in adb('uninstall', package)
     verify_saved_file('profile.mmb', expected)
-    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
+    install_development(adb)
     start()
     find('·  Mini Browser', 100)
     tap(find('菜单'))
@@ -1812,7 +1814,7 @@ def socket_exchange(tls=None):
 
 def dav_round_trip(root, endpoint, remote, port):
     import hashlib
-    assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
+    install_development(adb)
     print('Android WebDAV installed unmodified development APK', flush=True)
     adb('reverse', 'tcp:8768', f'tcp:{port}')
     pem = (root/'root.pem').read_bytes()
@@ -2496,7 +2498,7 @@ try:
         with TemporaryDirectory() as temp:
             install_test_copy(Path(temp))
     else:
-        assert 'Success' in adb('install', '--no-streaming', 'MiniBrowser-dev.apk')
+        install_development(adb)
     if os.getenv('MMB_PUBLIC_SITES')=='true' or os.getenv('MMB_UI_SUITE') == 'trust':
         trust = os.getenv('MMB_UI_SUITE') == 'trust'
         start()

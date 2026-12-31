@@ -179,6 +179,7 @@ jobs:
           MMB_UI_SUITE: ${{ matrix.suite }}
         run: |
           python3 tests/android_crashes.py
+          python3 tests/android_install.py
           python3 tests/android_ui.py
       - if: always()
         run: "$ANDROID_HOME/platform-tools/adb -s $ANDROID_SERIAL emu kill || true"
