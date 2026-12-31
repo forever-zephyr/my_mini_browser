@@ -1385,8 +1385,8 @@ def chinese_input(server, suite):
         find('已提交-42', 25)
         assert server.submitted == '测试42'
         print('Android IME', suite, 'edits and UTF-8 form submission verified', flush=True)
-        if suite == 'clipboard':
-            android_clipboard.check_password(visit, find, tap, center, adb)
+        if suite in ('clipboard', 'shortcuts'):
+            android_clipboard.check_password(visit, find, tap, center, adb, shortcuts=suite=='shortcuts')
     finally:
         if '/' in previous:
             adb('shell', 'ime', 'set', previous, check=False)

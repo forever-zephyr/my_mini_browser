@@ -201,13 +201,20 @@ password = '''<!doctype html><title>Private-ready</title>
 <script>
   const field=document.querySelector('input');
   field.onfocus=()=>document.title='Private-focus';
-  field.oncopy=field.oncut=()=>document.title='Private-error';
-  field.oninput=e=>document.title=e.inputType==='insertFromPaste' && field.value==='测试42'
-    ?'Private-pasted':'Private-error';
+  let failed=false;
+  function fail() { failed=true; document.title='Private-error'; }
+  field.oncopy=field.oncut=fail;
+  field.onpaste=e=>{
+    if(!e.isTrusted || field.value!=='fixture' || e.clipboardData.getData('text/plain')!=='测试42') fail();
+  };
+  field.oninput=e=>{
+    if (failed || e.inputType!=='insertFromPaste' || field.value!=='测试42') fail();
+    else document.title='Private-pasted';
+  };
 </script>'''.encode()
 
 
-def check_password(visit, find, tap, center, adb):
+def check_password(visit, find, tap, center, adb, *, shortcuts=False):
     visit('http://127.0.0.1:8765/private-input')
     find('Private-ready')
     left, bottom = center(find('后退'))
@@ -216,10 +223,14 @@ def check_password(visit, find, tap, center, adb):
     find('Private-focus')
     tap(find('编辑网页文字', 20, button=True))
     tap(find('全选', 20, button=True))
-    tap(find('编辑网页文字', 20, button=True))
-    for action in ('复制', '剪切'):
-        assert find(action, 20).get('enabled') == 'false', action
-    tap(find('粘贴', 20, button=True))
+    if shortcuts:
+        for key in ('C', 'X', 'V'):
+            adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_'+key)
+    else:
+        tap(find('编辑网页文字', 20, button=True))
+        for action in ('复制', '剪切'):
+            assert find(action, 20).get('enabled') == 'false', action
+        tap(find('粘贴', 20, button=True))
     find('Private-pasted', 20, stop='Private-error')
     print('Android password field kept copy and cut disabled, accepted explicit plain paste', flush=True)
 
