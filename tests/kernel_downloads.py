@@ -1,4 +1,4 @@
-"""Exercise Actions cache selection after source changes and link kit expiry."""
+"""Exercise Actions cache selection, forced rebuilds and damaged downloads."""
 from contextlib import chdir
 import os
 from pathlib import Path
@@ -13,6 +13,33 @@ import engine_cache
 import kernel_store
 from engine_cache import files, fingerprint, toolchain
 from kernel_inputs import CACHE, read_lock, verify_all
+
+
+def reject_damaged_kit(target, tag):
+    # Damage only the downloaded inner ZIP, after the normal Actions transport
+    # check. Its central directory is still readable, so extraction would work
+    # if the separate receipt check were ever removed or moved too late.
+    download = engine_cache.download
+    changed = []
+
+    def damage(item, path):
+        download(item, path)
+        if path.name == "kernel.zip":
+            assert item["name"] == tag
+            with path.open("ab") as stream:
+                stream.write(b"CI integrity check")
+            changed.append(item["id"])
+
+    with (TemporaryDirectory() as tmp, chdir(tmp),
+          patch.object(engine_cache, "download", damage)):
+        try:
+            engine_cache.load_kit(target, tag, "auto")
+        except ValueError as error:
+            assert str(error) == "Link inputs failed the independent receipt check", error
+        else:
+            raise AssertionError("A damaged ZIP must fail the build")
+        assert len(changed) == 1 and not list(Path.cwd().iterdir()), changed
+    print("Rejected damaged link kit before extraction", target, flush=True)
 
 
 def prepare_after_expiry(target, tag, output):
@@ -49,8 +76,12 @@ def verify(target):
     original = fingerprint(target, tools)
     baseline = read_lock(target)
     marker = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-    for scenario in ("host", "engine", "expired"):
+    reject_damaged_kit(target, original)
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
+        print("\n- Damaged download · The independent receipt rejected the ZIP before extraction.", file=report)
+    for scenario in ("host", "engine", "expired", "forced"):
         hit = scenario == "host"
+        mode = "rebuild" if scenario == "forced" else "auto"
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             for folder in ("ci", "core", ".github/workflows", Path(host).parent):
@@ -62,24 +93,37 @@ def verify(target):
                 if target == "windows":
                     edits.append(Path("windows/page_access.hpp"))
                 if target == "android":
-                    edits.extend((Path("android/host.cpp"), Path("android/PageService.java")))
+                    edits.extend(Path("android") / name for name in
+                                 ("host.cpp", "PageService.java", "Pages.java", "UploadSelection.java", "AndroidManifest.xml"))
                 if scenario == "engine":
                     edits.append(Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py"))
                 expected = {}
                 for edit in edits:
-                    comment = "#" if edit.suffix == ".py" else "//"
-                    data = edit.read_bytes() + f"\n{comment} Cache selection check {marker}\n".encode()
+                    comment = f"Cache selection check {marker}"
+                    if edit.suffix == ".xml":
+                        comment = f"<!-- {comment} -->"
+                    else:
+                        comment = ("# " if edit.suffix == ".py" else "// ") + comment
+                    data = edit.read_bytes() + f"\n{comment}\n".encode()
                     edit.write_bytes(data)
                     expected[edit] = data
                 tag = fingerprint(target, tools)
                 assert (tag == original) == (scenario != "engine"), edits
                 names = ", ".join(map(str, edits))
-                print("Testing auto after editing", names, "expected hit", hit, flush=True)
+                print("Testing", mode, "after editing", names, "expected hit", hit, flush=True)
                 output = root / "selection.txt"
                 if scenario == "expired":
                     prepare_after_expiry(target, tag, output)
+                elif scenario == "forced":
+                    # The host case just restored this exact fingerprint.
+                    # A forced rebuild must skip the lookup, even on a hit.
+                    with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
+                          patch.object(engine_cache, "load_kit", side_effect=AssertionError("Unexpected link kit lookup")),
+                          patch.object(kernel_store, "fetch", side_effect=AssertionError("Expected the retained baseline"))):
+                        engine_cache.prepare(target, mode)
+                    print("Forced rebuild bypassed the available link kit", target, flush=True)
                 else:
-                    subprocess.run([sys.executable, "ci/engine_cache.py", "prepare", target, "--mode", "auto"],
+                    subprocess.run([sys.executable, "ci/engine_cache.py", "prepare", target, "--mode", mode],
                                    env=dict(os.environ, GITHUB_OUTPUT=str(output)), check=True, timeout=480)
                 lines = output.read_text(encoding="utf-8").splitlines()
                 assert lines == ["tag=" + tag, "hit=" + str(hit).lower()], (edits, lines)
@@ -107,7 +151,7 @@ def verify(target):
                     result = f"Prepared a rebuild from {len(baseline)} verified baseline ZIPs"
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
-                    case = "simulated kit expiry" if scenario == "expired" else scenario + " edits"
+                    case = {"expired": "simulated kit expiry", "forced": "forced rebuild"}.get(scenario, scenario + " edits")
                     print(f"\n- {case} · `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)
 
 
