@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Build the OS from signed distribution packages. Only the CLI and tests
+# cross into the guest. Never mount a guest-modified disk on the runner.
+set -euo pipefail
+[[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$EUID" != 0 && -w /dev/kvm ]]
+work=$(mktemp -d "$RUNNER_TEMP/mmb-system.XXXXXXXX")
+root="$work/root"
+case "$SUITE" in
+    noble)
+        mirror=https://archive.ubuntu.com/ubuntu
+        keys=ubuntu-archive-keyring
+        kernel=linux-image-virtual ;;
+    trixie)
+        mirror=https://deb.debian.org/debian
+        keys=debian-archive-keyring
+        kernel=linux-image-amd64 ;;
+    *) exit 1 ;;
+esac
+mmdebstrap --version
+qemu-system-x86_64 --version
+sudo mmdebstrap --mode=sudo --format=directory --variant=standard --architectures=amd64 \
+    --keyring="/usr/share/keyrings/$keys.gpg" --aptopt='Acquire::Retries "3"' \
+    --include="$kernel,systemd-sysv,initramfs-tools,python3,ca-certificates,openssl,apache2-bin,fonts-dejavu-core,iproute2" \
+    "$SUITE" "$root" "$mirror"
+sudo chroot "$root" dpkg-query -W 'linux-image-*' systemd libc6 python3 ca-certificates apache2-bin
+sudo chroot "$root" useradd --create-home --user-group --uid 1000 reader
+echo 'mmb-guest' | sudo tee "$root/etc/hostname"
+printf '127.0.0.1 localhost mmb-guest reader.mmb.test\n::1 localhost\n' | sudo tee "$root/etc/hosts"
+echo '/dev/vda / ext4 defaults 0 1' | sudo tee "$root/etc/fstab"
+sudo install -Dm755 "$RUNNER_TEMP/mmb" "$root/usr/local/bin/mmb"
+sudo install -d "$root/opt/mmb"
+sudo install -m644 tests/{command,documents,attachments,apache_dav,site_data}.py \
+    tests/linux_distribution/{guest.sh,check.py} "$root/opt/mmb/"
+sudo install -m644 tests/linux_distribution/mmb-check.service "$root/etc/systemd/system/"
+sudo systemctl --root="$root" enable mmb-check.service
+sudo install -m644 "$root"/boot/vmlinuz-* "$work/vmlinuz"
+sudo install -m644 "$root"/boot/initrd.img-* "$work/initrd"
+sha256sum "$work/vmlinuz" "$work/initrd" "$RUNNER_TEMP/mmb"
+truncate -s 5G "$work/os.img"
+sudo mkfs.ext4 -q -F -d "$root" "$work/os.img"
+for stage in write read; do
+    timeout 360 qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2560 -nodefaults \
+        -display none -serial stdio -no-reboot -nic none -kernel "$work/vmlinuz" -initrd "$work/initrd" \
+        -drive "if=virtio,format=raw,file=$work/os.img" \
+        -append "root=/dev/vda rw console=ttyS0 quiet panic=-1 systemd.show_status=no mmb.stage=$stage" |
+        tr -d '\r' | tee "$work/$stage.log"
+    grep -Fx "MMB distribution $SUITE $stage passed" "$work/$stage.log"
+done
