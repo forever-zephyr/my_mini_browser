@@ -1341,6 +1341,28 @@ def reader_profile():
                     assert find('android.widget.EditText').get('text') == url
 
 
+def storage_burst_check():
+    from storage_burst import COUNT, scenario
+    def heading(role, state):
+        expected = f'Burst-{role}-{state}-{COUNT}'
+        find('·  '+expected, 65, stop='Burst-'+role+'-error')
+        print('Android embedded storage', expected, flush=True)
+
+    with scenario(reverse=adb) as home:
+        visit(home+'/reader')
+        heading('reader', 'ready')
+        pair = new_tab()
+        visit(home+'/writer')
+        heading('writer', 'done')
+        tap(find('标签页'))
+        tap(find(f'1  ·  Burst-reader-done-{COUNT}', stop='Burst-reader-error'))
+        heading('reader', 'done')
+        assert processes() == pair
+        reopen()
+        visit(home+'/reopen')
+        heading('reopen', 'done')
+
+
 def storage_embeds_check():
     from storage_embeds import scenario
     with scenario(reverse=adb) as (initial, reopened):
@@ -2503,6 +2525,10 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100, stop='页面已退出')
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'storage-burst':
+            storage_burst_check()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'embeds':
             storage_embeds_check()
             server.shutdown()

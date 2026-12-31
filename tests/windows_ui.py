@@ -927,6 +927,62 @@ if sys.argv[2:] == ['visibility']:
     sys.exit(0)
 
 
+if sys.argv[2:] == ['storage-burst']:
+    from storage_burst import COUNT, scenario
+    from windows_startup import running
+
+    def burst_heading(role, state):
+        expected = f'Burst-{role}-{state}-{COUNT}'
+        try:
+            wait(expected, lambda: expected in text(main) or 'Burst-'+role+'-error' in text(main), 50)
+        finally:
+            print('Windows embedded storage', separate, expected, ascii(text(main)), flush=True)
+        assert expected in text(main)
+
+    def burst_load(role, state):
+        field = find(main, 'Edit', '')
+        url = home+'/'+role
+        assert send(field, WM_SETTEXT, 0, ct.create_unicode_buffer(url))
+        post(field, WM_KEYDOWN, 13)
+        burst_heading(role, state)
+        assert text(field) == url
+
+    for separate in (False, True):
+        with page_directory() as temp, scenario() as home:
+            def launch(stack):
+                global app
+                app = stack.enter_context(running(Path(sys.argv[1]).resolve(), temp, temp))
+                return app, find(None, 'MiniBrowserHost', '新标签页')
+            with ExitStack() as stack:
+                app, main = launch(stack)
+                hosts = [(app, main)]
+                reader = wait('first renderer', visible_page)
+                burst_load('reader', 'ready')
+                if separate:
+                    app, main = launch(stack)
+                    hosts.append((app, main))
+                else:
+                    post(user.GetDlgItem(main, 111), BM_CLICK)
+                    wait('new tab', lambda: '新标签页' in text(main))
+                assert wait('second renderer', visible_page) != reader
+                burst_load('writer', 'done')
+                app, main = hosts[0]
+                if not separate:
+                    post(main, 0x111, 113)
+                wait('original reader', lambda: visible_page() == reader)
+                burst_heading('reader', 'done')
+                for app, main in hosts:
+                    post(main, WM_CLOSE)
+                    assert app.wait(timeout=15) == 0
+            with ExitStack() as stack:
+                app, main = launch(stack)
+                wait('new session', visible_page)
+                burst_load('reopen', 'done')
+                post(main, WM_CLOSE)
+                assert app.wait(timeout=15) == 0
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['embeds']:
     from storage_embeds import scenario
     from windows_startup import running
