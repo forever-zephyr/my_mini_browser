@@ -145,8 +145,8 @@ def verify(target):
     reject_damaged_kit(target, original)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
         print("\n- Damaged download · The independent receipt rejected the ZIP before extraction.", file=report)
-    for scenario in ("host", "previous", "engine", "expired", "no-receipt", "forced"):
-        hit = scenario in ("host", "previous")
+    for scenario in ("host", "previous", "engine", "reverted", "expired", "no-receipt", "forced"):
+        hit = scenario in ("host", "previous", "reverted")
         mode = {"forced": "rebuild", "no-receipt": "archive", "previous": "archive"}.get(scenario, "auto")
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -157,7 +157,7 @@ def verify(target):
                 # Host edits must survive all restoration paths.
                 edits = [Path(host), Path("core/site_files.cpp")]
                 if target == "windows":
-                    edits.append(Path("windows/page_access.hpp"))
+                    edits.extend(Path("windows") / name for name in ("page_access.hpp", "channel.hpp", "renderer.inc"))
                 if target == "android":
                     edits.extend(Path("android") / name for name in
                                  ("host.cpp", "cookie-channel.inc", "channel-io.inc", "storage-channel.inc",
@@ -165,9 +165,11 @@ def verify(target):
                                   "UploadSelection.java", "AndroidManifest.xml"))
                 # Also change an unrelated platform's patch on every path.
                 edits.append(Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py"))
-                if scenario == "engine":
-                    edits.append(Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
-                                       "android": "ci/android_page_trust.py"}[target]))
+                if scenario in ("engine", "reverted"):
+                    engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
+                                   "android": "ci/android_page_trust.py"}[target])
+                    saved = engine.read_bytes()
+                    edits.append(engine)
                 expected = {}
                 for edit in edits:
                     comment = f"Cache selection check {marker}"
@@ -178,6 +180,12 @@ def verify(target):
                     data = edit.read_bytes() + f"\n{comment}\n".encode()
                     edit.write_bytes(data)
                     expected[edit] = data
+                if scenario == "reverted":
+                    changed = fingerprint(target, tools)
+                    assert changed != original
+                    engine.write_bytes(saved)
+                    expected[engine] = saved
+                    print("Reverted only the kernel patch", engine, changed, "back to", original, flush=True)
                 tag = fingerprint(target, tools)
                 assert (tag == original) == (scenario != "engine"), edits
                 names = ", ".join(map(str, edits))
@@ -227,6 +235,7 @@ def verify(target):
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
                     case = {"previous": "latest ZIP missing, earlier pair retained",
+                            "reverted": "kernel patch reverted, host and other platform edits retained",
                             "expired": "simulated kit expiry", "no-receipt": "no live Actions receipt",
                             "forced": "forced rebuild"}.get(scenario, scenario + " edits")
                     print(f"\n- {case} · `{names}` · `hit={str(hit).lower()}` · {result}. All edits preserved.", file=report)

@@ -24,6 +24,7 @@ def check_inputs(target):
         "tests/linux_guest/init.c": False, "tests/linux_guest/fetch.py": False,
         "windows/main.cpp": False, "linux/main.cpp": False, "android/Browser.java": False,
         "windows/page_access.hpp": False, "core/site_files.cpp": False,
+        "windows/renderer.inc": False, "windows/channel.hpp": False, "tests/windows_keyboard.py": False,
         "tests/windows_accounts.cpp": False, "tests/windows_accounts.ps1": False,
         "tests/windows_accounts.py": False,
         "tests/site_data.py": False, "tests/windows_ui.py": False, "tests/windows_storage.py": False,
@@ -98,8 +99,16 @@ def check_inputs(target):
             new_patch = Path("ci/extra_patch_for_test.py")
             assert not new_patch.exists()
             new_patch.write_text("# extra patch\n", encoding="ascii")
-            assert original != fingerprint(target, compiler)
+            added = fingerprint(target, compiler)
+            assert added != original
+            # A rename changes the source path even if the bytes stay the
+            # same. Removal must recover the exact pre-addition cache key.
+            moved = new_patch.rename("ci/renamed_patch_for_test.py")
+            assert fingerprint(target, compiler) not in (added, original)
+            moved.rename(new_patch)
+            assert fingerprint(target, compiler) == added
             new_patch.unlink()
+            assert fingerprint(target, compiler) == original
             for platform in kernel_inputs.TARGETS:
                 path = Path(f"ci/inputs/{platform}.tsv")
                 saved = path.read_bytes()
@@ -111,7 +120,7 @@ def check_inputs(target):
                 assert (original != fingerprint(target, compiler)) == (platform == target), platform
                 path.write_bytes(saved)
             assert original == fingerprint(target, compiler)
-    print(f"Verified {target} cache decisions for {len(cases)} edits, a new patch, "
+    print(f"Verified {target} cache decisions for {len(cases)} edits, patch creation, rename and removal, "
           "three independent baselines and a compiler change", flush=True)
 
 

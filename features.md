@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Windows 停止加载 · implemented**　[工具栏和 Esc](README.md#windows-停止加载)可在 HTTP(S) 主文档响应前中止当前标签的访问。页面进程按请求编号取消连接，保留原页和草稿。[回环测试](tests/windows_stop.py)覆盖重定向、双标签、主窗口和网页快捷键、重访，以及按下停止后先收到响应的情况。暂不停止后续子资源。
+
 - **Android 停止加载 · implemented**　安装版本 23 在主文档等待 HTTP(S) 响应时显示[停止按钮](README.md#android-停止加载)，也可按系统返回键。页面进程核对请求编号和视图后取消连接，保留原页草稿。[模拟器测试](tests/android_stop.py)覆盖重定向、两个标签、重访和手势中途收到响应。暂不支持单独停止后续脚本和图片，真机待测。
 
 - **Android 网页剪贴板快捷键 · implemented**　[安装版本 22](README.md#android-网页剪贴板)可在普通文本框用 Ctrl+C、Ctrl+X、Ctrl+V 和 Ctrl+Shift+V 操作纯文本。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)核对了系统组合键、输入法连续剪切粘贴、网页取消、焦点变化和密码框限制。真机外接键盘仍待测试。
@@ -37,12 +39,12 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **刷新与页面重开 · implemented**　[导航适配](ci/cookie_adapter.py)在提交顶层文档时记录此前是否跨站。原生刷新保留该判定，脚本刷新和地址栏重新访问各自判断。[回归](tests/cookie_history.py)在 Windows、Android 14 模拟器各检查 19 次请求，Linux 用三个进程检查 9 次。重开后只读到持久偏好。
 
 - **跨站嵌入时隔离普通 Cookie · implemented**　脚本和网络按协议、站点及祖先链判断。跨站子框架不能使用或覆盖网站的普通偏好，[传输层](ci/cookie-transfer.inc)逐次复查重定向和 Fetch 凭据模式，WebSocket 握手保留符合条件的 `HttpOnly` 记录。三端各通过 [35 次请求](README.md#跨站嵌入和-cookie)，Linux 另验证 HTTPS 主站、子域和跨协议嵌入。当前不保存 `Partitioned` 记录。
-- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。已限定 17 个文件的适用平台。Windows 和 Android 共用的按键转换和新标签适配不影响 Linux，ELF 系统适配不影响 Windows。新补丁默认影响三端。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
+- **三端内核缓存 · implemented**　[构建指纹](ci/engine_cache.py)覆盖平台、工具链、基线、内核补丁和共享头文件。已限定 18 个文件的适用平台。Windows 和 Android 共用的按键转换、停止加载和新标签适配不影响 Linux，ELF 系统适配不影响 Windows。新补丁默认影响三端。命中后仍按当前提交链接应用并执行平台检查。三端通过[强制重编、首次生成和缓存复用](README.md#内核缓存实测)。更换上游源码、公共 ABI、基础编译选项或依赖时仍需全量构建和复核基线。
 - **内核复用预检 · implemented**　[只读工作流](.github/workflows/kernel-readiness.yml)在三端构建环境计算当前指纹，说明 `auto` 的读取顺序，列出匹配构建、已复核构建和基线的保留时间。缺少令牌却启用了自动发布时给出提示。[文件变化测试](tests/kernel_fingerprint.py)在临时副本核对界面、内核、工作流和各平台基线的改动。预检与恢复共用[归档选择逻辑](ci/kernel_store.py)。[预检](README.md#构建前检查可复用的内核)只读 Actions 元数据和校验记录，私有仓库和 ZIP 内容另行验证。
-- **内核命中和未命中实测 · implemented**　启用 `verify_downloads` 后，[下载测试](tests/kernel_downloads.py)在临时副本中使用各端真实工具链和 Actions 归档核对 `auto`、`archive` 和 `rebuild` 的选择。只改宿主入口和存储实现时只下载链接包。首条匹配记录缺少 ZIP 时，继续查找相同指纹下仍有完整归档的成功构建，使用该次构建自己的摘要。修改内核补丁且没有匹配记录，或所有匹配包均已过期时，恢复重编所需的基线。只用 Actions 时，缺少独立校验记录也会跳过仍在保留期内的链接包。强制重编会跳过链接包查询。恢复后复查各项改动和指纹。临时链接包的内容改变时，独立校验记录会在解包前拒绝它。[测试条件与结果](README.md#构建前检查可复用的内核)列出所需归档。
+- **内核命中和未命中实测 · implemented**　启用 `verify_downloads` 后，[下载测试](tests/kernel_downloads.py)在临时副本中使用各端真实工具链和 Actions 归档核对 `auto`、`archive` 和 `rebuild` 的选择。只改宿主、存储实现和其他平台的补丁时只下载链接包。撤销本平台内核补丁后会再次匹配原来的链接包。首条匹配记录缺少 ZIP 时，继续查找相同指纹下仍有完整归档的成功构建，使用该次构建自己的摘要。修改内核补丁且没有匹配记录，或所有匹配包均已过期时，恢复重编所需的基线。只用 Actions 时，缺少独立校验记录也会跳过仍在保留期内的链接包。强制重编会跳过链接包查询。恢复后复查各项改动和指纹。临时链接包的内容改变时，独立校验记录会在解包前拒绝它。[测试条件与结果](README.md#构建前检查可复用的内核)列出所需归档。
 - **长期复用内核 · implemented**　[校验记录](ci/oci/receipts.py)将平台、基线、构建指纹和完整 ZIP 摘要关联起来。在 Git 中固定记录并上传对应的链接包后，可在 Actions 归档过期时继续验证并复用。相同输入再次编译时按摘要区分产物。预检和手动导入分别核对链接包、校验记录所属的运行号。任一来源缺失或不符都会停止。同一指纹后来产生新包时仍可复核旧包。
 - **私有 Docker Hub 缓存 · in progress**　[归档与发布](README.md#可选的-docker-hub-私有仓库)可按运行号或 `pinned` 导入三端链接输入。[只读检查](.github/workflows/verify-kernel-hub.yml)独立恢复链接包和基线。[临时 HTTPS 仓库](README.md#在-actions-内验证私有仓库传输)验证了匿名拒绝、登录、推送和按摘要回读。[源码改动测试](tests/kernel_oci_edits.py)核对仅改入口时只取链接包，改动内核补丁且没有匹配记录时只取基线。若固定标签缺失或清单摘要不符，且 Actions 没有匹配记录，则从私有基线准备重编。撤销内核改动后可复用原链接包，强制重编时即使指纹匹配也只拉基线。[OCI 不可达时](tests/kernel_fallback.py)，`auto` 从 Actions 恢复，`hub` 对已固定的包停止读取。默认不发布，Docker Hub 的实际登录、上传和回读待验证。
-- **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。[按键适配](ci/windows_keyboard.py)在收到窗口消息时保存修饰键。已验证全选替换、局部选区、网页取消默认操作和 Unicode 文本，实体键盘与拼音输入法待测。
+- **Windows 键盘与焦点 · implemented**　[窗口和网页控件](README.md#windows-键盘与焦点)在导航、切换标签和还原窗口后恢复输入。慢页面返回时保留正在编辑的地址，后台准备右键菜单时保留前台焦点。[按键适配](ci/windows_keyboard.py)在收到窗口消息时保存修饰键和扫描码，分别还原网页事件的按键名称、物理键和位置。已验证全选替换、局部选区、网页取消默认操作和 Unicode 文本，实体键盘与拼音输入法待测。
 - **网站阅读偏好 · implemented**　脚本写入时使用内核的 `CanonicalCookie` 解析器，[适配代码](ci/cookie-adapter.inc)向 curl 传递主机范围、路径和过期时间。三端已通过[同一页面及连续翻页](README.md#网站阅读偏好)的第一方偏好更新和删除。
 - **持久 Cookie · in progress**　[本机文件](core/cookie_store.inc)按配置目录保存，分别合并各页面进程的改动。会话记录留在对应进程。Windows 和 Android 的“网站数据”可逐组或全部清理。Linux 用 `--cookie-scopes` 列出范围，用 `--clear-cookie-scope` 精确清理一组，`--clear-persistent-cookies` 清除全部。[清理范围和使用限制](README.md#保存和清除持久-cookie)与逐站清理 `localStorage` 分开说明。`MMBC2` 明文保存策略，`MMBC1` 的有效记录按 Strict 迁移。已验证顶层表单重提。分区 Cookie、子框架表单、复杂历史恢复和完整登录流程仍待验证。
 - **按范围清理持久 Cookie · implemented**　[共享管理接口](core/site_files.cpp)按主机和是否包含子域分组，仅返回范围及有效条数。确认清理时持锁重读最新文件，保留其他组的有效记录。[Windows 窗口](windows/site_files.inc)、[Android 原生界面](android/Browser.java)和 [Linux CLI](linux/command.cpp) 已通过[双主机读写](tests/preference_profile.py)。[父域与子域](tests/cookie_scopes.py)跨端口验证在 Linux 完成。
@@ -115,6 +117,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　Windows `c78c94c` 通过了[七组回归](README.md#当前开发包的验证)。[停止加载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52983807225)实际断开了四次连接，按住停止时收到响应不会误刷新。[键盘测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52983791966)核对了 15 个虚拟键和 4 个扫描码的名称、物理键、键区位置及网页取消操作。
+- 2026-12-31　[提取主文档取消逻辑后](README.md#内核缓存实测)，Linux 重编后的可执行文件与原版摘要相同，Android 也保持了清单、DEX 和原生库的摘要。[Linux 四项回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980862744)和[Android 八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980042119)通过。只改 Windows 键盘模块后，[预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52980840995)显示另两端的链接包仍可复用。
 - 2026-12-31　[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)验证三端共 21 种组合，新增撤销本平台补丁和强制重编。[真实下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)核对了每端 116 项文件改动和 7 种下载情形。未连接 Docker Hub。
 - 2026-12-31　Android 版本 23 通过了[两条升级路径](README.md#android-覆盖安装与数据保留)、[三端开发包复核](DEPENDENCIES.md#三端开发构建的复核材料)、[八次冷启动、表单重提、公网剪切粘贴及 40 轮分段加载](README.md#当前开发包的验证)。未复现先前两次原生崩溃，原因仍待确认。
 - 2026-12-31　Android 版本 23 将停止和刷新分成两个按钮，修复了[松手误刷新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52973115398)。[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974415637)记录了三次客户端断连，[手动恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974457012)和[八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974487718)通过。只改工具栏时[复用内核](README.md#内核缓存实测)少用 1 分 58 秒。三端临时 OCI 测试未向 Docker Hub 发布。
