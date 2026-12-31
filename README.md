@@ -576,7 +576,7 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。该选项默认关闭，需要与当前工具链匹配的链接包、独立校验记录和基线都在 Actions 保留期内。[下载测试](tests/kernel_downloads.py)只改运行器里的临时副本，不改远端归档，不使用 Docker Hub，也不编译或发布测试改动。
 
-[最新下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984401460)在三端分别通过 14 项预检、122 项文件改动和下表 8 种情形。另检查了补丁新增、改名、移除、编译器变化和三个平台的独立基线。只撤销内核改动后，Windows 从原链接包取回 292 个文件，Linux 和 Android 各取回 226 个，三端均未下载基线。损坏的包都在解压前被拒绝。
+[下载复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991394883)和[前一次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984401460)在三端分别通过 14 项预检、122 项文件改动和下表 8 种情形。另检查了补丁新增、改名、移除、编译器变化和三个平台的独立基线。只撤销内核改动后，Windows 从原链接包取回 292 个文件，Linux 和 Android 各取回 226 个，三端均未下载基线。损坏的包都在解压前被拒绝。
 
 | 测试条件 | 预期结果 |
 | --- | --- |
@@ -654,15 +654,19 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | 同一标签指向另一个 ZIP，也没有可用的 Actions 记录 | 清单摘要不符，跳过该 ZIP 的下载，取回基线，`hit=false` |
 | 只改应用入口，已有匹配的固定记录 | 只拉链接包，跳过记录查询，`hit=true` |
 | 只改应用入口，没有固定记录，查询返回匹配记录 | 只拉链接包，`hit=true` |
+| 固定记录属于其他指纹，查询返回当前指纹的记录 | 跳过旧标签，只拉当前指纹的链接包，`hit=true` |
+| 源码不变，只改变编译器标识，新指纹没有匹配记录 | 跳过旧链接包，只拉基线，`hit=false` |
 | 再修改内核补丁，新指纹没有匹配记录 | 只拉该平台的基线，`hit=false`，准备重编 |
 | 撤销本平台的内核补丁改动，保留应用和其他平台的改动 | 指纹恢复，只拉原链接包，`hit=true` |
 | 指纹匹配固定记录，明确选择 `rebuild` | 跳过链接包和记录查询，只取回基线，`hit=false` |
 
-三个目标都在 Linux 运行器上使用固定的测试工具链标识，模拟 Actions 校验记录查询结果。真实链接包采用临时标签，测试记录留在临时目录。该项不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
+三个目标都在 Linux 运行器上使用测试工具链标识，模拟 Actions 校验记录查询结果。测试固定记录与当前指纹不符的情况时，两个标签下放置同一份真实 ZIP，并核对实际请求的标签。这样即使文件摘要相同，也能发现拿错构建的情况。测试记录留在临时目录，不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
 
-[三端临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984381117)使用当前三份固定记录，逐一验证了上表 21 种组合以及仓库拒绝连接后的行为。`auto` 从 Actions 恢复了链接包和基线，`hub` 对有固定记录的链接包直接报告失败。发布作业已跳过，未连接 Docker Hub。
+[三端共 27 项验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52992181034)通过。每个平台的 `stale-pin` 都只取回当前指纹对应的链接包。`compiler` 只改变编译器标识，Windows 取回 36 份基线 ZIP，Linux 和 Android 各取回 24 份。仓库拒绝连接时，三端都从 Actions 恢复。发布作业跳过，未连接 Docker Hub。
 
-[此前的临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)通过了上表全部 21 种组合。撤销内核改动后，三端都只拉回链接包。指纹相同而选择强制重编时，Windows 只下载 36 份基线 ZIP，Linux 和 Android 各下载 24 份。仓库拒绝连接后，`auto` 成功从 Actions 恢复链接包和基线，`hub` 在查询 Actions 前停止。发布作业已跳过。[同期实际下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)在每个平台核对 116 项文件改动和 7 种下载情形，单改 Android 停止加载测试不会改变内核指纹。
+[原有七项复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991411681)和[三端临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52984381117)使用当前三份固定记录，逐一验证了 21 种组合以及仓库拒绝连接后的行为。`auto` 从 Actions 恢复了链接包和基线，`hub` 对有固定记录的链接包直接报告失败。发布作业已跳过，未连接 Docker Hub。
+
+[此前的临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976435758)通过了当时的 21 种组合。撤销内核改动后，三端都只拉回链接包。指纹相同而选择强制重编时，Windows 只下载 36 份基线 ZIP，Linux 和 Android 各下载 24 份。仓库拒绝连接后，`auto` 成功从 Actions 恢复链接包和基线，`hub` 在查询 Actions 前停止。发布作业已跳过。[同期实际下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52976451297)在每个平台核对 116 项文件改动和 7 种下载情形，单改 Android 停止加载测试不会改变内核指纹。
 
 [三端验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过了当时的 15 种组合。同一个临时标签先返回 404，再指向摘要不符的 ZIP，最后恢复为正确的链接包。前两次各拉取一次已核验的基线，正确包恢复后立即命中。三端均保留源码修改。仓库断连时，`auto` 从 Actions 恢复，`hub` 停止。发布作业已跳过。[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968723317)将链接包查询也计入基线下载次数，`ec559df` 修正了测试计数。
 
@@ -1434,9 +1438,25 @@ Windows 和 Linux 还验证了 50% 和 300% 两个边界。Android 菜单决定�
 
 在 `main` 手动运行 [Linux CLI on older kernels](.github/workflows/linux-kernels.yml) 可重复检查。工作流核对开发包及程序的摘要，在无磁盘、只有回环网络的虚拟机中以普通用户执行[页面规则](tests/page_files.cpp)和[整包测试](tests/linux_guest/check.py)。七组均验证了脚本页面、草稿写入、重开和清空。独立的 `--tcp-only` 在这七组中都可用，`--allow-ip` 排除回环地址后服务端无新增请求。ABI 3 起另测旧格式迁移和并发写入，ABI 4 起实际阻止访问第二个端口，ABI 6 还核对信号和抽象 Unix 套接字的隔离。
 
-虚拟机共用精简的测试环境，未覆盖完整发行版、系统默认启动参数或公网访问。[内核包及来源](DEPENDENCIES.md#linux-兼容性测试环境)可能随软件源更新。复测需要上表对应的开发包仍可下载。[原生运行器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)另外验证了 ABI 8，压缩前后均通过 CLI 检查。
+上表的七组测试共用精简环境，统一指定内核的安全模块。下文另列两套完整系统的实测结果。[内核包及来源](DEPENDENCIES.md#linux-兼容性测试环境)可能随软件源更新。复测需要上表对应的开发包仍可下载。[原生运行器回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52845633173)另外验证了 ABI 8，压缩前后均通过 CLI 检查。
+
+### Linux 发行版重启实测
+
+[Ubuntu 24.04 LTS 和 Debian 13](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52988934305) 均用普通用户运行[下载表里的 Linux x64 程序](#010-dev-开发包)。两次启动共用一个 ext4 系统盘，核对启动标识确实变化。系统使用发行版自己的内核、initramfs、systemd、证书和字体，未指定 `lsm=`。Ubuntu 6.8.0-31 实测 Landlock ABI 4，Debian 6.12.117 实测 ABI 6。
+
+- 首次启动时，访问测试 HTTPS 页面收到证书错误，服务器收到对应域名的握手，没有收到 HTTP 请求。把测试 CA 加入来宾系统后，保存主页、书签和 125% 缩放，再打开主页，网页写入中文草稿和两种 Cookie。
+- 第二次启动时，从默认配置目录读取保存的设置并打开主页。网页读回草稿和持久偏好，原会话的 `sessionStorage` 和会话 Cookie 均未保留。限定到对应 IP 和端口时访问成功。只允许其他端口时，服务器没有收到新握手。移除测试 CA 后再次访问，证书校验失败。
+- 两套系统还通过了 CLI 版本、帮助、诊断与颜色、脚本和图片、附件及 Apache WebDAV 读写检查。前两次启动只有回环网络，未覆盖公网 DNS 或桌面环境。
+
+[第三次启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52989665368)增加了一条只连接虚拟机和运行器的虚拟网线，两端均无默认路由。[运行器上的 CLI](tests/linux_distribution/peer.py)先在临时 Apache WebDAV 上创建配置。[虚拟机中的 CLI](tests/linux_distribution/dav.py)先拒绝不受信任的服务，指定 CA 后能拉取，去掉参数又会拒绝。将 CA 装入来宾系统后，虚拟机添加中文书签、把缩放改为 135% 并推送成功。
+
+运行器随后用旧版本推送，服务返回 412。测试逐字节确认本地和远端各自的文件都没被覆盖，再拉取并确认两份文件完全一致。两套发行版都通过了这项验证。公网 WebDAV 部署仍需单独验收。
+
+可在 `main` 手动运行 [Linux CLI across full distribution boots](.github/workflows/linux-distributions.yml)。[测试入口](tests/linux_distribution/boot.sh)核对开发包后创建临时系统，[普通用户检查](tests/linux_distribution/check.py)执行网页和文件操作。[依赖记录](DEPENDENCIES.md#linux-兼容性测试环境)列出软件源与测试工具。
 
 ### 页面仅用 TCP
+
+[七组内核复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52987794364)和[两套完整系统](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52988934305)都核对了 UDP 的适用范围。[独立测试程序](tests/page_files.cpp)在调用与页面进程相同的文件和端口限制代码后，仍能通过新建的 IPv4 套接字发出回环 UDP 数据。即使启用 `--allow-tcp-port`，它也只限制 TCP。加入 `--tcp-only` 的过滤器后，当前线程和新线程都无法新建 IPv4 或 IPv6 数据报套接字，仍能使用 TCP 和本地套接字对。
 
 Linux x64 的 `--tcp-only` 默认关闭。打开后，[页面进程](linux/main.cpp)在启动 MiniBlink 线程前装入 [seccomp 过滤器](linux/page_sockets.hpp)，只允许新建 IPv4 或 IPv6 的 TCP 网络套接字。内部通信仍可使用匿名 Unix 套接字对。内核不支持或运行环境拒绝安装过滤器时，本次访问报错退出，不继续加载网页。单独使用时不限定目标端口。
 
@@ -1662,6 +1682,10 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 4. 提示远端配置已变化时，请先导出本地配置，然后拉取远端版本，核对并重新应用需要保留的修改。客户端不会强制覆盖冲突的远端文件。
 
 [同步表单](android/Browser.java)只在后台读取一次文件，不保留文件访问授权。关闭表单或旋转重建界面会丢弃未提交的选择和密码。[证书读取器](android/DavCertificate.java)检查有效期、CA 标志及签发用途，将核对过的证书交给 [JNI](android/host.cpp) 和[共享 WebDAV 客户端](core/webdav.cpp)。所选证书不会写入配置、应用的证书文件或系统证书库，网页和下一次同步仍按系统证书验证。
+
+[安装版本 23 复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52991380378)使用下载表中的原 APK。Android 14 模拟器通过系统选择器读取 PEM 和 DER，确认预览及拒绝证书后均无文件授权残留。Apache 依次记录创建 201、更新 204、冲突 412、拉取 200。重启应用后保留 90% 缩放和远端书签。错误主机名、未知 CA、终端证书、证书合集和超大文件均被拒绝。
+
+可在 [Android 界面测试](.github/workflows/android-ui.yml)选择 `build=52974083279` 和 `suite=dav` 复测。[上一次运行](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52989684450)在下载目录中没找到 `leaf.pem`。[测试脚本](tests/android_ui.py)现按选择顺序逐份放入样本，并核对传输后的 SHA-256。应用和证书校验规则未改动。
 
 [版本 8 的普通 APK](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857140862)在 Android 14 模拟器连接运行器上的 Apache WebDAV。创建、更新、冲突和拉取依次返回 201、204、412、200。测试拒绝终端证书、多张证书、超大文件、错误主机名和未知 CA。一次同步使用的证书没有影响后续同步或页面访问，重启后仍能读回远端书签和 90% 缩放。
 

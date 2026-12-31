@@ -60,6 +60,15 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 ### Linux 兼容性测试环境
 
+[完整系统测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52988934305)使用 [mmdebstrap 1.4.3](https://manpages.debian.org/bookworm/mmdebstrap/mmdebstrap.1.en.html)（[Expat 许可](https://changelogs.ubuntu.com/changelogs/pool/universe/m/mmdebstrap/mmdebstrap_1.4.3-1/copyright)）和发行版签名索引安装标准系统。启动时由 QEMU 8.2.2 加载来宾自身的内核和 initramfs，直接挂载临时 ext4 根磁盘。保留发行版的安全模块选择。测试账户 UID 为 1000，来宾管理员仅负责系统准备、安装或移除临时 CA 和关机。[测试脚本](tests/linux_distribution/boot.sh)记录软件包版本、内核、initramfs 和已复核 CLI 的 SHA-256。
+
+| 软件源 | 内核包版本 | systemd | Python | Apache HTTP Server | 内核文件 SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| [Ubuntu noble](https://archive.ubuntu.com/ubuntu/dists/noble/) | `6.8.0-31.31` | `255.4-1ubuntu8` | `3.12.3-0ubuntu1` | `2.4.58-1ubuntu8` | `cee36e261749483e951c8229eb1aeeb768af6c28f493421a52b3916885ce913f` |
+| [Debian trixie](https://deb.debian.org/debian/dists/trixie/) | `6.12.117-1` | `257.13-1~deb13u1` | `3.13.5-1` | `2.4.71-1~deb13u1` | `14159c607ad9762133db41e479dafecde1d6a5fe715a8d65d292a3262e4b6bed` |
+
+[systemd](https://github.com/systemd/systemd/blob/main/LICENSE.LGPL2.1) 提供系统启动与测试服务管理，[Apache 的 mod_dav_fs](https://httpd.apache.org/docs/2.4/mod/mod_dav_fs.html) 提供独立文件存储（[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)）。各软件包以发行版附带的 `/usr/share/doc/<包名>/copyright` 为准。临时测试系统、证书和软件包不进入浏览器链接包及开发包。
+
 [运行 52846057211](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52846057211)用 [QEMU 8.2.2](https://github.com/qemu/qemu/blob/v8.2.2/LICENSE)（模拟器整体 GPLv2）和 KVM 启动下列六份发行版内核。Ubuntu 6.8 分别启用和关闭 Landlock。Linux 内核采用 [GPL-2.0-only 和 Linux 系统调用例外](https://github.com/torvalds/linux/blob/v6.12/COPYING)。[启动脚本](tests/linux_guest/boot.sh)使用独立的 APT 索引和发行版签名密钥，只解包来宾内核。下表记录该次运行下载的 amd64 软件包，后续运行会按签名索引重新解析版本。
 
 | 软件源 | 软件包 | 版本 | 软件包 SHA-256 |
