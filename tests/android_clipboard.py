@@ -90,9 +90,9 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
 <script>
   const field=document.querySelector('#target'), other=document.querySelector('#other');
   const original='a🚀中b', part='🚀中';
-  const keys='CCXVVXVVV';
-  const actions=['','copy','cut','paste','','cut','paste','','paste'];
-  const values=[original,original,'ab',original,original,'ab',original,original,'测试42'];
+  const keys='CCXVVXVVVX';
+  const actions=['','copy','cut','paste','','cut','paste','','paste','cut'];
+  const values=[original,original,'ab',original,original,'ab',original,original,'测试42','测试42'];
   let index=-1, pressed=false, action='', inputs=0, before=0, failed=false;
   function expect(ok, stage) {
     if (!ok && !failed) { failed=true; document.title='Chord-error-'+stage+'-'+index; }
@@ -100,7 +100,7 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   }
   function report() {
     if (!failed && !pressed && action===actions[index] && field.value===values[index] &&
-        before===inputs && inputs===[0,0,1,2,2,3,4,4,5][index])
+        before===inputs && inputs===[0,0,1,2,2,3,4,4,5,5][index])
       document.title='Chord-'+(index+1)+'-end';
   }
   function valid(e) {
@@ -111,7 +111,7 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   }
   field.onfocus=()=>{if(index<0) document.title='Field-focused'};
   field.onkeydown=e=>{
-    if (e.keyCode===65) return;
+    if (e.keyCode===13 && !e.ctrlKey) return;
     expect(!pressed && ++index<keys.length && valid(e),'down');
     pressed=true;
     action='';
@@ -119,7 +119,7 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
     if(index===7) other.focus();
   };
   document.onkeyup=e=>{
-    if (e.keyCode===65) return;
+    if (e.keyCode===13 && !e.ctrlKey) return;
     expect(pressed && valid(e),'up');
     pressed=false;
     if(index===7) { expect(other.value==='untouched','redirect'); field.focus(); }
@@ -128,11 +128,18 @@ shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   field.oncopy=field.oncut=field.onpaste=e=>{
     expect(e.isTrusted && pressed && !action && e.type===actions[index],'event');
     action=e.type;
-    if (action==='paste')
+    if(index===9) {
+      expect(field.selectionStart===0 && field.selectionEnd===4,'cancel-cut-selection');
+      e.preventDefault();
+    } else if (action==='paste')
       expect(e.clipboardData.getData('text/plain')===(index===8?'测试42':part),'paste');
     else expect(field.selectionStart===1 && field.selectionEnd===4,'selection');
   };
   other.onpaste=other.onbeforeinput=other.oninput=()=>expect(false,'wrong-target');
+  field.form.onsubmit=e=>{
+    if(!expect(!failed && !pressed && index===9 && inputs===5 && before===5 &&
+        field.value==='测试42' && other.value==='untouched','submit')) e.preventDefault();
+  };
   field.onbeforeinput=e=>{
     if(index<0) return;
     expect(e.isTrusted && ++before===inputs+1 &&
@@ -193,6 +200,15 @@ def check_shortcuts(find, tap, ranges, adb):
     key('置文')
     chord(9, 'SHIFT_LEFT', 'V')
     ranges(4, 4)
+    key('全选')
+    ranges(0, 4)
+    # A repeated X must not issue a second cut. The page cancels the first,
+    # so the immediately following V must not replay the old clipboard.
+    key('长按剪贴')
+    verify(10)
+    ranges(0, 4)
+    system('原始')
+    verify(10)
 
 
 password = '''<!doctype html><title>Private-ready</title>
