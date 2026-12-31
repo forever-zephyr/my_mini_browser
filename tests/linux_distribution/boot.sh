@@ -2,8 +2,10 @@
 # Build the OS from signed distribution packages. Only the CLI and tests
 # cross into the guest. Never mount a guest-modified disk on the runner.
 set -euo pipefail
-[[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$EUID" != 0 && -w /dev/kvm ]]
+[[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$EUID" != 0 && -c /dev/kvm ]]
 work=$(mktemp -d "$RUNNER_TEMP/mmb-system.XXXXXXXX")
+# Allow the package download helper to traverse to its private lists directory.
+sudo setfacl -m u:_apt:x "$work"
 root="$work/root"
 case "$SUITE" in
     noble)
@@ -28,7 +30,9 @@ echo 'mmb-guest' | sudo tee "$root/etc/hostname"
 printf '127.0.0.1 localhost mmb-guest reader.mmb.test\n::1 localhost\n' | sudo tee "$root/etc/hosts"
 echo '/dev/vda / ext4 defaults 0 1' | sudo tee "$root/etc/fstab"
 sudo install -Dm755 "$RUNNER_TEMP/mmb" "$root/usr/local/bin/mmb"
+clang++ -std=c++20 -static -Os -pthread -Wall -Wextra -Werror tests/page_files.cpp -o "$work/policy"
 sudo install -d "$root/opt/mmb"
+sudo install -m755 "$work/policy" "$root/opt/mmb/"
 sudo install -m644 tests/{command,documents,attachments,apache_dav,site_data}.py \
     tests/linux_distribution/{guest.sh,check.py} "$root/opt/mmb/"
 sudo install -m644 tests/linux_distribution/mmb-check.service "$root/etc/systemd/system/"
@@ -39,6 +43,9 @@ sha256sum "$work/vmlinuz" "$work/initrd" "$RUNNER_TEMP/mmb"
 truncate -s 5G "$work/os.img"
 sudo mkfs.ext4 -q -F -d "$root" "$work/os.img"
 for stage in write read; do
+    # On hosted runners /dev/kvm may lose its ACL when the last VM exits.
+    sudo setfacl -m "u:$(id -u):rw" /dev/kvm
+    [[ -w /dev/kvm ]]
     timeout 360 qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2560 -nodefaults \
         -display none -serial stdio -no-reboot -nic none -kernel "$work/vmlinuz" -initrd "$work/initrd" \
         -drive "if=virtio,format=raw,file=$work/os.img" \

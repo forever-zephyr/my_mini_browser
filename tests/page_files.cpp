@@ -65,6 +65,11 @@ void check_sockets(int expected) {
         mini::TcpPorts ports;
         if (expected>=4) ports.set(ntohs(stream.sin_port));
         assert(worker::restrict_page(ports)==expected);
+        // TCP port rules have no effect on a new UDP socket. Exercise the
+        // default policy before adding the independent TCP-only filter.
+        int ordinary=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
+        assert(ordinary>=0 && sendto(ordinary,"d",1,0,reinterpret_cast<sockaddr*>(&datagram),sizeof(datagram))==1);
+        close(ordinary);
         worker::tcp_only();
         auto denied=[] {
             for (int domain:{AF_INET,AF_INET6}) {
@@ -94,7 +99,9 @@ void check_sockets(int expected) {
     assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
     char byte{};
     assert(recv(udp,&byte,1,MSG_DONTWAIT)==1 && byte=='u');
+    assert(recv(udp,&byte,1,MSG_DONTWAIT)==1 && byte=='d');
     assert(recv(udp,&byte,1,MSG_DONTWAIT)<0 && errno==EAGAIN);
+    std::puts("Received loopback UDP before and after installing the page file and TCP port policy");
     int incoming=accept(tcp,nullptr,nullptr);
     assert(incoming>=0 && read(incoming,&byte,1)==1 && byte=='t');
     close(incoming);
