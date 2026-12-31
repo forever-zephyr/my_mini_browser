@@ -22,7 +22,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 三个开发包都支持[顶层导航的 SameSite 规则](#顶层导航和-samesite)、[跨站嵌入时隔离普通 Cookie](#跨站嵌入和-cookie)、[跨站嵌入页存储分区](#跨站嵌入页存储分区)、[网站数据保存失败提示](#网站数据未保存)、[网页发送二进制消息](#websocket-二进制消息)、[按范围管理持久 Cookie](#保存和清除持久-cookie)、[网页缩放](#网页缩放)和[逐站管理本地存储](#查看或清除一个网站的本地存储)。Windows 和 Android 支持[同一嵌入分区跨标签更新](#嵌入页跨标签更新)，也可从菜单[重试保存网站数据](#网站数据未保存)。Windows 支持[跨窗口更新网页存储](#windows-跨窗口更新)，Linux 可[按目标 IP 限制网页连接](#限制页面目标-ip)或[仅用 TCP](#页面仅用-tcp)。Android 支持[回收后台脚本内存](#android-后台脚本内存)、[后台位图压缩](#android-后台位图压缩)、[主进程保存附件](#android-保存附件)和[为本次 WebDAV 同步选择 CA 证书](#android-webdav-同步)。
 
-登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 13:51 至 14:18 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
+登录 GitHub 后可下载，链接预计在北京时间 2027-01-07 13:53 至 14:18 到期。页面权限隔离和再分发许可复核尚未完成。表中的 [Android 开发包](#android-覆盖安装与数据保留)每次单独签名，无法直接覆盖不同签名的旧安装。导出配置可保留主页、书签和缩放，卸载仍会删除网页草稿。
 
 | 平台与构建 | 获取及启动 | ZIP SHA-256 |
 | --- | --- | --- |
@@ -38,11 +38,13 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,073,848 | `8cbbf14e1634ceda5ba314d7cfd5dd7f95a7339b38fdbfab150d230c1794719f` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `c77416548990cd5f69dbb80f651d7840110f9597247d64dbb0e923eee2185baf` |
 
-Android 安装版本 15 的[清单、DEX 和 ARM64 库摘要](DEPENDENCIES.md#三端开发构建的复核材料)可与原包逐项核对。
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52916334517)确认了下载链接、提交、大小和摘要，以及 Android 安装版本 15 的[清单、DEX 和 ARM64 库](DEPENDENCIES.md#三端开发构建的复核材料)。[下载复核材料](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52916334517/artifacts/18310220705)可查看 76 份编译清单、118 份文本和 41 份去重的文件头声明。
 
 #### 当前开发包的浏览和存储回归
 
 Android `ca9dad3` 修复了[后台标签在确认休眠时刷新](#后台标签与动画)后被误关的问题。[常规回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914869334)覆盖浏览、配置、旋转、后台恢复和中文输入。[双页 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914859263)、[导航前提醒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914882997)、[关闭前提醒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914895682)及[两条覆盖安装路径](#android-覆盖安装与数据保留)均已通过。Windows 和 Linux 沿用下方 `4605f7a` 的程序。
+
+[版本 15 存储回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915979005)核对了双标签写入、删除、逐站清理和重启后读回。[嵌入页更新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915990110)中，同页替换组件后仍收齐了 64 份回执，重启后能读回 72 个来源的草稿。[四轮多页测试](#android-多页稳定性与资源回收)另检查了进程、线程和描述符数量。
 
 #### 安装版本 14 同期的浏览和存储回归
 
@@ -389,6 +391,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 只有已加载成功、没有待处理附件或文件写入的后台 HTTP(S) 页面可以休眠。检测到[网站数据尚未保存](#网站数据未保存)的标签也会跳过。没有符合条件的标签时不显示“释放内存”。从安装版本 15 起，确认时逐页核对标签和导航记录。弹窗打开后，如果后台页已刷新或跳转，即使网址相同也会跳过该页。其他符合条件的标签仍会休眠。仅切换标签或将应用放到后台不会自动休眠。
 
 [版本 14](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914132630)在用户确认前重新加载了同一网址，服务器收到新文档的加载回执后，原确认仍使该页休眠。[版本 15](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52914845190)在同一测试中保留了新文档及其进程，切回后能点击并读回输入框内容。此保护依据主进程已收到的导航记录。同一文档内仅修改表单时，仍需在确认前自行保存。
+
+在[两个后台页一起确认](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915967503)时，其中一页在弹窗期间刷新到相同地址，另一页保持原状。确认后只有未变化的页面显示“已休眠”，对应进程退出。刷新过的页面仍能点击，输入框值未变，服务器没有收到额外的文档请求。
 
 [页面可见性实现](ci/page-visibility.inc)在 Blink 线程更新合成器和文档调度器。Windows 通过 [标签管理](windows/tabs.inc)和主窗口尺寸消息通知页面。Android 的 [Pages](android/Pages.java) 区分 Activity 是否可见、选中的标签和画面是否已连接，避免仅因调整尺寸或失去焦点就隐藏网页。
 
@@ -1390,6 +1394,25 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 
 快速关闭再新建标签时，如果要用的页面服务还没退出，标题会显示“正在等待上一页退出…”。[标签管理器](android/Pages.java)通过 Android 的 [Binder 退出通知](https://developer.android.com/reference/android/os/IBinder#linkToDeath(android.os.IBinder.DeathRecipient,%20int))等待旧进程结束，再绑定同一服务。等待时可以关闭新标签。
 
+### Android 多页稳定性与资源回收
+
+在 [Android 模拟器工作流](.github/workflows/android-ui.yml)中，`suite=stability` 跑四轮，`suite=endurance` 跑十二轮。每轮在第一页之外打开三个动态页面，核对脚本、POST 回执和历史导航，再关回第一页。测试检查宿主和第一页的进程号、网页只加载一次以及每轮点击后的脚本计数。以下数据来自 Android 14 模拟器转译 ARM64 应用，无法据此推算真机内存或排除长时间运行后的增长。
+
+从 `b7f8fb6` 起，Actions 摘要逐轮列出常驻、换出和合计 PSS，并单列主进程与第一页的合计 PSS 和打开的文件描述符数。没有按比例分摊的换出数据时，只列合计。[检查脚本](tests/android_ui.py)在四页时要求主进程各有四条 Cookie 和网页存储线程，关回第一页后只允许保留最初的两条线程。另一次[版本 15 休眠测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915400137)保留第四页，依次核对了打开四页、休眠三页、重新访问一页和关闭该页，线程总数分别为 8、2、4、2。
+
+[版本 15 四轮采样](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52915384274)共开关 12 个动态标签。初始一页合计 301,943 KiB。每轮关页后，原页面都能继续点击，仍由最初的两条线程处理 Cookie 和存储。表中 PSS 单位为 KiB，文件描述符数是关回一页后的采样。
+
+| 轮次 | 四页合计 | 关页后常驻 | 关页后换出 | 关页后合计 | 主进程描述符 | 第一页描述符 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1,062,595 | 125,009 | 166,075 | 291,084 | 132 | 84 |
+| 2 | 1,085,346 | 127,206 | 165,506 | 292,712 | 133 | 84 |
+| 3 | 1,102,247 | 111,430 | 180,077 | 291,507 | 132 | 84 |
+| 4 | 1,091,609 | 110,595 | 179,976 | 290,571 | 133 | 84 |
+
+[版本 14 十二轮采样](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52913441188)累计开关 36 个动态标签。宿主和第一页的进程号保持不变，第一页只加载一次。四页合计 PSS 最高为 1,111,482 KiB，关回一页后为 286,223 至 291,713 KiB。末轮比首轮高 3,696 KiB。这次未采集工作线程和文件描述符，不能用来判断这两项的长期变化。
+
+[版本 14 单轮采样](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52913452748)从一页的 283,248 KiB 增至四页的 1,045,617 KiB，其中常驻 595,698 KiB、换出 449,919 KiB。关回一页后合计 289,421 KiB。三张隐藏位图从 6,778,212 字节压缩至 33,173 字节。同批 ARM64 Linux 运行器上的静态 NDK 程序没有 Activity 和系统服务，单页、四页和关回一页的常驻 PSS 分别为 55,192、94,022 和 55,224 KiB。
+
 ### Android 后台脚本内存
 
 从 `4f284d9` 起，文档隐藏 15 秒后，[页面服务](android/PageService.java)请求检查一次脚本内存。切回原页或销毁服务会取消待执行的检查。旋转时短暂断开画面不会单独启动计时。[内核线程](ci/android-heap.inc)再次确认文档隐藏后，若 V8 已用堆或外部内存任一达到 16 MiB，便调用 `LowMemoryNotification` 回收无引用的对象。仍在使用的脚本和表单内容会保留。15 秒和 16 MiB 是当前的调度参数，均不限制页面可用内存。
@@ -1410,6 +1433,8 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 第三、四轮还做了快速切回测试，离开页面后分别用 8.34 秒和 8.67 秒读到原文档恢复可见的标题，再等 17 秒仍未出现新的堆回收记录。这个时间包含打开标签列表、切换和自动化读取界面的过程，不能当作页面自身的恢复耗时。
 
 第四轮最后按 Home 键返回桌面，等网页报告隐藏后，测试向该页进程注入 `BACKGROUND`。V8 已用堆从 25,550,000 字节降至 383,120 字节，耗时 43.706 毫秒。再次打开应用后，原文档仍能交互。这次验证了收到通知后的处理，系统自行发出通知的时机和频率仍待真机测量。
+
+[安装版本 14 复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52913482142)中，普通隐藏时 V8 已用堆从 38,325,484 字节降至 382,784 字节，注入后台压力时从 33,938,400 字节降至 382,912 字节。提前切回后没有额外回收。按 Home 键后注入 `BACKGROUND`，再回到浏览器，原文档和表单仍能使用。
 
 [旧包对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52724440868)中，网页解除引用后再等 19 秒，页面进程的常驻与换出 PSS 合计也从 281,057 降至 258,872 KiB、从 327,711 降至 295,001 KiB。V8 也会自行回收，进程内存还受系统调度影响。表中的堆变化不能直接折算为相对旧版节省的整机内存。
 
