@@ -1348,8 +1348,29 @@ def storage_burst_check():
     def heading(role, state):
         expected_count = min(count, LIVE_LIMIT) if (role, state) == ('reader', 'done') else count
         expected = f'Burst-{role}-{state}-{expected_count}'
-        find('·  '+expected, 65, stop='Burst-'+role+'-error')
-        print('Android embedded storage', expected, flush=True)
+        start = monotonic()
+        if role == 'writer':
+            # The larger run visits 72 frames and exchanges 64 receipts.
+            # Bound idle time independently of time spent making progress.
+            best, idle = -1, start + 65
+            while monotonic() < min(idle, start + 210):
+                title = find('·  Burst-writer-', 65, stop='Burst-writer-error').get('text')
+                match = re.search(r'Burst-writer-(ready|done)-(\d+)$', title)
+                assert match, title
+                phase, received = match[1], int(match[2])
+                assert 0 < received <= count, title
+                progress = received + (count if phase == 'done' else 0)
+                if progress > best:
+                    best, idle = progress, monotonic() + 65
+                    print('Android writer', count, phase, received, round(monotonic()-start, 1), flush=True)
+                if title.endswith('·  '+expected):
+                    break
+                sleep(1)
+            else:
+                raise RuntimeError(('Storage writer did not finish', count, best, title))
+        else:
+            find('·  '+expected, 65, stop='Burst-'+role+'-error')
+        print('Android embedded storage', expected, round(monotonic()-start, 1), flush=True)
 
     # Keep the first set of ports reserved so the second run cannot reuse an
     # origin that already contains a draft in this same browser profile.

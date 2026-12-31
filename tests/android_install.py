@@ -24,11 +24,13 @@ def install_development(adb):
 
 
 if __name__ == '__main__':
+    from contextlib import redirect_stdout
+    from io import StringIO
     from unittest.mock import Mock, patch
 
     busy = subprocess.CalledProcessError(1, 'adb', stderr="/system/bin/pm[2]: can't fork - try again\n")
     rejected = subprocess.CalledProcessError(1, 'adb', output='Failure [INSTALL_FAILED_INVALID_APK]')
-    with patch('time.sleep') as pause:
+    with patch('time.sleep') as pause, redirect_stdout(StringIO()):
         # Exercise both the reported failure and termination conditions.
         client = Mock(side_effect=[busy, 'Performing Push Install\nSuccess'])
         install_development(client)
