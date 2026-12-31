@@ -950,9 +950,10 @@ if sys.argv[2:] == ['storage-burst']:
         burst_heading(role, state)
         assert text(field) == url
 
-    for count, separate, prime in ((COUNT, False, False), (COUNT, True, False),
-                                   (OVERFLOW_COUNT, False, False), (OVERFLOW_COUNT, False, True)):
-        with page_directory() as temp, scenario(count=count) as home:
+    for count, mode in ((COUNT, 'tabs'), (COUNT, 'windows'), (OVERFLOW_COUNT, 'tabs'),
+                        (OVERFLOW_COUNT, 'navigate'), (OVERFLOW_COUNT, 'return')):
+        separate = mode == 'windows'
+        with page_directory() as temp, scenario(count=count, revisit=mode == 'return') as home:
             def launch(stack):
                 global app
                 app = stack.enter_context(running(Path(sys.argv[1]).resolve(), temp, temp))
@@ -961,8 +962,12 @@ if sys.argv[2:] == ['storage-burst']:
                 app, main = launch(stack)
                 hosts = [(app, main)]
                 reader = wait('first renderer', visible_page)
-                if prime:
-                    # The same renderer leaves 40 origins and loads a new set.
+                if mode == 'return':
+                    # Cache these areas before visiting an unrelated document.
+                    burst_load('warm', 'ready')
+                if mode in ('navigate', 'return'):
+                    # The same renderer leaves 40 origins and loads a new or
+                    # previously cached set without restarting the process.
                     burst_load('prime', 'ready', stack.enter_context(scenario(prime=True)))
                 burst_load('reader', 'ready')
                 assert visible_page() == reader

@@ -60,6 +60,7 @@ function run() {
     return send(local.length === (live ? 2 : 1) && local.note === note &&
                 local.getItem("ack") === (live ? ack : null) ? "done" : "readback");
   if (local.length) return send("initial");
+  if (role === "warm" || role === "prime") return send("ready");
   session.role = role;
   const writer = role === "writer" || role === "seed";
   // No real-time guarantee beyond the subscription cap. Do not send an
@@ -105,8 +106,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False):
+def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False, revisit=False):
     assert not overrun or count == COUNT
+    assert sum((overrun, prime, revisit)) <= 1
     with ExitStack() as stack:
         servers = []
         for _ in range(count+1):
@@ -115,6 +117,8 @@ def scenario(reverse=None, *, overrun=False, count=COUNT, prime=False):
             server.paths = ["/seed", "/recover", "/reopen"] if overrun else ["/reader", "/writer", "/reopen"]
             if prime:
                 server.paths = ["/prime"]
+            if revisit:
+                server.paths.insert(0, "/warm")
             servers.append(server)
         root = servers[0]
         home = f"http://localhost:{root.server_port}"
