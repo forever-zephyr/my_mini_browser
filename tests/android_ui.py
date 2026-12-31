@@ -2174,13 +2174,27 @@ def dav_round_trip(root, endpoint, remote, port):
     # Never copy either private key to the emulator.
     documents = {'issuer.pem': pem, 'issuer.der': der, 'leaf.pem': (root/'server.pem').read_bytes(),
                  'multiple.pem': pem+pem, 'large.pem': pem.ljust(65537, b' ')}
-    for name, data in documents.items():
+    staged = None
+
+    def stage_document(name):
+        # DocumentsUI only exposes the visible rows. Keep just the requested
+        # fixture in Downloads, including when the picker reopens in Recent.
+        nonlocal staged
+        if staged == name:
+            return
+        if staged is not None:
+            adb('shell', 'rm', '/sdcard/Download/'+staged)
+        data = documents[name]
         local = root/name
         local.write_bytes(data)
         target = '/sdcard/Download/'+name
         adb('push', str(local), target)
+        assert adb('shell', 'sha256sum', target).split()[0] == hashlib.sha256(data).hexdigest()
         adb('shell', 'am', 'broadcast', '-a', 'android.intent.action.MEDIA_SCANNER_SCAN_FILE',
             '-d', 'file://'+target)
+        staged = name
+        print('Staged WebDAV certificate', name, len(data), flush=True)
+
     start()
     find('·  Mini Browser', 100)
     log = root / 'requests.log'
@@ -2203,6 +2217,7 @@ def dav_round_trip(root, endpoint, remote, port):
         find('使用系统证书', 15)
 
     def select(name, action='accept'):
+        stage_document(name)
         tap(find('选择 CA 证书', button=True))
         try:
             document = find(name, 6, picker=True)
