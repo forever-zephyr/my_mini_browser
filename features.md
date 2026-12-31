@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 停止加载 · implemented**　安装版本 23 在主文档等待 HTTP(S) 响应时显示[停止按钮](README.md#android-停止加载)，也可按系统返回键。页面进程核对请求编号和视图后取消连接，保留原页草稿。[模拟器测试](tests/android_stop.py)覆盖重定向、两个标签、重访和手势中途收到响应。暂不支持单独停止后续脚本和图片，真机待测。
+
 - **Android 网页剪贴板快捷键 · implemented**　[安装版本 22](README.md#android-网页剪贴板)可在普通文本框用 Ctrl+C、Ctrl+X、Ctrl+V 和 Ctrl+Shift+V 操作纯文本。[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961716628)核对了系统组合键、输入法连续剪切粘贴、网页取消、焦点变化和密码框限制。真机外接键盘仍待测试。
 
 - **Android 网页剪贴板 · implemented**　安装版本 21 的[网页工具栏与输入法](README.md#android-网页剪贴板)可在普通网页文本框全选、复制、剪切和粘贴。系统剪贴板由 Activity 访问，单次传递不超过 64 KiB 的纯文本。[Blink 适配](ci/android-editing.inc)复查焦点、选区及网页取消事件，密码框禁用复制和剪切。已在 Android 14 模拟器验证，暂不支持富文本和正文选择，真机待测。
@@ -113,6 +115,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　Android 版本 23 将停止和刷新分成两个按钮，修复了[松手误刷新](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52973115398)。[复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974415637)记录了三次客户端断连，[手动恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974457012)和[八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974487718)通过。只改工具栏时[复用内核](README.md#内核缓存实测)少用 1 分 58 秒。三端临时 OCI 测试未向 Docker Hub 发布。
 - 2026-12-31　[三端临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过 15 组测试，新增标签缺失和 ZIP 摘要不符时从基线恢复的检查。[Actions 下载验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968734604)每端检查 115 项文件改动及 7 种下载情形，未向 Docker Hub 发布。
 - 2026-12-31　[首次加载公网待办](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52964693224)时已就绪的页面进程在 `ioThread` 退出。现场诊断捕获到空指针访问，尚无可定位的函数。[剪切粘贴改名](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52965590231)和[连续输入对照](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52965607788)均通过，未确认首次退出原因。 [手动恢复测试](README.md#android-页面与进程)验证了脚本下载期间退出后保留失败地址、另一个页面的脚本状态和进程，用户重新访问后才重发请求。
 - 2026-12-31　Android 版本 22 通过[八项默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962873713)、[长按剪切取消与回车提交](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52964333433)及[八次冷启动及双标签存储回归](README.md#android-冷启动与显示)，尚未确定上版启动崩溃的原因。验证了[版本 1 和 21 的覆盖安装](README.md#android-覆盖安装与数据保留)、[APK 成员与许可材料](DEPENDENCIES.md#三端开发构建的复核材料)和[跨提交内核复用](README.md#内核缓存实测)。Android 本轮复用少用 3 分 32 秒。三端 OCI 验证未向 Docker Hub 发布。

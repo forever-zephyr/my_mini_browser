@@ -23,7 +23,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52947487096, "1a330a762b05d3545b2dd617c815bb77750e75c7", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52947505913, "1a330a762b05d3545b2dd617c815bb77750e75c7", "linux-x64-development", "mmb"),
-    "android": (52960935673, "f8ea0e9f44d386cbd3d80790131ba24155f70116", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52974083279, "da7bcd95e259cceba64304137d1d4f117fad6cbc", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -115,6 +115,7 @@ def symbol_evidence(platform, run):
                    "mmbWatchStorage", "mmbRefreshStorage", "mmbStorageChannel", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
                    "mmbPendingForm", "mmbAnswerForm", "mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
                    "mmbTakeTabLink", "mmbLoadCrossSiteLink", "mmbClipboardText",
+                   "mmbPendingDocument", "mmbStopDocument",
                    "mmb_net_compress2", "mmb_net_uncompress", "mmbPageTrust"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
@@ -178,6 +179,7 @@ def android_evidence(binary):
                            "Lorg/minibrowser/mmb/dev/Pages$EditorState;", "updateSelection",
                            "initialSelStart", "initialSelEnd", "beginBatchEdit", "endBatchEdit",
                            "performContextMenuAction", "clipboardShortcut", "getPrimaryClip", "setPrimaryClip", "编辑网页文字",
+                           "stopDocument", "停止加载",
                            "pageCookies", "createSocketPair", "serveCookies", "PageCookies",
                            "pageStorage", "serveStorage", "PageStorage",
                            "shareReadOnly", "receiveUpload", "选择文件上传",

@@ -128,9 +128,13 @@ Android 的[输入连接菜单操作](https://developer.android.com/reference/an
 
 [公网待办检查](tests/todomvc.py)访问微软 [Playwright 测试指定的示例](https://github.com/microsoft/playwright/blob/ee42e2ecf12d12503fb466411ff1288a73b0e1eb/examples/todomvc/tests/fixtures.ts)。运行时从公网加载页面，站点内容可能改变。测试使用独立临时配置和合成任务，不导入真实数据，不将网页代码、Playwright 或测试输入包链接到浏览器。
 
+## Android 主文档请求取消
+
+固定版本的 [mbStopLoading](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/mbvip/core/mb.cpp#L1569-L1575)仅输出调试提示。Android 版本 23 的[适配代码](ci/android_teardown.py)在 Actions 的源码副本中记录等待响应的顶层 HTTP(S) 请求。网络线程将句柄加入 curl 后才允许取消，收到最终响应或任务释放后注销。Blink 线程复查请求编号、视图及响应状态，复用[原任务取消入口](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/mbnet/WebURLLoaderManager.cpp#L1607-L1643)，并让[主文档加载器](https://github.com/weolar/miniblink132/blob/191f82c33fc0ff9ddaeedab90e6406a54a8e76c6/mbnet/LoaderFactoryImpl.cpp#L202-L226)按中止状态结束。宿主收到确认后恢复已提交地址。未新增第三方库、系统权限或对外 JNI 入口。
+
 ## 三端开发构建的复核材料
 
-[运行 52962919107](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962919107)核对了[Android 安装版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960935673)（`f8ea0e9`）以及沿用的 Windows、Linux 开发包（`1a330a7`）。Android 升级目标、DEX 中的 `clipboardShortcut`、下表三个 APK 成员和三端下载记录均通过比对。复核覆盖 76 份编译清单、118 份文本和 41 份去重的文件头声明。[复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962919107/artifacts/18329216034) 共 880,561 字节，SHA-256 为 `324ca13de02ced4b89c2504a9b4a355022f68f43ada634b9c31b4faec1bf2905`，预计北京时间 2027-01-30 20:17 到期。再分发许可仍需人工审核。
+[运行 52962919107](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962919107)核对了[Android 安装版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52960935673)（`f8ea0e9`）以及沿用的 Windows、Linux 开发包（`1a330a7`）。Android 升级目标、DEX 中的 `clipboardShortcut`、当时的三个 APK 成员和三端下载记录均通过比对。复核覆盖 76 份编译清单、118 份文本和 41 份去重的文件头声明。[复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52962919107/artifacts/18329216034) 共 880,561 字节，SHA-256 为 `324ca13de02ced4b89c2504a9b4a355022f68f43ada634b9c31b4faec1bf2905`，预计北京时间 2027-01-30 20:17 到期。再分发许可仍需人工审核。
 
 [运行 52956424134](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134)复核了 [Android 安装版本 21](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52954603823)（`909c614`）和沿用的 Windows、Linux 开发包（`1a330a7`）。升级目标、三个 APK 成员、三端下载地址和文件摘要与记录一致。Android DEX 包含编辑栏及剪贴板入口，原生符号表中 `mmbClipboardText` 定义一次，Linux 为零。共核对 84 份原始 ZIP、76 份编译清单、118 份文本及 41 份去重文件头声明。[复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52956424134/artifacts/18326141742) 共 880,561 字节，SHA-256 为 `834301c9630339112796f14e30a84b89091eab66839c82e2a95cdb3e8c82d264`，预计北京时间 2027-01-30 19:30 到期。人工许可审核仍未完成。
 
@@ -154,7 +158,7 @@ Android 的[输入连接菜单操作](https://developer.android.com/reference/an
 
 安装版本 11 同期的[运行 52878999698](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698)复核了 [Windows `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876887692)、[Linux `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876877423) 和 [Android `38a91f6`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52876864717) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878999698/artifacts/18294151713)，SHA-256 为 `a740f3c334dcb8578c4ce661bfa251bf4e2b6477d67564621b5a94c93864516f`，预计北京时间 2027-01-30 09:31 到期。
 
-[Android 安装版本 22](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52961732513) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `clipboardShortcut`、网页编辑栏、输入连接菜单和系统剪贴板读写入口，并包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`Pages$SleepPlan`、`UploadSelection`、`Pages$Selection`、`Pages$EditorState`、`Pages$DocumentRead`、`Browser$SystemRoots`、`Browser$DocumentPicker`、`Browser$DocumentAccess`、`Browser$UploadAccess`、`Browser$DocumentGrant` 十三个类名、`updateSelection`、`beginBatchEdit`、`endBatchEdit`、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`pageCookies`、`pageStorage`、`createSocketPair`、`serveCookies`、`serveStorage`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile`、`stopSelfResult` 方法名和“选择文件上传”“取消读取”“重新提交表单？”“后台标签状态已变化，请重新确认”提示、`initialSelStart`、`initialSelEnd`、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记、线程名 `PageCookies`、`PageStorage` 及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记，也未检出 `takePersistableUriPermission`。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+[Android 安装版本 23](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52974436429) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `stopDocument`、“停止加载”、`clipboardShortcut`、网页编辑栏、输入连接菜单和系统剪贴板读写入口，并包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`Pages$SleepPlan`、`UploadSelection`、`Pages$Selection`、`Pages$EditorState`、`Pages$DocumentRead`、`Browser$SystemRoots`、`Browser$DocumentPicker`、`Browser$DocumentAccess`、`Browser$UploadAccess`、`Browser$DocumentGrant` 十三个类名、`updateSelection`、`beginBatchEdit`、`endBatchEdit`、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`pageCookies`、`pageStorage`、`createSocketPair`、`serveCookies`、`serveStorage`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile`、`stopSelfResult` 方法名和“选择文件上传”“取消读取”“重新提交表单？”“后台标签状态已变化，请重新确认”提示、`initialSelStart`、`initialSelEnd`、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记、线程名 `PageCookies`、`PageStorage` 及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记，也未检出 `takePersistableUriPermission`。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 复核记录确认 Android 的重编清单包含[页面证书补丁](ci/android_page_trust.py)涉及的三个源码文件。剥离符号前的清单中各有一个 `mmbPageTrust` 和 `Browser.shareReadOnly` 定义。普通 APK 中的原生库含 `mini-readonly` 标记，未检出 `MMB_CA_FILE` 和 `roots.pem` 字符串。DEX 保留[清理旧文件](android/Browser.java)使用的两个文件名。
 
@@ -166,9 +170,9 @@ Android 的[输入连接菜单操作](https://developer.android.com/reference/an
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `AndroidManifest.xml` | 3,688 | `ad727001a475f01964965fce229f3e8743f185552ea69edb6983aa3069b9b394` |
-| `classes.dex` | 136,472 | `acd79fedd3f18b1e5a6c6275ec4250c27225d49c0cffe2374c42f49a7435497d` |
-| `lib/arm64-v8a/libmmb.so` | 95,815,928 | `50812df85c02dc03c95952cca3cb351bf9d0fc15178c88e9252b7fe4e3e13785` |
+| `AndroidManifest.xml` | 3,688 | `56a4fe30b9fbac8dcda324b7036db40b1fdfeef174ac10c1a3af884a85fc9eba` |
+| `classes.dex` | 137,432 | `2411a22f5750c3a1c22ea8e2833d0afa8022b41b63eb03c6d7175e1905e95742` |
+| `lib/arm64-v8a/libmmb.so` | 95,815,928 | `0c4f2cdf415efa4ee0aa13f62ec621c0c8c6602ad798bf76a8c4e3821f3aff98` |
 
 Android 的 [`versionCode`](https://developer.android.com/studio/publish/versioning) 升至 17。与[版本 16 的复核记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52921742345)相比，安装清单和 ARM64 库的字节数不变，DEX 增加 1,256 字节，三个文件的摘要均改变。完整 APK 仍为 95,891,976 字节。[升级检查](ci/upgrade/apk.py)以完整 APK 摘要确定签名输入，使用 Android Build Tools 35.0.0 的 [apksigner](https://developer.android.com/tools/apksigner)、`aapt` 和 `zipalign` 逐个检查签名证书、包名、版本号及 16 KiB 对齐，并比较重签前后清单、DEX、原生库和可能存在的资源表。上表记录按次签名的原始开发包。
 

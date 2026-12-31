@@ -52,6 +52,7 @@ for target, package in evidence["packages"].items():
             "Lorg/minibrowser/mmb/dev/Pages$EditorState;": True, "updateSelection": True,
             "initialSelStart": True, "initialSelEnd": True, "beginBatchEdit": True, "endBatchEdit": True,
             "performContextMenuAction": True, "clipboardShortcut": True, "getPrimaryClip": True, "setPrimaryClip": True, "编辑网页文字": True,
+            "stopDocument": True, "停止加载": True,
             "pageCookies": True, "createSocketPair": True, "serveCookies": True, "PageCookies": True,
             "pageStorage": True, "serveStorage": True, "PageStorage": True,
             "shareReadOnly": True, "receiveUpload": True, "选择文件上传": True,
@@ -94,6 +95,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mmbAnswerForm"] == int(target == "android")
         for function in ("mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
                          "mmbTakeTabLink", "mmbLoadCrossSiteLink", "mmbClipboardText",
+                         "mmbPendingDocument", "mmbStopDocument",
                          "Browser.shareReadOnly", "Browser.receiveUpload", "mmbPageTrust"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage",
