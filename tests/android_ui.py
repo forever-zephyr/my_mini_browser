@@ -229,26 +229,31 @@ class Page(BaseHTTPRequestHandler):
                     document.title = localStorage.getItem("draft") === "saved" &&
                         sessionStorage.getItem("temporary") === null
                         ? "Tab-2-visit-2" : "Storage-error-revisit";
-                    fetch('/wait-for-confirmation').then(response => {
-                        if (!response.ok) return;
+                    async function waitForDialog(path) {
+                        for (;;) {
+                            const reply = await fetch(path, {cache:"no-store"});
+                            if (reply.status === 204) return;
+                            if (reply.status !== 202) throw Error("Unexpected dialog response");
+                        }
+                    }
+                    (async () => {
+                        await waitForDialog("/wait-for-confirmation");
                         history.pushState({}, "", "/kept");
                         document.title = "Moved-while-confirming";
-                        fetch("/moved");
-                        fetch("/wait-for-reload").then(reply => {
-                            if (reply.ok) location.reload();
-                        });
-                    });
+                        await fetch("/moved");
+                        await waitForDialog("/wait-for-reload");
+                        location.reload();
+                    })();
                 </script>'''
-        elif self.path == '/wait-for-confirmation':
-            if not self.server.confirming.wait(90):
-                return self.send_error(504)
-            body = b'ok'
+        elif self.path in ('/wait-for-confirmation', '/wait-for-reload'):
+            # Do not hold a network request across an entire page startup.
+            gate = self.server.confirming if self.path == '/wait-for-confirmation' else self.server.reload_now
+            self.send_response(204 if gate.wait(2) else 202)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         elif self.path == '/moved':
             self.server.moved.set()
-            body = b'ok'
-        elif self.path == '/wait-for-reload':
-            if not self.server.reload_now.wait(90):
-                return self.send_error(504)
             body = b'ok'
         elif self.path == '/kept':
             self.server.tab_visits.append(self.path)
@@ -2264,24 +2269,31 @@ def sleep_tabs(server):
     assert find('android.widget.EditText').get('text') == root+'/kept'
     assert processes() == restored and server.tab_visits == paths+['/tab/2']
     print('Android stale sleep confirmation skipped the new address', flush=True)
-    # A second confirmation now targets /kept. Reload the same URL while
-    # the dialog is visible and prove the new document's draft stays live.
+    # Confirm two background tabs together. Only the unchanged one may
+    # sleep when /kept reloads at the same URL under the dialog.
+    switch('2  ·  已休眠 · Tab-1-visit-1')
+    find('此标签已释放内存')
+    tap(find('重新访问', button=True))
+    find('·  Tab-1-visit-2', 120)
+    mixed = processes()
+    assert mixed == dict(restored, page1=mixed['page1']) and mixed['page1'] != full['page1']
     switch('1  ·  Session-3')
     find('·  Session-3')
     tap(find('标签页'))
     tap(find('释放内存', button=True))
-    find('休眠 1 个后台标签')
+    find('休眠 2 个后台标签')
     server.reload_now.set()
     assert server.reloaded.wait(20), 'Background reload did not finish'
     tap(find('休眠', button=True))
     tap(find('标签页'))
+    find('2  ·  已休眠 · Tab-1-visit-2', 15)
     tap(find('3  ·  Reloaded-in-background', 15, stop='已休眠 · Reloaded-in-background'))
     find('·  Reloaded-in-background')
     assert find('android.widget.EditText').get('text') == root+'/kept'
     adb('shell', 'input', 'tap', *screen(False))
     find('·  Draft-retained', stop='Draft-lost')
-    assert processes() == restored and server.tab_visits == paths+['/tab/2', '/kept']
-    print('Android stale sleep confirmation preserved the reloaded document and draft', flush=True)
+    assert processes() == restored and server.tab_visits == paths+['/tab/2', '/tab/1', '/kept']
+    print('Android slept only the unchanged tab and preserved the reloaded document and draft', flush=True)
     print('Android manual tab sleep verified, PSS KiB before and after:', before, after,
           'requests', server.tab_visits, flush=True)
 
