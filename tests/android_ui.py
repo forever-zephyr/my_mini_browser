@@ -211,6 +211,24 @@ class Page(BaseHTTPRequestHandler):
                     document.title='Image-{n}-'+clicks;
                   }};
                 </script>'''.encode()
+        elif self.path == '/loading-recovery' and hasattr(self.server, 'load_requests'):
+            self.server.load_requests.append('document')
+            body = b'<!doctype html><title>Loading-script</title><script src="/held.js"></script>'
+        elif self.path == '/held.js' and hasattr(self.server, 'load_requests'):
+            self.server.load_requests.append('script')
+            if not self.server.script_started.is_set():
+                # No response before the page service exits. The replacement
+                # must make a new request, only after the user confirms.
+                self.server.script_started.set()
+                self.server.close_script.wait(90)
+                return
+            body = b'document.title="Script-loaded"'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/javascript')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         elif self.path == '/recover':
             self.server.recoveries += 1
             body = f"<!doctype html><script>document.title='Visit-'+{self.server.recoveries}</script>".encode()
@@ -1212,6 +1230,31 @@ def recovery(server):
     recovered = processes()
     assert recovered['page1'] != victim and server.recoveries == 2
     assert recovered == dict(initial, page1=recovered['page1'])
+    # Also lose a ready service while a script is still being downloaded.
+    # The local server records both document and subresource requests so a
+    # hidden navigation or a duplicate retry cannot count as recovery.
+    server.load_requests = []
+    server.script_started, server.close_script = Event(), Event()
+    pending_url = 'http://127.0.0.1:8765/loading-recovery'
+    try:
+        visit(pending_url)
+        assert server.script_started.wait(40), server.load_requests
+        assert processes() == recovered and adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+        assert adb('shell', 'pidof', package+':page1') == recovered['page1']
+        adb('shell', 'kill', '-9', recovered['page1'])
+        find('页面已退出', 25)
+    finally:
+        server.close_script.set()
+    assert find('android.widget.EditText').get('text') == pending_url
+    assert server.load_requests == ['document', 'script'] and processes() == initial
+    tap(find('重新访问', button=True))
+    find('·  Script-loaded', 100, stop='页面已退出')
+    replacement = processes()
+    assert replacement == dict(initial, page1=replacement['page1'])
+    assert replacement['page1'] not in (victim, recovered['page1'])
+    assert server.load_requests == ['document', 'script']*2, server.load_requests
+    assert find('android.widget.EditText').get('text') == pending_url
+    print('Android in-flight script recovery after explicit revisit', server.load_requests, flush=True)
     tap(find('标签页'))
     tap(find('关闭当前页'))
     find('·  Session-2')
@@ -1237,6 +1280,7 @@ def recovery(server):
             start()
             find('0.1.0-dev  ·  Mini Browser', 100)
             assert server.rotations == 1 and server.recoveries == 2
+            assert server.load_requests == ['document', 'script']*2
             assert find('标签页').get('text') == '1'
             visit('http://127.0.0.1:8765/rotate')
             find('Session-0')
