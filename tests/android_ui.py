@@ -3081,6 +3081,11 @@ try:
             slow_start(server)
             server.shutdown()
             sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'stop':
+            import android_stop
+            android_stop.exercise(sys.modules[__name__])
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'recovery':
             recovery(server)
             server.shutdown()
