@@ -46,7 +46,7 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 [两窗口交替写入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52862112370)在约 348 秒内逐次核对了 4,096 次改动的旧值和新值。两个宿主和两个可见页面合计私有内存较首次采样增加 2,684 KiB，句柄减少 8 个。第三个窗口读到了最终值，且会话存储为空。两窗口同时写入同一键后结果一致，重启仍能读回。这是一次运行的采样。
 
-[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863433403)核对了当时各包的下载链接、构建提交、大小和摘要，以及 Android 安装版本 8 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869422642)核对了上表中各包的下载链接、构建提交、大小和摘要，以及 Android 安装版本 9 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
 
 #### Android 安装版本 9 的文档授权
 
@@ -342,7 +342,19 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 预检摘要的 `Default auto build` 说明默认读取顺序。没有令牌时，直接看 `Actions-only build` 判断可以复用还是需要重编。若同时启用了自动发布，预检会提示新生成的缓存将无法发布。已配置令牌时，当前指纹匹配 Git 记录会先尝试私有仓库，指纹不匹配则先到 Actions 查找对应的构建记录。
 
-要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。默认关闭。此项需要 Actions 上仍有匹配当前工具链的成功链接包、校验记录及可用基线。[下载测试](tests/kernel_downloads.py)在三个临时副本中修改应用入口和 `core/site_files.cpp`，Windows 另改 `windows/page_access.hpp`，Android 另改 `android/host.cpp` 和 `android/PageService.java`。第二份副本还修改内核补丁，Android 改 `ci/android_page_trust.py`，其他两端改 `ci/file_picker.py`。第三份副本仅改应用代码，在测试进程中把本次查询返回的匹配链接包标为已过期，保留真实的校验记录。不会更改或删除服务器上的归档。三种情况均调用构建所用的 `prepare --mode auto`，核对输出的指纹、`hit` 和解包内容，再逐字节检查全部改动是否保留，并重算指纹。此项只读取 Actions，不使用 Docker Hub 凭据，也不会编译或发布临时改动。
+要实际验证文件改动对缓存的影响，勾选 `verify_downloads`。该选项默认关闭，需要与当前工具链匹配的链接包、独立校验记录和基线都在 Actions 保留期内。[下载测试](tests/kernel_downloads.py)只改运行器里的临时副本，不改远端归档，不使用 Docker Hub，也不编译或发布测试改动。
+
+| 测试条件 | 预期结果 |
+| --- | --- |
+| 只改应用，选择 `auto` | 指纹不变，`hit=true`，直接还原链接包 |
+| 应用和内核补丁一起改，选择 `auto` | 指纹改变，`hit=false`，还原基线 |
+| 应用变更，模拟匹配的链接包已过期，独立校验记录仍在 | 跳过过期文件，`hit=false`，还原基线 |
+| 有可用链接包，选择 `rebuild` | 不查询链接包，`hit=false`，还原基线 |
+| 在下载后给临时链接包追加字节 | 独立校验记录与包的 SHA-256 不符，解包前报错，目标目录为空 |
+
+前四项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
+
+[版本 9 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869858260)在每个平台通过 10 项预检、70 项文件改动检查和上表五种情况。只改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁、链接包过期和强制重编时，三端都能取回各自的 36、24、24 份基线 ZIP。三次损坏检测都在解包前停止。当前链接包预计在北京时间 2027-01-14 06:53 至 06:56 到期，届时可从仍保留的基线重编适配代码。
 
 [三端下载与到期测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52864378316)覆盖三个平台共九次恢复。仅改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁时，以及指纹匹配但链接包已过期时，三端均返回 `hit=false`，分别下载并核验 36、24、24 份基线 ZIP。所有源码改动都保留了下来。此处只模拟链接包过期，校验记录和基线均取自真实 Actions 归档。
 
@@ -388,6 +400,8 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 #### 在 Actions 内验证私有仓库传输
 
 在 `main` 运行 [OCI 验证与发布](.github/workflows/kernel-registry.yml)，保持 `publish` 关闭。只核对基线时留空三个构建号。要验证当前已复核的浏览内核，将 `windows_build`、`linux_build`、`android_build` 都设为 `pinned`。这两种测试都无需配置 Docker Hub 令牌。
+
+[版本 9 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869921568)使用三端的 `pinned` 记录，关闭发布。屏蔽 Actions 归档读取后，从临时仓库恢复了 3 份链接包和 84 份基线 ZIP。模拟仓库拒绝连接时，`auto` 改用 Actions，`hub` 对已固定的包直接停止。Windows 运行器也通过了本地 OCI 布局的写入和读取。未连接 Docker Hub。
 
 [临时 HTTPS 仓库](tests/kernel_tls.py)仅在运行器回环地址监听，使用本次生成的证书和口令。匿名访问应返回 401。ORAS 登录、上传、查询清单及按摘要回读均通过实际 TLS 连接。只有 Docker Hub 特有的管理接口使用离线响应，线上账号权限和仓库可见性仍需单独确认。
 
