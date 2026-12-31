@@ -176,6 +176,7 @@ def exercise(ui):
         tap(find('Save', 25, picker=True))
         expected = f'MMB/1\nhome={site}/home\nzoom=125\nbookmark={site}/story\n'.encode()
         ui.verify_saved_file('profile.mmb', expected)
+        ui.document_grants('upgrade profile export')
         server.shutdown()
         print('Upgrade preserved profile, migrated preferences and edited draft across', len(server.seen),
               'requests, without persisting the page session', flush=True)
