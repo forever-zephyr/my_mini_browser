@@ -22,6 +22,14 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [画面缓存](android/page-frame.hpp)复用上表的 zlib 1.4。[源码构建](ci/elf-network.sh)为网络归档中的函数加上 `mmb_net_` 前缀。宿主使用同批头文件和归档里的 `mmb_net_compress2` 和 `mmb_net_uncompress`，不引入系统压缩库。压缩级别为 `Z_BEST_SPEED`，临时输出和最终保留的压缩数据各限 1 MiB，zlib 内部工作区另计。仅在进程内保存从本页画面生成的数据。
 
+### Android 临时文档授权
+
+[系统选择器](android/Browser.java)通过不可导出的 `Browser$DocumentPicker` 接收文件。Android 14 的 [ActivityRecord](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/wm/ActivityRecord.java#L3418-L3423) 将结果中的 URI 授权关联到接收窗口。关闭输入流不会结束该窗口。[UriGrantsManagerService](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/uri/UriGrantsManagerService.java#L838-L865) 区分临时授权的持有方式，接收方直接调用撤销接口无法清除所有由窗口持有的授权。
+
+选择窗口按项提取 `content` URI，通过 [ClipData](https://developer.android.com/reference/android/content/ClipData) 将读或写授权交给主进程内的非导出服务，随后关闭。系统将服务授权绑定到[本次启动](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/am/ActiveServices.java#L5430-L5436)。[stopSelfResult](https://developer.android.com/reference/android/app/Service#stopSelfResult(int)) 会[连同更早的启动一起清理](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/am/ActiveServices.java#L1612-L1635)。上传读取和串行文件操作各有独立的服务实例。服务使用 [START_REDELIVER_INTENT](https://developer.android.com/reference/android/app/Service#START_REDELIVER_INTENT) 保留启动编号，拒绝系统重送及缺少原窗口的请求。
+
+[文档提供方测试](ci/documents/TestDocuments.java)通过 [checkUriPermission](https://developer.android.com/reference/android/content/Context#checkUriPermission(android.net.Uri,%20int,%20int,%20int)) 查询合成文档的权限。[模拟器测试](tests/android_ui.py)按浏览器包名核对 [Android 14 的授权列表](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/services/core/java/com/android/server/uri/UriGrantsManagerService.java#L1500-L1542)，不记录 URI 或文件路径。上述组件都使用系统 API，没有引入运行库或新的清单权限。
+
 ### Android 附件保存
 
 [宿主](android/AttachmentTransfer.java)使用 Android 自带的 [ParcelFileDescriptor.createPipe](https://developer.android.com/reference/android/os/ParcelFileDescriptor#createPipe()) 创建一对管道端点。[标签管理](android/Pages.java)通过 Binder 向对应页面服务发送写端。原生代码用 NDK 的 `fstat` 和 `S_ISFIFO` 核对类型。宿主用 [Os.poll 和 Os.read](https://developer.android.com/reference/android/system/Os) 等待并分段读取，收到的数据先暂存于打开后即删除目录项的缓存文件。
@@ -104,17 +112,17 @@ Portions of this software are copyright © 2026 The FreeType Project (www.freety
 
 [运行 52863433403](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863433403)复核了 [Windows `48dde37`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52861743807)、[Linux `2fb2c0a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52829545574) 和 [Android `9136c3a`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856266118) 开发包。登录 GitHub 后可[下载复核 ZIP](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863433403/artifacts/18286868542)，SHA-256 为 `3f88984e00001f9cb55aab7c9e9f836e092d8f99dda93e6229362f551623e215`，预计北京时间 2027-01-30 07:38 到期。
 
-[Android 安装版本 8](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857116488) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`UploadSelection`、`Pages$Selection`、`Pages$DocumentRead`、`Browser$SystemRoots` 七个类名、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile` 方法名和“选择文件上传”“取消读取”“重新提交表单？”提示、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
+[Android 安装版本 9](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52867818609) 运行前记录了开发 APK 内下列文件的大小和 SHA-256。DEX 包含 `DavCertificate`、`AttachmentTransfer`、`Pages$LeavePlan`、`UploadSelection`、`Pages$Selection`、`Pages$DocumentRead`、`Browser$SystemRoots`、`Browser$DocumentPicker`、`Browser$DocumentAccess`、`Browser$UploadAccess`、`Browser$DocumentGrant` 十一个类名、`requestNavigation`、`confirmForm`、`answerForm`、`loadRoots`、`pageTrust`、`shareReadOnly`、`receiveUpload`、`acquireUnstableContentProviderClient`、`openAssetFile`、`stopSelfResult` 方法名和“选择文件上传”“取消读取”“重新提交表单？”提示、`navigationRevision` 字段名、“重试保存”“仍然关闭”“仍然退出”三个操作的文字、启动重试标记及 `MiniBrowserFrames`、`MiniBrowserHeap` 两个诊断标记，未检出主动退出、延迟退出、附件故障注入、压缩延迟、测试输入法和测试文档服务的六个已知标记，也未检出 `takePersistableUriPermission`。此检查用于区分当前的普通包和[临时测试副本](ci/android-test-copy.sh)，只覆盖指定字符串，无法证明不存在其他测试代码。
 
 复核记录确认 Android 的重编清单包含[页面证书补丁](ci/android_page_trust.py)涉及的三个源码文件。剥离符号前的清单中各有一个 `mmbPageTrust` 和 `Browser.shareReadOnly` 定义。普通 APK 中的原生库含 `mini-readonly` 标记，未检出 `MMB_CA_FILE` 和 `roots.pem` 字符串。DEX 保留[清理旧文件](android/Browser.java)使用的两个文件名。
 
 | APK 内文件 | 字节数 | SHA-256 |
 | --- | ---: | --- |
-| `AndroidManifest.xml` | 3,076 | `b709d33b252c80c57bd08990c2929174dadfaab6b0ca2e40120ca526789b4cdf` |
-| `classes.dex` | 119,728 | `f9f0ff26e6f1c2b950454436ca5ed39e4b8f7a5a161390db193f033fd97e63aa` |
+| `AndroidManifest.xml` | 3,688 | `549a45050a12c4103806de21f2b741377d7c2911aa8b48ca39c778b9a7e74d43` |
+| `classes.dex` | 124,884 | `a74e9fab9ce43fb358ce618afe19cd682b5b3ca0ccf1da4cf5cbba19fdd52826` |
 | `lib/arm64-v8a/libmmb.so` | 95,815,928 | `5f6e2482f498bc023ca4ebcfcac61feebed78233d438588608581ca03aacec8f` |
 
-Android 的 [`versionCode`](https://developer.android.com/studio/publish/versioning) 升至 8。与 [版本 7 的复核记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52852210682)相比，清单、DEX 和 ARM64 库的摘要都有变化。DEX 增加 1,204 字节，原生库和完整 APK 的大小不变。[升级检查](ci/upgrade/apk.py)以完整 APK 摘要确定签名输入，使用 Android Build Tools 35.0.0 的 [apksigner](https://developer.android.com/tools/apksigner)、`aapt` 和 `zipalign` 逐个检查签名证书、包名、版本号及 16 KiB 对齐，并比较重签前后清单、DEX、原生库和可能存在的资源表。上表记录按次签名的原始开发包。
+Android 的 [`versionCode`](https://developer.android.com/studio/publish/versioning) 升至 9。与 [版本 8 的复核记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52863433403)相比，清单增加 612 字节，DEX 增加 5,156 字节。ARM64 库的摘要和完整 APK 的大小均未改变。[升级检查](ci/upgrade/apk.py)以完整 APK 摘要确定签名输入，使用 Android Build Tools 35.0.0 的 [apksigner](https://developer.android.com/tools/apksigner)、`aapt` 和 `zipalign` 逐个检查签名证书、包名、版本号及 16 KiB 对齐，并比较重签前后清单、DEX、原生库和可能存在的资源表。上表记录按次签名的原始开发包。
 
 - `provenance.json` 记录开发包和 76 份编译清单的运行、提交和摘要。[复核程序](ci/notices.py)核对三端完整的构建提交，下载 ZIP 并检查摘要，再记录包内唯一文件的名称、大小和 SHA-256。[验收程序](tests/notices.py)核对 README 中的下载链接、版本、文件大小和两组校验值。复核材料不含程序或完整符号表。Windows 使用 20 份内核清单（第 15 号来自修复构建）和 12 份 V8 清单。Linux 和 Android 各有 20 份内核清单、1 份重编清单和 1 份 V8 对象清单。归档内可能有未链接的对象，清单也不覆盖全部头文件和生成数据。
 - `notices.json` 索引 118 份文本，包括文件头摘录和外部参照。`components.tsv` 统计去重后的候选源文件。找到许可文件的目录也可能只涵盖嵌套依赖。没有找到独立文本的三个组件列在下表。V8 内的 SipHash 和 inspector_protocol 单独统计。

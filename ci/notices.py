@@ -23,7 +23,7 @@ engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 builds = {
     "windows": (52861743807, "48dde37f2965395c78bad3f4a72df6ab32a2be76", "windows-x64-development", "MyMiniBrowser.exe"),
     "linux": (52829545574, "2fb2c0a78fae1d8a5b6efa73cf9bec19e2d423f4", "linux-x64-development", "mmb"),
-    "android": (52856266118, "9136c3a13a06f1402d9a8730d8afc9016c9fa508", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "android": (52867454506, "bd8a93621d3ee70d3f079e74d129a382f4f1006c", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -163,6 +163,9 @@ def android_evidence(binary):
             parts[member] = dict(size=len(data), sha256=sha256(data).hexdigest())
             if member == "classes.dex":
                 markers = ("Lorg/minibrowser/mmb/dev/DavCertificate;", "Lorg/minibrowser/mmb/dev/AttachmentTransfer;",
+                           "Lorg/minibrowser/mmb/dev/Browser$DocumentPicker;", "Lorg/minibrowser/mmb/dev/Browser$DocumentAccess;",
+                           "Lorg/minibrowser/mmb/dev/Browser$DocumentGrant;", "Lorg/minibrowser/mmb/dev/Browser$UploadAccess;",
+                           "stopSelfResult", "takePersistableUriPermission",
                            "Lorg/minibrowser/mmb/dev/UploadSelection;", "Lorg/minibrowser/mmb/dev/Pages$Selection;",
                            "Lorg/minibrowser/mmb/dev/Browser$SystemRoots;", "pageTrust", "loadRoots",
                            "shareReadOnly", "receiveUpload", "选择文件上传",
