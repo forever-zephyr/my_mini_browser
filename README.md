@@ -619,13 +619,19 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 
 | 改动与校验记录 | `auto` 从临时 OCI 仓库拉取的内容 |
 | --- | --- |
+| 指纹符合固定记录，但临时标签不存在，也没有可用的 Actions 记录 | 查询清单收到 404，取回基线，`hit=false` |
+| 同一标签指向另一个 ZIP，也没有可用的 Actions 记录 | 清单摘要不符，跳过该 ZIP 的下载，取回基线，`hit=false` |
 | 只改应用入口，已有匹配的固定记录 | 只拉链接包，跳过记录查询，`hit=true` |
 | 只改应用入口，没有固定记录，查询返回匹配记录 | 只拉链接包，`hit=true` |
 | 再修改内核补丁，新指纹没有匹配记录 | 只拉该平台的基线，`hit=false`，准备重编 |
 
 三个目标都在 Linux 运行器上使用固定的测试工具链标识，模拟 Actions 校验记录查询结果。真实链接包采用临时标签，测试记录留在临时目录。该项不编译测试改动。各平台实际工具链的指纹和 Actions 下载另由[内核预检](#构建前检查可复用的内核)核对。
 
-提交 `c3bcf19` 的[临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898143809)通过了上表全部 9 种平台与改动组合。补丁变化后，Windows 只取回 36 份基线 ZIP，Linux 和 Android 各取回 24 份。所有源码改动均保留，发布作业已跳过。[同期预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898155807)在每个平台通过 10 项预检、83 项文件改动检查和 6 项下载测试，三个实际指纹均匹配已复核的版本。
+[三端验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968973074)通过了上表 15 种组合。同一个临时标签先返回 404，再指向摘要不符的 ZIP，最后恢复为正确的链接包。前两次各拉取一次已核验的基线，正确包恢复后立即命中。三端均保留源码修改。仓库断连时，`auto` 从 Actions 恢复，`hub` 停止。发布作业已跳过。[首次验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968723317)将链接包查询也计入基线下载次数，`ec559df` 修正了测试计数。
+
+[三端实际工具链和下载检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52968734604)每端通过 14 项预检、115 项文件改动及 7 种下载情形。只改应用时，Windows 恢复 292 个链接输入，Linux 和 Android 各恢复 226 个。改动本平台的内核补丁后，Windows 恢复 36 份基线 ZIP，Linux 和 Android 各恢复 24 份。这两项检查验证构建前的选择和解包，[编译和重链耗时另见实测](#内核缓存实测)。
+
+提交 `c3bcf19` 的[临时仓库验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898143809)通过了当时的 9 种平台与改动组合。补丁变化后，Windows 只取回 36 份基线 ZIP，Linux 和 Android 各取回 24 份。所有源码改动均保留，发布作业已跳过。[同期预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52898155807)在每个平台通过 10 项预检、83 项文件改动检查和 6 项下载测试，三个实际指纹均匹配已复核的版本。
 
 [版本 11 的回环仓库测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52878441363)使用三份已复核的校验记录，关闭 Actions 归档查询后，从临时 OCI 仓库恢复了三个链接包和 84 份基线 ZIP。端口拒绝连接时，`auto` 从 Actions 取得链接包和基线，`hub` 在向 Actions 发起请求前停止。测试使用 `publish=false`，未访问 Docker Hub。
 
