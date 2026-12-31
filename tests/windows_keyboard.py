@@ -27,10 +27,24 @@ class Editor(BaseHTTPRequestHandler):
           }});
           const events = ['keydown', 'keypress', 'keyup', 'beforeinput', 'input'];
           const counts = Array(events.length).fill(0);
+          let down = '', pair = '';
+          if (location.pathname === '/slow') {{
+            const named = e => e.keyCode + ':' + e.key + '/' + e.code;
+            document.addEventListener('keydown', e => {{
+              if (field.value !== 'e') return;
+              down = named(e);
+              e.preventDefault();
+            }});
+            document.addEventListener('keyup', e => {{
+              if (!down) return;
+              pair = down + '>' + named(e);
+              down = '';
+            }});
+          }}
           function report() {{
             document.title = 'Editor-{self.path[1:]}-[' + field.value + ']' +
               ' active=' + (document.activeElement === field) + ' focus=' + document.hasFocus() +
-              ' events=' + counts.join('/');
+              ' events=' + counts.join('/') + ' pair=' + pair;
           }}
           window.onload = () => {{
             field.focus();
@@ -50,6 +64,26 @@ class Editor(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+
+def named_keys(keyboard, control, title, wait):
+    # Expect both edges of each real key. Run the entire set before
+    # reporting mismatches so a single broken mapping cannot mask another.
+    keys = {113: 'F2', 117: 'F6', 37: 'ArrowLeft', 39: 'ArrowRight',
+            38: 'ArrowUp', 40: 'ArrowDown', 36: 'Home', 35: 'End',
+            33: 'PageUp', 34: 'PageDown', 45: 'Insert', 46: 'Delete',
+            8: 'Backspace', 13: 'Enter', 27: 'Escape'}
+    errors = {}
+    for vk, name in keys.items():
+        keyboard.press(control, vk)
+        label = wait('named key ' + name, lambda: title() if f' pair={vk}:' in title() else None)
+        actual = label.split(' pair=')[-1]
+        expected = f'{vk}:{name}/{name}'
+        print('Win32 DOM key', name, ascii(actual), flush=True)
+        if actual != expected + '>' + expected or 'Editor-slow-[e]' not in label:
+            errors[name] = actual
+    assert not errors, ascii(errors)
+    print('Verified Win32 key and code for both edges of', len(keys), 'non-printing keys', flush=True)
 
 
 class GuiThread(ct.Structure):

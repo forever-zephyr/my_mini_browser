@@ -394,7 +394,7 @@ if sys.argv[2:] == ['todomvc']:
 
 if sys.argv[2:] == ['keyboard']:
     from threading import Event
-    from windows_keyboard import Editor, Keyboard
+    from windows_keyboard import Editor, Keyboard, named_keys
     with page_directory() as temp, ThreadingHTTPServer(('127.0.0.1', 0), Editor) as server, ExitStack() as handles:
         server.visits = []
         server.started, server.resume = Event(), Event()
@@ -565,6 +565,7 @@ if sys.argv[2:] == ['keyboard']:
             print('Win32 delayed navigation retained address focus and draft', flush=True)
             context_menu(second, owner, field)
             type_in(second, 'slow', 'E', 'e')
+            named_keys(keyboard, second, lambda: text(main), wait)
             post(main, WM_CLOSE)
             assert app.wait(timeout=15) == 0 and kernel.WaitForSingleObject(second_process, 5000) == 0
             print('Win32 foreground keyboard, four shortcuts and two retained editors verified', flush=True)
