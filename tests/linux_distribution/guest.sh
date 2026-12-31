@@ -17,7 +17,7 @@ ip -br address
 sha256sum /usr/local/bin/mmb
 check() {
     runuser -u reader -- env -i HOME=/home/reader PATH=/usr/local/bin:/usr/bin:/bin \
-        LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 python3 -u /opt/mmb/check.py "$1"
+        LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 python3 -u "/opt/mmb/${2:-check}.py" "$1"
 }
 case "$stage" in
     write)
@@ -44,6 +44,18 @@ case "$stage" in
         unlink /usr/local/share/ca-certificates/mmb-guest.crt
         update-ca-certificates --fresh
         check untrusted ;;
+    sync)
+        udevadm settle
+        # Only one NIC. Keep the link local and do not configure DNS.
+        iface=$(ls /sys/class/net | grep -vx lo)
+        ip address add 192.0.2.2/30 dev "$iface"
+        ip link set "$iface" up
+        [[ -z "$(ip route show default)" ]]
+        mount -o ro,nosuid,nodev,noexec /dev/vdb /mnt
+        check private dav
+        install -m644 /mnt/dav.crt /usr/local/share/ca-certificates/mmb-dav.crt
+        update-ca-certificates
+        check system dav ;;
     *) exit 1 ;;
 esac
 printf '\nMMB distribution %s %s passed\n' "$VERSION_CODENAME" "$stage"

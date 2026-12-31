@@ -34,7 +34,7 @@ clang++ -std=c++20 -static -Os -pthread -Wall -Wextra -Werror tests/page_files.c
 sudo install -d "$root/opt/mmb"
 sudo install -m755 "$work/policy" "$root/opt/mmb/"
 sudo install -m644 tests/{command,documents,attachments,apache_dav,site_data}.py \
-    tests/linux_distribution/{guest.sh,check.py} "$root/opt/mmb/"
+    tests/linux_distribution/{guest.sh,check.py,dav.py} "$root/opt/mmb/"
 sudo install -m644 tests/linux_distribution/mmb-check.service "$root/etc/systemd/system/"
 # The serial console is our only result channel. The generated getty can
 # reset that TTY mid-test, even when no one is attempting a login.
@@ -45,14 +45,23 @@ sudo install -m644 "$root"/boot/initrd.img-* "$work/initrd"
 sha256sum "$work/vmlinuz" "$work/initrd" "$RUNNER_TEMP/mmb"
 truncate -s 5G "$work/os.img"
 sudo mkfs.ext4 -q -F -d "$root" "$work/os.img"
-for stage in write read; do
+for stage in write read sync; do
     # On hosted runners /dev/kvm may lose its ACL when the last VM exits.
     sudo setfacl -m "u:$(id -u):rw" /dev/kvm
     [[ -w /dev/kvm ]]
-    timeout 360 qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 2560 -nodefaults \
-        -display none -serial stdio -no-reboot -nic none -kernel "$work/vmlinuz" -initrd "$work/initrd" \
-        -drive "if=virtio,format=raw,file=$work/os.img" \
-        -append "root=/dev/vda rw console=ttyS0 quiet panic=-1 systemd.show_status=no mmb.stage=$stage" |
-        tr -d '\r' | tee "$work/$stage.log"
-    grep -Fx "MMB distribution $SUITE $stage passed" "$work/$stage.log"
+    if [[ "$stage" == sync ]]; then
+        # A new namespace has no host network adapter or default route.
+        # The server and VM run as the original runner user after setup.
+        sudo unshare --net -- /bin/bash -eu -c '
+            ip link set lo up
+            ip tuntap add dev mmbtap mode tap user "$1"
+            ip address add 192.0.2.1/30 dev mmbtap
+            ip link set mmbtap up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+                env -i LANG=C.UTF-8 PATH=/usr/sbin:/usr/bin:/bin HOME="$3" \
+                python3 -u tests/linux_distribution/peer.py "$3" "$4" "$5"
+        ' peer "$(id -u)" "$(id -g)" "$work" "$SUITE" "$RUNNER_TEMP/mmb"
+    else
+        bash tests/linux_distribution/launch.sh "$work" "$SUITE" "$stage"
+    fi
 done

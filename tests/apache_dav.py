@@ -10,11 +10,15 @@ import sys
 import time
 
 @contextmanager
-def apache(root):
+def apache(root, *, address="127.0.0.1"):
+    # The only non-loopback test uses a private, two-interface namespace.
+    if address != "127.0.0.1" and (address != "192.0.2.1" or
+            {name for _, name in socket.if_nameindex()} != {"lo", "mmbtap"}):
+        raise ValueError("WebDAV test must run on loopback or the isolated VM link")
     share = root / "share"
     share.mkdir()
     with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
+        sock.bind((address, 0))
         port = sock.getsockname()[1]
     # Export only the disposable CA's public certificate to clients. The
     # server's end-entity certificate covers the IPv4 address, not localhost.
@@ -25,9 +29,9 @@ def apache(root):
             "-addext", "basicConstraints=critical,CA:TRUE",
             "-addext", "keyUsage=critical,keyCertSign,cRLSign")
     openssl("req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", "key.pem",
-            "-out", "server.csr", "-subj", "/CN=127.0.0.1")
+            "-out", "server.csr", "-subj", "/CN=" + address)
     (root / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
-                                     "subjectAltName=IP:127.0.0.1\n")
+                                     f"subjectAltName=IP:{address}\n")
     openssl("x509", "-req", "-in", "server.csr", "-CA", "root.pem", "-CAkey", "ca-key.pem",
             "-set_serial", "42", "-days", "1", "-extfile", "extensions", "-out", "server.pem")
     password = secrets.token_hex(20)
@@ -38,11 +42,12 @@ def apache(root):
     loads = "\n".join(f"LoadModule {m}_module /usr/lib/apache2/modules/mod_{m}.so" for m in modules.split())
     config = root / "httpd.conf"
     config.write_text(f"""ServerRoot "{root}"
-ServerName 127.0.0.1
-Listen 127.0.0.1:{port}
+ServerName {address}
+Listen {address}:{port}
 PidFile httpd.pid
 ErrorLog errors.log
 CustomLog requests.log "%m %U %>s"
+CustomLog clients.log "%a %m %U %>s"
 {loads}
 DavLockDB "{root}/dav"
 DocumentRoot "{share}"
@@ -58,7 +63,7 @@ SSLCertificateKeyFile "{root}/key.pem"
     Require valid-user
 </Directory>
 """)
-    env = dict(os.environ, MMB_DAV_URL=f"https://127.0.0.1:{port}/settings.mmb",
+    env = dict(os.environ, MMB_DAV_URL=f"https://{address}:{port}/settings.mmb",
                MMB_DAV_USER="browser", MMB_DAV_PASSWORD=password, MMB_CA_FILE=str(root / "root.pem"))
 
     server = Popen(["/usr/sbin/apache2", "-f", str(config), "-DFOREGROUND"], cwd=root, start_new_session=True)
@@ -67,7 +72,7 @@ SSLCertificateKeyFile "{root}/key.pem"
             if server.poll() is not None:
                 raise RuntimeError("Apache exited during startup")
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                with socket.create_connection((address, port), timeout=1):
                     break
             except OSError:
                 time.sleep(.1)
