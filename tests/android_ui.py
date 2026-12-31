@@ -1253,6 +1253,13 @@ def selection_edits():
     ime_ranges(1, 4)
     key('替换', 'aXb-2-2-2-2')
     key('全选', 'aXb-0-3-2-2')
+    # Exercise back-to-back hardware characters in a single input command.
+    # Check each distinct replacement in both the DOM and the system IME.
+    for text in ('river', 'orchard', 'meadow', 'river'):
+        adb('shell', 'input', 'text', text)
+        check('burst', f'{text}-{len(text)}-{len(text)}-2-2')
+        ime_ranges(len(text), len(text))
+        key('全选', f'{text}-0-{len(text)}-2-2')
     key('确认', '测试43-4-4-2-2')
     key('退格', '测试4-3-3-2-2')
     key('追加', '测试42-4-4-2-2')

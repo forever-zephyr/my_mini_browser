@@ -206,15 +206,8 @@ def android(ui):
         return subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'cat', folder+'/'+RECORD],
                                        timeout=10)
 
-    def open_page():
-        nonlocal box, start, scale
-        ui.visit(URL)
-        find('TodoMVC', 75, stop='访问失败')
-        assert find('android.widget.EditText').get('text').split('#')[0] == URL
-        # Browser.Page renders at 1.5 pixels per dp on the Pixel 5 AVD.
-        _, a, _, b = map(int, re.findall(r'\d+', find('访问', button=True).get('bounds')))
-        start = b+round((b-a)/12)
-        scale = max(1, (b-a)/72)
+    def wait_paint(label, probe):
+        # Read only the current AVD frame. Never save or upload screenshots.
         end = monotonic()+25
         while monotonic() < end:
             raw = subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'screencap'], timeout=25)
@@ -224,12 +217,23 @@ def android(ui):
 
             def rgb(x, y):
                 return struct.unpack_from('3B', raw, header+4*((start+round(y*scale))*w+round(x*scale)))
-            box = panel(round(w/scale), rgb)
-            if box:
-                print('Android TodoMVC editor', box, 'scale', scale, flush=True)
-                return
-            sleep(.5)
-        raise AssertionError('TodoMVC input did not paint')
+            result = probe(round(w/scale), rgb)
+            if result:
+                print('Android TodoMVC', label, result, 'scale', scale, flush=True)
+                return result
+            sleep(.25)
+        raise AssertionError('TodoMVC did not paint '+label)
+
+    def open_page():
+        nonlocal box, start, scale
+        ui.visit(URL)
+        find('TodoMVC', 75, stop='访问失败')
+        assert find('android.widget.EditText').get('text').split('#')[0] == URL
+        # Browser.Page renders at 1.5 pixels per dp on the Pixel 5 AVD.
+        _, a, _, b = map(int, re.findall(r'\d+', find('访问', button=True).get('bounds')))
+        start = b+round((b-a)/12)
+        scale = max(1, (b-a)/72)
+        box = wait_paint('editor', panel)
 
     def tap(x, y):
         adb('shell', 'input', 'tap', str(round(x*scale)), str(start+round(y*scale)))
@@ -241,8 +245,21 @@ def android(ui):
 
     def rename():
         ui.two_taps(round((box[0]-175)*scale), start+round((box[1]+153)*scale))
-        # Exercise the same native shortcut as Windows on the real editor.
+        # The tap instrumentation finishes before React necessarily mounts
+        # its input. Check the edit border, then the selection on the text.
+        def editing(width, rgb):
+            return any(rgb(box[0]+x, box[1]+153)[0] < 215 for x in range(-235, -224))
+
+        def selected(width, rgb):
+            # Only the highlight in this part of the second row is blue.
+            pixels = (rgb(box[0]+x, box[1]+y) for x in range(-218, -110, 2)
+                      for y in range(140, 167, 2))
+            blue = sum(b-r > 25 for r, g, b in pixels)
+            return blue if blue > 80 else None
+
+        wait_paint('inline editor', editing)
         adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
+        wait_paint('selected title', selected)
         adb('shell', 'input', 'text', RENAMED)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
 
