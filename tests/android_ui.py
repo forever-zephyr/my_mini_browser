@@ -349,6 +349,25 @@ class Page(BaseHTTPRequestHandler):
                     b'<script>document.title="Android-"+(6*7);'
                     b'let count=48;document.onclick=()=>{document.title="Touch-"+(++count)};'
                     b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
+        elif self.path == '/selection':
+            body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
+              <form action="/submit"><input name="q" id="field" autocomplete="off"
+              style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"></form>
+              <script>
+                const field=document.getElementById('field');
+                let shortcuts=0, arrows=0;
+                function report() {
+                  if (!field.value) return;
+                  document.title=['Sel',field.value.replaceAll('🚀','R'),field.selectionStart,
+                    field.selectionEnd,shortcuts,arrows].join('-')+'-end';
+                }
+                field.onfocus=()=>document.title='Field-focused';
+                field.onkeydown=e=>{
+                  if(e.ctrlKey && e.keyCode===65 && ++shortcuts===2) e.preventDefault();
+                  if(e.shiftKey && [37,39].includes(e.keyCode)) ++arrows;
+                };
+                field.onkeyup=field.oninput=document.onselectionchange=report;
+              </script>'''.encode()
         elif self.path == '/form':
             body = b'''<!doctype html><meta charset=utf-8><title>Form-ready</title>
             <form action="/submit"><input name="q" id="field" autocomplete="off"
@@ -1178,9 +1197,46 @@ def recovery(server):
     raise RuntimeError(('Page left after finish', processes()))
 
 
-def chinese_input(server):
+def selection_edits():
+    def check(label, expected):
+        find('Sel-'+expected+'-end', 20)
+        print('Android web selection', label, expected, flush=True)
+
+    def key(label, expected):
+        tap(find('测试键'+label, 20, ime=True))
+        check(label, expected)
+
+    def chord(modifier, code, expected):
+        adb('shell', 'input', 'keycombination', 'KEYCODE_'+modifier+'_LEFT', 'KEYCODE_'+code)
+        check(modifier+'+'+code, expected)
+
+    # R abbreviates one astral character in the title. Offsets are UTF-16.
+    key('原文', 'aR中b-5-5-0-0')
+    chord('CTRL', 'A', 'aR中b-0-5-1-0')
+    adb('shell', 'input', 'text', 'x')
+    check('replace', 'x-1-1-1-0')
+    chord('CTRL', 'A', 'x-1-1-2-0')  # Cancelled by the page.
+    adb('shell', 'input', 'text', 'b')
+    check('append', 'xb-2-2-2-0')
+    key('全选', 'xb-0-2-2-0')
+    key('原文', 'aR中b-5-5-2-0')
+    chord('SHIFT', 'DPAD_LEFT', 'aR中b-4-5-2-1')
+    key('定位', 'aR中b-1-1-2-1')
+    key('右选', 'aR中b-1-3-2-2')
+    key('替换', 'aX中b-2-2-2-2')
+    key('全选', 'aX中b-0-4-2-2')
+    key('原文', 'aR中b-5-5-2-2')
+    key('反选', 'aR中b-1-4-2-2')
+    key('替换', 'aXb-2-2-2-2')
+    key('全选', 'aXb-0-3-2-2')
+    key('确认', '测试43-4-4-2-2')
+    key('退格', '测试4-3-3-2-2')
+    key('追加', '测试42-4-4-2-2')
+
+
+def chinese_input(server, selection=False):
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
-    visit('http://127.0.0.1:8765/form')
+    visit('http://127.0.0.1:8765/'+('selection' if selection else 'form'))
     find('Form-ready')
     previous = adb('shell', 'settings', 'get', 'secure', 'default_input_method')
     service = keyboard+'/.TestKeyboard'
@@ -1200,16 +1256,20 @@ def chinese_input(server):
         right, top = center(find('访问'))
         adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
         find('Field-focused', 20)
-        for action, value in [('拼音', 'ceshi'), ('候选', '测试'), ('确认', '测试43'),
-                              ('退格', '测试4'), ('追加', '测试42'),
-                              ('插入', '测试42+1f680+20bb7'), ('双删', '测试42')]:
-            tap(find('测试键'+action, 20, ime=True))
-            find('Typed-'+value+'-end', 20)
-            print('Android IME edit verified', action, value, flush=True)
+        if selection:
+            selection_edits()
+        else:
+            for action, value in [('拼音', 'ceshi'), ('候选', '测试'), ('确认', '测试43'),
+                                  ('退格', '测试4'), ('追加', '测试42'),
+                                  ('插入', '测试42+1f680+20bb7'), ('双删', '测试42')]:
+                tap(find('测试键'+action, 20, ime=True))
+                find('Typed-'+value+'-end', 20)
+                print('Android IME edit verified', action, value, flush=True)
         tap(find('测试键提交', 20, ime=True))
         find('已提交-42', 25)
         assert server.submitted == '测试42'
-        print('Android IME composition, replacement, deletion and UTF-8 form submission verified', flush=True)
+        print('Android IME', 'selection' if selection else 'composition',
+              'replacement, deletion and UTF-8 form submission verified', flush=True)
     finally:
         if '/' in previous:
             adb('shell', 'ime', 'set', previous, check=False)
@@ -2888,8 +2948,8 @@ try:
             stability(server, {'memory': 1, 'frameheap': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') == 'ime':
-            chinese_input(server)
+        if os.getenv('MMB_UI_SUITE') in ('ime', 'selection'):
+            chinese_input(server, selection=os.getenv('MMB_UI_SUITE') == 'selection')
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'lifecycle':

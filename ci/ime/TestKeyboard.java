@@ -2,6 +2,8 @@ package org.minibrowser.mmb.testime;
 
 import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
+import android.os.SystemClock;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -21,14 +23,21 @@ public final class TestKeyboard extends InputMethodService {
     @Override public boolean onEvaluateFullscreenMode() { return false; }
     @Override public View onCreateInputView() {
         LinearLayout keys=new LinearLayout(this);
-        String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交"};
+        keys.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row=null;
+        String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
+                        "原文","全选","反选","定位","右选","替换"};
         for(int i=0;i<names.length;i++) {
+            if (i%8==0) {
+                row=new LinearLayout(this);
+                keys.addView(row,new LinearLayout.LayoutParams(-1,-2));
+            }
             int operation=i;
             Button button=new Button(this);
             button.setText(names[i]);
             button.setContentDescription("测试键"+names[i]);
             button.setOnClickListener(v->edit(operation));
-            keys.addView(button,new LinearLayout.LayoutParams(0,-2,1));
+            row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
         }
         return keys;
     }
@@ -47,6 +56,18 @@ public final class TestKeyboard extends InputMethodService {
                 break;
             case 6: editor.deleteSurroundingTextInCodePoints(1,1); break;
             case 7: editor.performEditorAction(EditorInfo.IME_ACTION_DONE); break;
+            case 8: editor.commitText("a🚀中b",1); break;
+            case 9: editor.performContextMenuAction(android.R.id.selectAll); break;
+            case 10: editor.setSelection(4,1); break;
+            case 11: editor.setSelection(1,1); break;
+            case 12:
+                long now=SystemClock.uptimeMillis();
+                KeyEvent right=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT,
+                    0,KeyEvent.META_SHIFT_ON);
+                editor.sendKeyEvent(right);
+                editor.sendKeyEvent(KeyEvent.changeAction(right,KeyEvent.ACTION_UP));
+                break;
+            case 13: editor.commitText("X",1); break;
         }
     }
 }
