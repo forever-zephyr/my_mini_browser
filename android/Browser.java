@@ -90,6 +90,8 @@ public final class Browser extends Activity {
     private DavForm dav;
     private SettingsRead importing;
     private AlertDialog importDialog;
+    private SaveState saves;
+    private Button saveBar;
     private AlertDialog downloadDialog,leaveDialog,formDialog,uploadDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -128,14 +130,16 @@ public final class Browser extends Activity {
     private static final class Retained {
         final Pages pages;
         final AddressDraft draft;
-        Retained(Pages pages,AddressDraft draft) {
+        final SaveState saves;
+        Retained(Pages pages,AddressDraft draft,SaveState saves) {
             this.pages=pages;
             this.draft=draft;
+            this.saves=saves;
         }
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
-        return new Retained(pages,address.hasFocus()?new AddressDraft(activeTab,address):draft);
+        return new Retained(pages,address.hasFocus()?new AddressDraft(activeTab,address):draft,saves);
     }
 
     private void restoreAddress() {
@@ -176,6 +180,7 @@ public final class Browser extends Activity {
         // Activity must never unbind pages belonging to the next launch.
         Retained retained=(Retained)getLastNonConfigurationInstance();
         pages=retained==null?new Pages(getApplicationContext()):retained.pages;
+        saves=retained==null?new SaveState():retained.saves;
         draft=retained==null?null:retained.draft;
         dir=utf(getFilesDir().getAbsolutePath());
         LinearLayout root=new LinearLayout(this);
@@ -245,6 +250,16 @@ public final class Browser extends Activity {
         cancelRead.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         cancelRead.setVisibility(View.GONE);
         content.addView(cancelRead,new FrameLayout.LayoutParams(-1,dp(48),Gravity.TOP));
+        saveBar=action("","",()->{
+            if (saves.current!=null) saves.cancel(false);
+            else saves.warning=null;
+            showSaveState();
+        });
+        saveBar.setTextSize(14);
+        saveBar.setBackgroundColor(PAPER);
+        saveBar.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        saveBar.setVisibility(View.GONE);
+        content.addView(saveBar,new FrameLayout.LayoutParams(-1,dp(48),Gravity.BOTTOM));
         LinearLayout bar=row();
         back=action("‹","后退",()->requestNavigation(2,"后退",null));
         next=action("›","前进",()->requestNavigation(3,"前进",null));
@@ -325,7 +340,10 @@ public final class Browser extends Activity {
         if (dav!=null) dav.dialog.dismiss();
         if (downloadDialog!=null) downloadDialog.dismiss();
         if (leaveDialog!=null) leaveDialog.dismiss();
-        if (!isChangingConfigurations()) pages.close();
+        if (!isChangingConfigurations()) {
+            saves.cancel(false);
+            pages.close();
+        }
         super.onDestroy();
     }
     private void retryPage() {
@@ -338,6 +356,7 @@ public final class Browser extends Activity {
     private final Runnable pump=new Runnable() {
         public void run() {
             if (!visible) return;
+            showSaveState();
             if (startupError!=null) { heading.setText(brand+" · "+startupError); return; }
             if (page.bitmap!=null && loaded && roots!=null) {
                 if (!attached) {
@@ -1185,6 +1204,11 @@ public final class Browser extends Activity {
             }).show();
     }
     private void document(int op) {
+        if ((op==EXPORT || op==DOWNLOAD) && SaveState.busy) {
+            if (op==DOWNLOAD) { pages.discard(pages.pickerOffer); pages.pickerOffer=0; }
+            notice("上次保存尚未结束，请稍后重试");
+            return;
+        }
         Intent intent=new Intent(op==IMPORT?Intent.ACTION_OPEN_DOCUMENT:Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE).setType(op==IMPORT?"*/*":"application/octet-stream");
         if (op==EXPORT) intent.putExtra(Intent.EXTRA_TITLE,"profile.mmb");
@@ -1317,6 +1341,85 @@ public final class Browser extends Activity {
             while (!grants.isEmpty()) grants.peek().close();
             super.onDestroy();
         }
+    }
+    // Session state survives rotation without keeping the old Activity.
+    // A provider ignoring cancellation may occupy the one output worker,
+    // but must never queue more grants or hold the profile/WebDAV executor.
+    private static final class SaveState {
+        interface Task { void run(DocumentOutput output,Uri uri) throws Exception; }
+        private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+        private static boolean busy;
+        private final Handler main=new Handler(Looper.getMainLooper());
+        private final Runnable timeout=this::checkTime;
+        private DocumentOutput current;
+        private DocumentGrant grant;
+        private boolean attachment;
+        private String result,warning;
+
+        void start(DocumentGrant access,boolean download,Task task) {
+            DocumentOutput output=new DocumentOutput(download);
+            current=output;
+            grant=access;
+            attachment=download;
+            busy=true;
+            warning=result=null;
+            checkTime();
+            worker.execute(()->{
+                try {
+                    task.run(output,access.first());
+                    main.post(()->complete(output,true));
+                } catch (Exception e) {
+                    main.post(()->complete(output,false));
+                }
+            });
+        }
+        private void checkTime() {
+            long left=current.remaining();
+            if (left<=0) cancel(true);
+            else main.postDelayed(timeout,Math.min(left,500));
+        }
+        private void finish(String message,boolean success) {
+            main.removeCallbacks(timeout);
+            current=null;
+            grant.close();
+            grant=null;
+            result=message;
+            warning=success?null:message;
+        }
+        void cancel(boolean expired) {
+            DocumentOutput output=current;
+            if (output==null) return;
+            finish(expired?"保存超时，文件可能不完整":"已取消保存，文件可能不完整",false);
+            output.cancel();
+        }
+        private void complete(DocumentOutput output,boolean ok) {
+            busy=false;
+            if (current!=output) return;
+            if (output.remaining()<=0) { cancel(true); return; }
+            if (ok) finish(attachment?"附件已保存":"已导出配置",true);
+            else finish(attachment?"附件保存失败，文件可能不完整":"导出配置失败，文件可能不完整",false);
+        }
+    }
+    private void showSaveState() {
+        if (saves.result!=null) {
+            notice(saves.result);
+            saves.result=null;
+        }
+        DocumentOutput output=saves.current;
+        String label=saves.warning;
+        if (output!=null && SystemClock.elapsedRealtime()-output.started>=300)
+            label=saves.attachment?"正在保存附件  ·  取消保存":"正在导出配置  ·  取消保存";
+        if (label==null) {
+            saveBar.setVisibility(View.GONE);
+            return;
+        }
+        if (!label.contentEquals(saveBar.getText())) {
+            saveBar.cancelPendingInputEvents();
+            saveBar.setPressed(false);
+            saveBar.setText(label);
+            saveBar.setContentDescription(output!=null?"取消保存":"关闭保存提示");
+        }
+        saveBar.setVisibility(View.VISIBLE);
     }
     // A slow provider must not hold the serial profile/WebDAV executor.
     // Keep at most one worker even if a provider ignores cancellation.
@@ -1578,6 +1681,13 @@ public final class Browser extends Activity {
             else if (grant!=null) grant.close();
             return;
         }
+        if ((op==DOWNLOAD || op==EXPORT) && grant!=null && (SaveState.busy || isFinishing() || isDestroyed())) {
+            grant.close();
+            if (op==DOWNLOAD) { pages.discard(pages.pickerOffer); pages.pickerOffer=0; }
+            if (SaveState.busy) notice("上次保存尚未结束，请稍后重试");
+            return;
+        }
+        Context app=getApplicationContext();
         if (op==DOWNLOAD) {
             long token=pages.pickerOffer;
             int expected=pages.pickerBytes;
@@ -1590,13 +1700,13 @@ public final class Browser extends Activity {
             if (grant==null) {
                 pages.discard(token); return;
             }
-            files.execute(()->{
-                try(grant) {
-                    AttachmentTransfer.save(getApplicationContext(),pages,token,expected,grant.first());
-                    ui.post(()->{ if(!isDestroyed()) notice("附件已保存"); });
+            Pages source=pages;
+            saves.start(grant,true,(output,uri)->{
+                try {
+                    AttachmentTransfer.save(app,source,token,expected,uri,output);
                 } catch (Exception e) {
-                    pages.discard(token);
-                    ui.post(()->{ if(!isDestroyed()) notice("附件保存失败，请检查页面状态、可用空间和文件权限"); });
+                    source.discard(token);
+                    throw e;
                 }
             });
             return;
@@ -1604,16 +1714,20 @@ public final class Browser extends Activity {
         if (grant==null) return;
         if (op==IMPORT) { importProfile(grant); return; }
         if (op!=EXPORT) { grant.close(); return; }
-        files.execute(()->{
-            ContentResolver resolver=getContentResolver();
-            try(grant) {
-                byte[] profile=settings(dir,0,null,null,null,null);
-                try(OutputStream out=resolver.openOutputStream(grant.first(),"wt")) {
-                    if (out==null) throw new IOException();
-                    out.write(profile);
+        // Queue only the snapshot behind earlier local edits. Never call an
+        // external provider on the executor that owns the local profile.
+        byte[] folder=dir;
+        Future<byte[]> snapshot=files.submit(()->settings(folder,0,null,null,null,null));
+        saves.start(grant,false,(output,uri)->{
+            try {
+                byte[] profile;
+                for (;;) {
+                    output.check();
+                    try { profile=snapshot.get(200,TimeUnit.MILLISECONDS); break; }
+                    catch (TimeoutException waiting) { /* Recheck cancellation. */ }
                 }
-                ui.post(()->{ if(!isDestroyed()) notice("已导出配置"); });
-            } catch(Exception e) { report(e); }
+                output.write(app,uri,new ByteArrayInputStream(profile)::read,profile.length);
+            } finally { snapshot.cancel(false); }
         });
     }
 }
