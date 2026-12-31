@@ -85,8 +85,16 @@ def exercise(ui):
             assert ui.processes() == initial and server.paths == ['/draft', '/pending']
             print('Stop released the provisional connection and preserved the draft', flush=True)
 
-            start('/redirect', 1)
+            # Boot both services before holding two sockets. On a busy AVD a
+            # cold engine can take most of the network's 60 second timeout.
             pair = ui.new_tab()
+            ui.tap(ui.find('标签页'))
+            ui.tap(ui.find('1  ·  Draft-2'))
+            ui.find('·  Draft-2')
+            start('/redirect', 1)
+            ui.tap(ui.find('标签页'))
+            ui.tap(ui.find('2  ·  Mini Browser'))
+            ui.find('·  Mini Browser')
             start('/pending', 2)
             ui.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
             assert server.closed[2].wait(10), server.paths
@@ -95,7 +103,9 @@ def exercise(ui):
             assert ui.processes() == pair and not server.closed[1].is_set()
             ui.tap(ui.find('标签页'))
             ui.tap(ui.find('1  ·  '))
-            ui.tap(ui.find('停止加载', 10, button=True))
+            stop = ui.find('停止加载', 10, button=True)
+            assert not server.closed[1].is_set()
+            ui.tap(stop)
             assert server.closed[1].wait(10), server.paths
             draft(3)
             ui.visit(root + '/pending')
