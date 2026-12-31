@@ -13,7 +13,7 @@ on:
       suite:
         description: Select checks with public_sites off. The trust and todomvc suites also use public HTTPS.
         type: choice
-        options: [all, browsing, profile, upgrade, lifecycle, ime, selection, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, trust, todomvc, websocket, recovery, wss, storage, storage-long, storage-parallel, storage-burst, partitions, embeds, limits, contention, closeguard, navguard, formhistory, uploads, picker, documents, diskfull, preferences, cookiestore, sitefiles, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, doubletap, pinch, attachments, transfer]
+        options: [all, browsing, profile, upgrade, lifecycle, ime, selection, keyorder, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, trust, todomvc, websocket, recovery, wss, storage, storage-long, storage-parallel, storage-burst, partitions, embeds, limits, contention, closeguard, navguard, formhistory, uploads, picker, documents, diskfull, preferences, cookiestore, sitefiles, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, doubletap, pinch, attachments, transfer]
         default: all
       upgrade_from:
         description: For the upgrade suite, install the prior development version or the older cookie format first
@@ -150,7 +150,7 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: contains(fromJSON('["ime","selection","documents","scroll","doubletap","todomvc","pinch","wss","startup","slowexit","transfer","frameheap","upgrade"]'), matrix.suite)
+        if: contains(fromJSON('["ime","selection","keyorder","documents","scroll","doubletap","todomvc","pinch","wss","startup","slowexit","transfer","frameheap","upgrade"]'), matrix.suite)
         with:
           distribution: temurin
           java-version: '17'
@@ -161,7 +161,7 @@ jobs:
         if: matrix.suite == 'documents'
         run: bash ci/documents/build.sh
       - name: Build the separate input test APK on the disposable runner
-        if: contains(fromJSON('["ime","selection","scroll","doubletap","todomvc","pinch"]'), matrix.suite)
+        if: contains(fromJSON('["ime","selection","keyorder","scroll","doubletap","todomvc","pinch"]'), matrix.suite)
         run: bash ci/android-ime.sh
       - name: Build the temporary space reservation tool for the clean x86_64 AVD
         if: matrix.suite == 'diskfull'

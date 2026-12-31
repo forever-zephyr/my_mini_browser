@@ -349,6 +349,37 @@ class Page(BaseHTTPRequestHandler):
                     b'<script>document.title="Android-"+(6*7);'
                     b'let count=48;document.onclick=()=>{document.title="Touch-"+(++count)};'
                     b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
+        elif self.path == '/keyorder':
+            body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
+              <form action="/submit"><input name="q" id="field" autocomplete="off"
+              style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"></form>
+              <script>
+                const field=document.getElementById('field');
+                const expected=[['input','a🚀中b',5,5]];
+                let old='a🚀中b';
+                for(let i=0;i<12;i++) {
+                  expected.push(['ctrl',old,5,5], ['up65',old,0,5]);
+                  for(let n=1;n<=5;n++) expected.push(['input','river'.slice(0,n),n,n]);
+                  expected.push(['shift','river',5,5], ['up37','river',4,5], ['input','riveX',5,5]);
+                  old='riveX';
+                }
+                expected.push(['ctrl',old,5,5], ['up65',old,0,5], ['input','测试42',4,4]);
+                let n=0, failed=false;
+                function record(event) {
+                  if(failed) return;
+                  const step=expected[n++];
+                  const a=field.selectionStart, b=field.selectionEnd;
+                  if(!step || event!==step[0] || field.value!==step[1] || a!==step[2] || b!==step[3]) {
+                    failed=true;
+                    document.title='Order-error-'+n+'-'+event+'-'+field.value.length+'-'+a+'-'+b;
+                  } else if(n===1 || n===expected.length) document.title='Order-'+n+'-end';
+                }
+                field.onfocus=()=>document.title='Field-focused';
+                field.onkeydown=e=>record(e.ctrlKey && e.keyCode===65?'ctrl':
+                                           e.shiftKey && e.keyCode===37?'shift':'other');
+                field.onkeyup=e=>record('up'+e.keyCode);
+                field.oninput=()=>record('input');
+              </script>'''.encode()
         elif self.path == '/selection':
             body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
               <form action="/submit"><input name="q" id="field" autocomplete="off"
@@ -1294,9 +1325,9 @@ def selection_edits():
     print('Android IME selection restored across same-type fields', flush=True)
 
 
-def chinese_input(server, selection=False):
+def chinese_input(server, suite):
     assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
-    visit('http://127.0.0.1:8765/'+('selection' if selection else 'form'))
+    visit('http://127.0.0.1:8765/'+('form' if suite == 'ime' else suite))
     find('Form-ready')
     previous = adb('shell', 'settings', 'get', 'secure', 'default_input_method')
     service = keyboard+'/.TestKeyboard'
@@ -1317,7 +1348,15 @@ def chinese_input(server, selection=False):
         adb('shell', 'input', 'tap', str((left+right)//2), str((top+footer)//2))
         find('Field-focused', 20)
         find('初始-0-0-end', 20, ime=True)
-        if selection:
+        if suite == 'keyorder':
+            tap(find('测试键原文', 20, ime=True))
+            find('Order-1-end', 20, stop='Order-error-')
+            ime_ranges(5, 5)
+            tap(find('测试键连打', 20, ime=True))
+            find('Order-124-end', 30, stop='Order-error-')
+            ime_ranges(4, 4)
+            print('Android 124 ordered DOM key and input events verified', flush=True)
+        elif suite == 'selection':
             selection_edits()
         else:
             for action, value in [('拼音', 'ceshi'), ('候选', '测试'), ('确认', '测试43'),
@@ -1335,7 +1374,7 @@ def chinese_input(server, selection=False):
         tap(find('测试键提交', 20, ime=True))
         find('已提交-42', 25)
         assert server.submitted == '测试42'
-        print('Android IME', 'selection' if selection else 'composition',
+        print('Android IME', suite,
               'replacement, deletion and UTF-8 form submission verified', flush=True)
     finally:
         if '/' in previous:
@@ -3015,8 +3054,8 @@ try:
             stability(server, {'memory': 1, 'frameheap': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') in ('ime', 'selection'):
-            chinese_input(server, selection=os.getenv('MMB_UI_SUITE') == 'selection')
+        if os.getenv('MMB_UI_SUITE') in ('ime', 'selection', 'keyorder'):
+            chinese_input(server, os.environ['MMB_UI_SUITE'])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'lifecycle':

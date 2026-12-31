@@ -45,7 +45,7 @@ public final class TestKeyboard extends InputMethodService {
         keys.addView(report);
         LinearLayout row=null;
         String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
-                        "原文","全选","反选","定位","右选","替换","批选","结束"};
+                        "原文","全选","反选","定位","右选","替换","批选","结束","连打"};
         for(int i=0;i<names.length;i++) {
             if (i%8==0) {
                 row=new LinearLayout(this);
@@ -59,6 +59,12 @@ public final class TestKeyboard extends InputMethodService {
             row.addView(button,new LinearLayout.LayoutParams(0,-2,1));
         }
         return keys;
+    }
+    private static void chord(InputConnection editor,int key,int meta) {
+        long now=SystemClock.uptimeMillis();
+        KeyEvent down=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,key,0,meta);
+        editor.sendKeyEvent(down);
+        editor.sendKeyEvent(KeyEvent.changeAction(down,KeyEvent.ACTION_UP));
     }
     private void edit(int operation) {
         InputConnection editor=getCurrentInputConnection();
@@ -79,13 +85,7 @@ public final class TestKeyboard extends InputMethodService {
             case 9: editor.performContextMenuAction(android.R.id.selectAll); break;
             case 10: editor.setSelection(4,1); break;
             case 11: editor.setSelection(1,1); break;
-            case 12:
-                long now=SystemClock.uptimeMillis();
-                KeyEvent right=new KeyEvent(now,now,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_DPAD_RIGHT,
-                    0,KeyEvent.META_SHIFT_ON);
-                editor.sendKeyEvent(right);
-                editor.sendKeyEvent(KeyEvent.changeAction(right,KeyEvent.ACTION_UP));
-                break;
+            case 12: chord(editor,KeyEvent.KEYCODE_DPAD_RIGHT,KeyEvent.META_SHIFT_ON); break;
             case 13: editor.commitText("X",1); break;
             case 14:
                 // Leave the outer batch open while the test reads both views.
@@ -95,6 +95,18 @@ public final class TestKeyboard extends InputMethodService {
                 editor.endBatchEdit();
                 break;
             case 15: editor.endBatchEdit(); break;
+            case 16:
+                // Never wait for a frame or for a selection callback between
+                // a shortcut and the text that must replace its selection.
+                for (int i=0;i<12;i++) {
+                    chord(editor,KeyEvent.KEYCODE_A,KeyEvent.META_CTRL_ON);
+                    for (char c : "river".toCharArray()) editor.commitText(String.valueOf(c),1);
+                    chord(editor,KeyEvent.KEYCODE_DPAD_LEFT,KeyEvent.META_SHIFT_ON);
+                    editor.commitText("X",1);
+                }
+                chord(editor,KeyEvent.KEYCODE_A,KeyEvent.META_CTRL_ON);
+                editor.commitText("测试42",1);
+                break;
         }
     }
 }
