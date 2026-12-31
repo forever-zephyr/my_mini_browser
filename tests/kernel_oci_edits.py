@@ -12,6 +12,7 @@ from unittest.mock import patch
 import engine_cache
 import kernel_store
 from kernel_inputs import CACHE, digest, read_lock, verify_all
+from kernel_store import transfer
 from oci import receipts
 
 
@@ -70,7 +71,8 @@ def check_edit_routing(target, folder, row):
                 def read_kit(name, destination, expected):
                     assert name == ref and expected == {"kernel.zip": "sha256:" + row["sha256"]}
                     try:
-                        kernel_store.transfer(name, destination, expected)
+                        # Keep the kit probe out of the baseline call counter.
+                        transfer(name, destination, expected)
                     except subprocess.CalledProcessError as error:
                         assert error.cmd[:3] == ["oras", "manifest", "fetch"]
                         assert error.cmd[-1] == kernel_store.LOCAL + ":" + ref
