@@ -41,6 +41,7 @@ inline bool matches(std::string_view update,std::string_view current) {
 // the page's UI thread. Repeated edits between frames need one disk refresh.
 inline std::mutex mutex;
 inline std::deque<std::string> changes;
+inline std::deque<std::string> releases;
 struct Interest { unsigned references=0; bool announced=false; };
 inline std::map<std::string,Interest> subscriptions;
 inline void changed(const char* channel,const char* source,bool cleared) {
@@ -51,7 +52,14 @@ inline void changed(const char* channel,const char* source,bool cleared) {
         std::lock_guard lock(mutex);
         auto it=subscriptions.find(id);
         if (cleared) {
-            if (it!=subscriptions.end() && it->second.references) --it->second.references;
+            if (it==subscriptions.end() || !it->second.references || --it->second.references) return;
+            // Keep a final committed change routable until the host sees it.
+            for (const auto& notice:changes) if (topic(notice)==id) return;
+            // Reuse a detached frame's slot immediately, even if the host
+            // has not polled since navigation. Only announced topics need
+            // a release. They drain before any new announcements (at most 64).
+            if (it->second.announced) releases.push_back("~"+id);
+            subscriptions.erase(it);
         } else if (it!=subscriptions.end() || subscriptions.size()<maxTopics) {
             ++subscriptions[id].references;
         }
@@ -84,6 +92,11 @@ inline void changed(const char* channel,const char* source,bool cleared) {
 }
 inline std::string take() {
     std::lock_guard lock(mutex);
+    if (!releases.empty()) {
+        auto release=std::move(releases.front());
+        releases.pop_front();
+        return release;
+    }
     // Registration cannot be displaced by a burst of writes. Drain the
     // final committed changes before sending a release for their topic.
     for (auto& [id,entry]:subscriptions) if (!entry.announced) {

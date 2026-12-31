@@ -174,6 +174,26 @@ void checkEmbeddedSignals() {
     assert(take()==std::string("+")+url);
     for (const auto& id:ids) assert(take()=="~"+id);
     assert(take().empty() && !valid("*") && !valid("!"));
+    // A navigation can replace every frame between host polls. Cancel
+    // short-lived unannounced watches and free all previously held slots.
+    for (const auto& id:ids) changed(id.c_str(),nullptr,false);
+    for (const auto& id:ids) assert(take()=="?"+id);
+    for (const auto& id:ids) changed(id.c_str(),nullptr,true);
+    changed(a.c_str(),nullptr,false);
+    changed(a.c_str(),nullptr,true);
+    for (auto& id:ids) {
+        id[1]='f';
+        changed(id.c_str(),nullptr,false);
+    }
+    for (auto id:ids) {
+        id[1]='0';
+        assert(take()=="~"+id);
+    }
+    for (const auto& id:ids) assert(take()=="?"+id);
+    for (const auto& id:ids) changed(id.c_str(),nullptr,true);
+    for (const auto& id:ids) assert(take()=="~"+id);
+    assert(take().empty());
+    std::puts("All 64 embedded subscription slots reused between host polls");
     std::puts("All 64 embedded updates, latest URLs, clear flags, top-level update and releases verified");
     std::puts("Embedded storage subscriptions, final write, partition separation and clear flags verified");
 }

@@ -12,11 +12,52 @@ def prepare_keys(root):
     if code.count(marker) != 1 or code.count(access) != 2:
         raise ValueError("Review Web Storage area and prerender key selection")
     code = code.replace(access, "WebStorageKey(local_dom_window)")
+    lookup = "    if (result)\n        return result;"
+    if code.count(lookup) != 1:
+        raise ValueError("Review cached area return before attaching window lifetime")
+    code = code.replace(lookup, """    if (!IsSessionStorage() && storage_key.IsThirdPartyContext() &&
+        !storage_key.GetNonce() && !storage_key.GetSecurityOrigin()->IsOpaque() &&
+        !storage_key.GetTopLevelSite().IsOpaque() && !local_dom_window->IsContextDestroyed())
+        EmbeddedStorageWatch::Attach(local_dom_window, storage_key, !!result);
+""" + lookup)
     code = code.replace(marker, """#include "third_party/blink/renderer/core/execution_context/security_context.h"
+#include "third_party/blink/renderer/core/execution_context/execution_context_lifecycle_observer.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/public/mojom/storage_key/ancestor_chain_bit.mojom-blink.h"
 
+namespace content {
+void observeStoragePartition(const blink::BlinkStorageKey&, bool release, bool cached);
+}
+
 namespace blink {
+
+// CachedStorageArea may survive many navigations. Only a live document
+// needs a host subscription. Each window contributes one reference, even
+// when several frames share the same area or a cached area is reused.
+class EmbeddedStorageWatch final : public GarbageCollected<EmbeddedStorageWatch>,
+                                   public ExecutionContextLifecycleObserver,
+                                   public Supplement<LocalDOMWindow> {
+public:
+    static const char kSupplementName[];
+    EmbeddedStorageWatch(LocalDOMWindow* window, const BlinkStorageKey& key)
+        : ExecutionContextLifecycleObserver(window), Supplement<LocalDOMWindow>(*window), key_(key) {}
+    static void Attach(LocalDOMWindow* window, const BlinkStorageKey& key, bool cached)
+    {
+        if (Supplement<LocalDOMWindow>::From<EmbeddedStorageWatch>(window)) return;
+        auto* watch = MakeGarbageCollected<EmbeddedStorageWatch>(window, key);
+        Supplement<LocalDOMWindow>::ProvideTo(*window, watch);
+        ::content::observeStoragePartition(key, false, cached);
+    }
+    void ContextDestroyed() override { ::content::observeStoragePartition(key_, true, false); }
+    void Trace(Visitor* visitor) const override
+    {
+        ExecutionContextLifecycleObserver::Trace(visitor);
+        Supplement<LocalDOMWindow>::Trace(visitor);
+    }
+private:
+    BlinkStorageKey key_;
+};
+const char EmbeddedStorageWatch::kSupplementName[] = "MiniBrowserEmbeddedStorageWatch";
 
 // The embedding fork supplies first-party navigation keys even for iframes.
 // Preserve nonces, already partitioned keys and the explicit Storage Access

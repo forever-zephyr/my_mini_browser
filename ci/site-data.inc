@@ -174,8 +174,7 @@ public:
     }
     ~StorageAreaImpl() {
         flush();
-        if (!origin.empty() && live().erase(this) && partitioned)
-            siteSignal(topic.c_str(), nullptr, true);
+        if (!origin.empty()) live().erase(this);
         forgetFailure(true);
     }
     bool isLocal() const { return local; }
@@ -192,8 +191,7 @@ public:
             out->push_back(::blink::mojom::blink::KeyValue::New(encode(key), encode(value)));
         if (!origin.empty()) {
             known = std::move(items);
-            if (live().insert(this).second && partitioned)
-                siteSignal(topic.c_str(), nullptr, false);
+            live().insert(this);
         }
     }
     void source(const WTF::String& packed) {
@@ -299,6 +297,21 @@ public:
         }
     }
 };
+
+// Called on Blink's sequence when a document obtains an embedded local
+// storage area (including cache hits) or its execution context goes away.
+void observeStoragePartition(const ::blink::BlinkStorageKey& key, bool release, bool cached) {
+    if (!siteSignal) return;
+    auto name = StorageAreaImplMgr::buildFileNameStringByStorageKey(true, key);
+    if (name.empty()) return;
+    auto digest = storageDigest(name.Utf8());
+    if (digest.empty()) return;
+    auto topic = "@" + digest;
+    siteSignal(topic.c_str(), nullptr, release);
+    // A cached area may have missed edits while no document subscribed.
+    if (!release && cached)
+        StorageAreaImpl::refresh(topic, key.GetSecurityOrigin()->ToString().Utf8() + "/", false);
+}
 
 extern "C" void mmbRetryStorage() {
     ThreadCall::callBlinkThreadAsync(MB_FROM_HERE, [] { StorageAreaImpl::retry(); });
