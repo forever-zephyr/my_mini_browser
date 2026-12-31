@@ -1,0 +1,243 @@
+"""Opt-in check of Microsoft's public, client-side Playwright TodoMVC demo.
+
+Drive the unmodified browser with native input. Only examine this demo's
+synthetic tasks in a fresh Actions profile. Never export a profile or image.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+
+URL = 'https://demo.playwright.dev/todomvc/'
+RECORD = re.compile(r'local_https_demo\.playwright\.dev_443_-?\d+\.localsto')
+FIRST, SECOND = 'orchard', 'meadow'
+
+
+def tasks(data):
+    assert len(data) < 16384 and data.startswith(b'\xffMMBLS1\n')
+    at = 8
+
+    def field():
+        nonlocal at
+        units, = struct.unpack_from('<I', data, at)
+        at += 4
+        assert at+2*units <= len(data)
+        raw = data[at:at+2*units]
+        at += len(raw)
+        return raw.decode('utf-16le')
+
+    values = {}
+    while at < len(data):
+        name, value = field(), field()
+        assert name not in values
+        values[name] = value
+    assert 'react-todos' in values, 'Missing the TodoMVC application data'
+    rows = json.loads(values['react-todos'])
+    assert isinstance(rows, list)
+    assert all(isinstance(row['completed'], bool) and row['id'] for row in rows)
+    assert len(set(row['id'] for row in rows)) == len(rows)
+    return rows
+
+
+def exercise(open_page, add, complete_first, read, close):
+    # Check the application rewrote the original item under the same ID,
+    # not merely that a file survived restart or a static title appeared.
+    ids = []
+
+    def check(expected):
+        deadline = monotonic()+15
+        while True:
+            data = read()
+            rows = tasks(data) if data else []
+            if [(r['title'], r['completed']) for r in rows] == expected:
+                break
+            if monotonic() >= deadline:
+                raise AssertionError(('TodoMVC state mismatch', len(rows), len(expected),
+                                      [r['completed'] for r in rows]))
+            sleep(.4)
+        current = [r['id'] for r in rows]
+        assert current[:len(ids)] == ids
+        ids[:] = current
+        print('TodoMVC tasks verified', len(rows), 'completed', sum(r['completed'] for r in rows), flush=True)
+
+    assert not read(), 'Expected a fresh test profile'
+    open_page()
+    add(FIRST)
+    check([(FIRST, False)])
+    close()
+    open_page()
+    add(SECOND)
+    check([(FIRST, False), (SECOND, False)])
+    complete_first()
+    check([(FIRST, True), (SECOND, False)])
+    close()
+    check([(FIRST, True), (SECOND, False)])
+    print('Public TodoMVC created two tasks across restart and completed only the original', flush=True)
+
+
+def panel(width, pixel):
+    # Locate the white 550 CSS pixel editor on the gray body. Wait for CSS
+    # and paint instead of sending input when only the HTML title is ready.
+    center = width//2
+    if width < 560:
+        raise AssertionError(('Unexpected test viewport width', width))
+    for y in range(70, 200, 2):
+        if (min(pixel(center+200, y)) >= 253 and min(pixel(center-240, y)) >= 253
+                and max(pixel(5, y)) < 253 and min(pixel(center+200, y+30)) >= 253):
+            return center, y
+
+
+def windows(ui, exe, folder):
+    from windows_keyboard import Input, Keyboard, Mouse, Payload
+    from windows_startup import running
+    from contextlib import ExitStack
+    ct, wt, user = ui.ct, ui.wt, ui.user
+    user.ClientToScreen.argtypes = [wt.HWND, ct.POINTER(wt.POINT)]
+    user.WindowFromPoint.argtypes = [wt.POINT]
+    user.WindowFromPoint.restype = wt.HWND
+    root = Path(folder)/'MyMiniBrowser'/'LocalStorage'
+
+    def read():
+        files = [p for p in root.glob('*.localsto') if RECORD.fullmatch(p.name)]
+        if not files:
+            return None
+        path, = files
+        return path.read_bytes()
+
+    def open_page():
+        nonlocal keyboard, control, box
+        ui.app = stack.enter_context(running(exe, folder, folder))
+        ui.main = ui.find(None, 'MiniBrowserHost', '新标签页')
+        keyboard = Keyboard(user, ui.main)
+        field = ui.find(ui.main, 'Edit', '')
+        pid = ui.wait('new page process', ui.visible_page)
+        container, = ui.windows(ui.main, 'Static')
+        control = user.GetWindow(container, 5)
+        owner = wt.DWORD()
+        assert control and user.GetWindowThreadProcessId(control, ct.byref(owner)) and owner.value == pid
+        ui.wait('page focus', lambda: keyboard.focus() == control)
+        keyboard.press(control, 'L', ctrl=True)
+        ui.wait('address focus', lambda: keyboard.focus() == field)
+        keyboard.type_text(field, URL)
+        ui.wait('TodoMVC address', lambda: ui.text(field) == URL)
+        keyboard.press(field, 13)
+        ui.wait('TodoMVC title', lambda: 'TodoMVC' in ui.text(ui.main), 55)
+        assert ui.text(field).split('#')[0] == URL
+
+        def painted():
+            rect = wt.RECT()
+            assert user.GetClientRect(control, ct.byref(rect))
+            dc = user.GetDC(control)
+            assert dc
+            try:
+                def rgb(x, y):
+                    color = keyboard.gdi.GetPixel(dc, x, y)
+                    return tuple(color >> shift & 255 for shift in (0, 8, 16))
+                return panel(rect.right, rgb)
+            finally:
+                user.ReleaseDC(control, dc)
+        box = ui.wait('painted TodoMVC input', painted)
+        print('Windows TodoMVC editor', box, flush=True)
+
+    def click(x, y):
+        point = wt.POINT(x, y)
+        assert user.ClientToScreen(control, ct.byref(point)) and user.SetCursorPos(point.x, point.y)
+        ui.wait('renderer hit test', lambda: user.WindowFromPoint(point) == control)
+        assert user.GetForegroundWindow() == ui.main
+        clicks = (Input * 2)(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)])
+        assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
+
+    def add(task):
+        click(box[0], box[1]+30)
+        ui.wait('editor focus', lambda: keyboard.focus() == control)
+        keyboard.type_text(control, task)
+        keyboard.press(control, 13)
+
+    def close():
+        ui.post(ui.main, ui.WM_CLOSE)
+        assert ui.app.wait(timeout=15) == 0
+
+    keyboard = control = box = None
+    with ExitStack() as stack:
+        exercise(open_page, add, lambda: click(box[0]-253, box[1]+94), read, close)
+    path, = [p for p in root.glob('*.localsto') if RECORD.fullmatch(p.name)]
+    print('Verified public origin filename', path.name, flush=True)
+
+
+def android(ui):
+    adb, find = ui.adb, ui.find
+    assert os.getenv('ANDROID_SERIAL') == 'emulator-5554'
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1'
+    folder = '/data/user/0/'+ui.package+'/files'
+
+    def read():
+        names = [name for name in adb('shell', 'ls', '-A', folder).splitlines() if RECORD.fullmatch(name)]
+        if not names:
+            return None
+        name, = names
+        return subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'cat', folder+'/'+name],
+                                       timeout=10)
+
+    def open_page():
+        nonlocal box, start, scale
+        ui.visit(URL)
+        find('TodoMVC', 75, stop='访问失败')
+        assert find('android.widget.EditText').get('text').split('#')[0] == URL
+        # Browser.Page renders at 1.5 pixels per dp on the Pixel 5 AVD.
+        _, a, _, b = map(int, re.findall(r'\d+', find('访问', button=True).get('bounds')))
+        start = b+round((b-a)/12)
+        scale = max(1, (b-a)/72)
+        end = monotonic()+25
+        while monotonic() < end:
+            raw = subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'screencap'], timeout=25)
+            w, h, fmt = struct.unpack_from('<III', raw)
+            header = len(raw)-w*h*4
+            assert header in (12, 16) and fmt in (1, 2)
+
+            def rgb(x, y):
+                return struct.unpack_from('3B', raw, header+4*((start+round(y*scale))*w+round(x*scale)))
+            box = panel(round(w/scale), rgb)
+            if box:
+                print('Android TodoMVC editor', box, 'scale', scale, flush=True)
+                return
+            sleep(.5)
+        raise AssertionError('TodoMVC input did not paint')
+
+    def tap(x, y):
+        adb('shell', 'input', 'tap', str(round(x*scale)), str(start+round(y*scale)))
+
+    def add(task):
+        tap(box[0], box[1]+30)
+        adb('shell', 'input', 'text', task)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+
+    box = start = scale = None
+    exercise(open_page, add, lambda: tap(box[0]-253, box[1]+94), read, ui.reopen)
+
+
+def linux(exe):
+    with TemporaryDirectory() as folder:
+        env = dict(HOME=folder, PATH='/usr/bin:/bin', LANG='C.UTF-8', MMB_FONT_DIR='/usr/share/fonts')
+        for args in (['--title'], []):
+            result = subprocess.run([exe, '--require-landlock', '--timeout', '50', '--wait-ms', '1500',
+                                     *args, URL], env=env, cwd=folder, capture_output=True, timeout=60)
+            out = result.stdout.decode().strip()
+            print('Linux public TodoMVC', args or 'body', result.returncode, len(out),
+                  'title', 'TodoMVC' in out, 'heading', 'todos' in out.splitlines(), flush=True)
+            assert result.returncode == 0
+            if args:
+                assert 'TodoMVC' in out
+            else:
+                assert 'todos' in [line.strip().lower() for line in out.splitlines()]
+                assert 'Double-click to edit a todo' in out
+
+
+if __name__ == '__main__':
+    assert sys.platform == 'linux' and os.getenv('GITHUB_ACTIONS') == 'true'
+    linux(Path(sys.argv[1]).resolve())

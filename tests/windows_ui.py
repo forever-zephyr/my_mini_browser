@@ -385,6 +385,13 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
+if sys.argv[2:] == ['todomvc']:
+    import todomvc
+    with page_directory() as temp:
+        todomvc.windows(sys.modules[__name__], Path(sys.argv[1]).resolve(), temp)
+    sys.exit(0)
+
+
 if sys.argv[2:] == ['keyboard']:
     from threading import Event
     from windows_keyboard import Editor, Keyboard

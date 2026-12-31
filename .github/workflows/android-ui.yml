@@ -11,9 +11,9 @@ on:
         type: boolean
         default: false
       suite:
-        description: Local checks when public_sites is off
+        description: Select checks with public_sites off. The trust and todomvc suites also use public HTTPS.
         type: choice
-        options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, trust, websocket, recovery, wss, storage, storage-long, storage-parallel, storage-burst, partitions, embeds, limits, contention, closeguard, navguard, formhistory, uploads, picker, documents, diskfull, preferences, cookiestore, sitefiles, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
+        options: [all, browsing, profile, upgrade, lifecycle, ime, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, trust, todomvc, websocket, recovery, wss, storage, storage-long, storage-parallel, storage-burst, partitions, embeds, limits, contention, closeguard, navguard, formhistory, uploads, picker, documents, diskfull, preferences, cookiestore, sitefiles, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, pinch, attachments, transfer]
         default: all
       upgrade_from:
         description: For the upgrade suite, install the prior development version or the older cookie format first

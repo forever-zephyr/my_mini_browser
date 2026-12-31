@@ -12,9 +12,9 @@ on:
         options: [linux, windows]
       suite:
         type: choice
-        description: Browsing, WebSocket, forms, storage or preferences. Storage-long, storage-burst, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
+        description: Browsing, public TodoMVC, WebSocket, forms, storage or preferences. Storage-long, storage-burst, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility and keyboard require Windows.
         default: standard
-        options: [standard, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
+        options: [standard, todomvc, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, keyboard]
 permissions:
   actions: read
   contents: read
@@ -65,6 +65,9 @@ jobs:
       - name: Check example sites from an empty browser profile
         if: matrix.suite == 'public'
         run: python3 tests/public_sites.py ./mmb
+      - name: Render the public Playwright TodoMVC application
+        if: matrix.suite == 'todomvc'
+        run: python3 tests/todomvc.py ./mmb
       - name: Check actual file contents and incomplete HTTP transfers
         if: matrix.suite == 'attachments'
         run: python3 tests/attachments.py ./mmb
@@ -248,6 +251,9 @@ jobs:
       - name: Type into foreground pages and exercise native tab shortcuts
         if: inputs.suite == 'keyboard'
         run: python tests/windows_ui.py MyMiniBrowser.exe keyboard
+      - name: Edit public TodoMVC tasks across a Windows browser restart
+        if: inputs.suite == 'todomvc'
+        run: python tests/windows_ui.py MyMiniBrowser.exe todomvc
       - name: Read example.org and IANA using the GUI and Windows trust store
         if: "!cancelled() && steps.package.outcome == 'success' && inputs.suite == 'standard'"
         shell: pwsh
