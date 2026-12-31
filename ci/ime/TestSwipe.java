@@ -66,6 +66,7 @@ public final class TestSwipe extends Instrumentation {
             UiAutomation ui=getUiAutomation();
             int gap=Integer.parseInt(args.getString("gap"));
             int offset=Integer.parseInt(args.getString("dx"));
+            int drag=Integer.parseInt(args.getString("drag","0"));
             boolean cancel=Boolean.parseBoolean(args.getString("cancel"));
             // Preserve event times even when the emulator is slow. A real
             // pause also lets GestureDetector expire the first tap if needed.
@@ -75,7 +76,8 @@ public final class TestSwipe extends Instrumentation {
             SystemClock.sleep(gap);
             long second=down+gap;
             send(ui,second,0,MotionEvent.ACTION_DOWN,x+offset,to);
-            send(ui,second,24,cancel?MotionEvent.ACTION_CANCEL:MotionEvent.ACTION_UP,x+offset,to);
+            if (drag!=0) send(ui,second,12,MotionEvent.ACTION_MOVE,x+offset,to+drag/2);
+            send(ui,second,24,cancel?MotionEvent.ACTION_CANCEL:MotionEvent.ACTION_UP,x+offset,to+drag);
             finish(Activity.RESULT_OK,new Bundle());
             return;
         }

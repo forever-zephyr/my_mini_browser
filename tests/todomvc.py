@@ -20,7 +20,7 @@ URL = ORIGIN+'/todomvc/'
 # Check this independently of the record's contents and of the parser.
 RECORD = 'local_https_demo.playwright.dev_443_8335955.localsto'
 MAGIC = b'\xffMMBLS1\n'
-FIRST, SECOND = 'orchard', 'meadow'
+FIRST, SECOND, RENAMED = 'orchard', 'meadow', 'river'
 
 
 def tasks(data):
@@ -49,7 +49,7 @@ def tasks(data):
     return rows
 
 
-def exercise(open_page, add, complete_first, read, close):
+def exercise(open_page, add, toggle, rename_second, read, close):
     # Check the application rewrote the original item under the same ID,
     # not merely that a file survived restart or a static title appeared.
     ids = []
@@ -78,11 +78,19 @@ def exercise(open_page, add, complete_first, read, close):
     open_page()
     add(SECOND)
     check([(FIRST, False), (SECOND, False)])
-    complete_first()
+    toggle(0)
     check([(FIRST, True), (SECOND, False)])
+    rename_second()
+    check([(FIRST, True), (RENAMED, False)])
     close()
-    check([(FIRST, True), (SECOND, False)])
-    print('Public TodoMVC created two tasks across restart and completed only the original', flush=True)
+    # Force the freshly loaded app to serialize both rows again. Reading
+    # just the previous file would miss a failed restore in the renderer.
+    open_page()
+    toggle(1)
+    check([(FIRST, True), (RENAMED, True)])
+    close()
+    check([(FIRST, True), (RENAMED, True)])
+    print('Public TodoMVC created, renamed and completed two tasks across two restarts', flush=True)
 
 
 def panel(width, pixel):
@@ -145,18 +153,24 @@ def windows(ui, exe, folder):
         box = ui.wait('painted TodoMVC input', painted)
         print('Windows TodoMVC editor', box, flush=True)
 
-    def click(x, y):
+    def click(x, y, count=1):
         point = wt.POINT(x, y)
         assert user.ClientToScreen(control, ct.byref(point)) and user.SetCursorPos(point.x, point.y)
         ui.wait('renderer hit test', lambda: user.WindowFromPoint(point) == control)
         assert user.GetForegroundWindow() == ui.main
-        clicks = (Input * 2)(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)])
-        assert user.SendInput(2, clicks, ct.sizeof(Input)) == 2
+        clicks = (Input * (2*count))(*[Input(0, Payload(mouse=Mouse(flags=f))) for f in (2, 4)*count])
+        assert user.SendInput(len(clicks), clicks, ct.sizeof(Input)) == len(clicks)
 
     def add(task):
         click(box[0], box[1]+30)
         ui.wait('editor focus', lambda: keyboard.focus() == control)
         keyboard.type_text(control, task)
+        keyboard.press(control, 13)
+
+    def rename():
+        click(box[0]-175, box[1]+153, 2)
+        keyboard.press(control, 'A', ctrl=True)
+        keyboard.type_text(control, RENAMED)
         keyboard.press(control, 13)
 
     def close():
@@ -165,7 +179,7 @@ def windows(ui, exe, folder):
 
     keyboard = control = box = None
     with ExitStack() as stack:
-        exercise(open_page, add, lambda: click(box[0]-253, box[1]+94), read, close)
+        exercise(open_page, add, lambda row: click(box[0]-253, box[1]+94+59*row), rename, read, close)
 
 
 def android(ui):
@@ -213,8 +227,15 @@ def android(ui):
         adb('shell', 'input', 'text', task)
         adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
 
+    def rename():
+        ui.two_taps(round((box[0]-175)*scale), start+round((box[1]+153)*scale))
+        # Editing may start with a selection or with the caret at the end.
+        adb('shell', 'input', 'keyevent', *(['KEYCODE_DPAD_RIGHT']*len(SECOND)+['KEYCODE_DEL']*len(SECOND)))
+        adb('shell', 'input', 'text', RENAMED)
+        adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+
     box = start = scale = None
-    exercise(open_page, add, lambda: tap(box[0]-253, box[1]+94), read, ui.reopen)
+    exercise(open_page, add, lambda row: tap(box[0]-253, box[1]+94+59*row), rename, read, ui.reopen)
 
 
 def linux(exe):

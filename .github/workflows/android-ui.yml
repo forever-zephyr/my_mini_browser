@@ -150,7 +150,7 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent KEYCODE_WAKEUP
           adb -s "$ANDROID_SERIAL" shell wm dismiss-keyguard
       - uses: actions/setup-java@v4
-        if: contains(fromJSON('["ime","documents","scroll","doubletap","pinch","wss","startup","slowexit","transfer","frameheap","upgrade"]'), matrix.suite)
+        if: contains(fromJSON('["ime","documents","scroll","doubletap","todomvc","pinch","wss","startup","slowexit","transfer","frameheap","upgrade"]'), matrix.suite)
         with:
           distribution: temurin
           java-version: '17'
@@ -161,7 +161,7 @@ jobs:
         if: matrix.suite == 'documents'
         run: bash ci/documents/build.sh
       - name: Build the separate input test APK on the disposable runner
-        if: matrix.suite == 'ime' || matrix.suite == 'scroll' || matrix.suite == 'doubletap' || matrix.suite == 'pinch'
+        if: contains(fromJSON('["ime","scroll","doubletap","todomvc","pinch"]'), matrix.suite)
         run: bash ci/android-ime.sh
       - name: Build the temporary space reservation tool for the clean x86_64 AVD
         if: matrix.suite == 'diskfull'

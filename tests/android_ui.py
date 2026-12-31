@@ -704,26 +704,31 @@ def memory(label, *, allocated=None, expected=None):
     return sum(samples.values())
 
 
-def two_taps(x, y, gap=220, dx=0, cancel=False):
+def two_taps(x, y, gap=220, dx=0, cancel=False, drag=0):
     result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', 'taps',
                  '-e', 'x', str(x), '-e', 'from', str(y), '-e', 'to', str(y),
                  '-e', 'gap', str(gap), '-e', 'dx', str(dx), '-e', 'cancel', str(cancel).lower(),
-                 keyboard+'/.TestSwipe')
+                 '-e', 'drag', str(drag), keyboard+'/.TestSwipe')
     assert 'INSTRUMENTATION_CODE: -1' in result, result
 
 
 def double_tap_page():
     x, y = map(int, screen(False, painted=False))
     single = 'd1u1c1'
-    for label, gap, dx, cancel, expected in (
-            ('pair', 220, 0, False, single+'d2u2c2b2'),
-            ('timeout', 460, 0, False, single*2),
-            ('distance', 110, x//2, False, single*2),
-            ('cancel', 140, 0, True, single)):
+    for label, gap, dx, cancel, drag, expected in (
+            ('pair', 220, 0, False, 0, single+'d2u2c2b2'),
+            ('timeout', 460, 0, False, 0, single*2),
+            ('distance', 110, x//2, False, 0, single*2),
+            ('cancel', 140, 0, True, 0, single),
+            ('drag', 140, 0, False, -160, single)):
         visit('http://127.0.0.1:8765/taps')
         find('Taps-ready')
-        two_taps(x, y, gap, dx, cancel)
-        title = find('Taps-d', 20).get('text').split('Taps-', 1)[1]
+        two_taps(x, y, gap, dx, cancel, drag)
+        # The title can arrive in batches. Wait for the expected suffix
+        # and sample again after an idle interval to catch duplicate clicks.
+        find('Taps-'+expected, 20)
+        sleep(.4)
+        title = find('Taps-d', 10).get('text').split('Taps-', 1)[1]
         print('Android taps', label, gap, dx, title, flush=True)
         assert title == expected, (label, expected, title)
 
@@ -2661,6 +2666,7 @@ try:
         install_development(adb)
     if os.getenv('MMB_UI_SUITE') == 'todomvc':
         import todomvc
+        assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
         start()
         find('0.1.0-dev  ·  Mini Browser', 100)
         todomvc.android(sys.modules[__name__])
@@ -3022,6 +3028,8 @@ finally:
     except (OSError, subprocess.SubprocessError):
         print('Native crash log unavailable', flush=True)
     mappings = adb('reverse', '--list', check=False)
+    if os.getenv('MMB_UI_SUITE') in ('scroll', 'pinch', 'doubletap', 'todomvc'):
+        adb('uninstall', keyboard, check=False)
     if os.getenv('MMB_UI_SUITE') == 'documents':
         print(adb('logcat', '-d', 'MMBDocuments:I', '*:S', check=False), flush=True)
         adb('uninstall', 'org.minibrowser.mmb.testdocs', check=False)
