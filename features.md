@@ -22,7 +22,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **顶层表单重提 · implemented**　[历史控制器](ci/view_defaults.py)直接复制内存中的历史条目。[内核适配](ci/form_navigation.py)将需要重发的 POST 留在页面进程，Windows 和 Android 用户取消后留在当前页面，Linux 非交互模式保留首次回执。[回环测试](tests/form_history.py)已验证刷新、前进后退、跨站偏好、301、302、303、307、308 重定向以及页面跳转后原确认失效。[文件上传测试](tests/uploads.py)另验证含内存文件的表单。子框架和真实交易流程仍待验证。
 
 - **Android 网页证书 · implemented**　版本 8 的[主进程](android/Browser.java)启动时只读取系统 CA，向每个页面服务传递只读共享内存描述符。HTTPS、WSS 和默认 WebDAV 共用这份证书，单次选择的 CA 只交给对应同步操作。[双页测试](README.md#android-安装版本-8-的网页证书)检查两个真实网站、页面进程和旧文件名。各进程仍共享应用 UID 和文件权限。
-- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937122271) 和[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937105571) 覆盖安装版本 18，验证清除旧证书和中断导出的临时文件，保留主页、缩放、书签、持久偏好和网页草稿。两轮导出配置后均未遗留授权，各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
+- **Android 覆盖安装 · implemented**　[升级验证](tests/android_upgrade.py)在 Android 14 模拟器分别用同一临时证书从[版本 1](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52942588911) 和[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52942573294) 覆盖安装版本 19，验证清除旧证书和中断导出的临时文件，保留主页、缩放、书签、持久偏好和网页草稿。两轮导出配置后均未遗留授权，各核对 8 次请求，旧版 MMBC1 偏好按 Strict 迁移，MMBC2 的 Lax 策略保留。签名不一致和降级时系统拒绝安装，重开仍能读到数据。下载表中的开发包仍按次签名。
 - **Android 固定签名 · in progress**　[手动工作流](.github/workflows/android-ui.yml)可在升级测试通过后单独签署[已复核的新版](ci/upgrade/apk.py)，不接受自行上传的安装包。[配置和使用限制](README.md#android-覆盖安装与数据保留)列出签名配置、下载有效期和数据迁移边界。长期密钥签署、真机覆盖安装与正式分发仍待验证。
 
 - **顶层导航与 SameSite · implemented**　[导航适配](ci/cookie_adapter.py)区分地址栏访问和网页发起的导航。[每一跳](ci/cookie-transfer.inc)按站点、请求方法和重定向链筛选记录。三端已用[阅读偏好](README.md#顶层导航和-samesite)验证直接访问、跨站链接、表单和 302、303、307 跳转。未标明策略的记录按 Lax 处理，None 要求 Secure。
@@ -107,6 +107,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　[Android 默认回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52943092993)增至六项，在独立的 Android 14 模拟器上通过浏览、配置恢复、生命周期、中文输入、选区和连续按键检查。[三端存储回归](README.md#当前开发包的验证)核对了 Windows 双窗口更新、Linux 并发写入和 Android 两页清理后重启。版本 1 和 18 分别[升级到 19](README.md#android-覆盖安装与数据保留)，保留配置和草稿。[三端复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52942559290)核对了 `31c33f5` 的开发包、APK 内部文件和升级目标，许可审核仍待完成。
 - 2026-12-31　Android 版本 18 连续两次出现文字早于全选按下或抬起事件的问题。版本 19 在[两轮逐事件对照](README.md#按键和文字的先后顺序)中均通过，网页和输入法对最终位置的记录一致。[公网待办](README.md#公网待办应用)也通过了两轮无等待改名，旧版在公网未稳定复现缺字。三端复用 `31c33f5` 的缓存后分别节省 [3 分 28 秒、4 分 11 秒和 3 分 32 秒](README.md#内核缓存实测)。
 - 2026-12-31　[`8accfe4` 开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52937089779)已核对三端 ZIP、解压文件和 Android 升级目标。Android 版本 1、17 分别[升级到 18](README.md#android-覆盖安装与数据保留)并保留草稿。[公网改名](README.md#公网待办应用)一次少写一个字符，同包重试及两次核对编辑框与高亮的运行均通过，原因尚未确认。
 - 2026-12-31　[版本 17](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52932232712) 输入 `a🚀中b` 后按全选，光标仍在末尾。[版本 18](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935120287) 已验证网页接收和取消快捷键，输入法可选中整个表情、反向指定选区并替换。[中文输入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52935133883/job/163887305154) 核对了拼音、候选和提交时的系统通知。三端[重编与复用](README.md#内核缓存实测)均通过，每个平台检查 110 项文件变更。
