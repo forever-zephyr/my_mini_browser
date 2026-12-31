@@ -62,6 +62,23 @@ public final class TestSwipe extends Instrumentation {
         int from=Integer.parseInt(args.getString("from"));
         int to=Integer.parseInt(args.getString("to"));
         String mode=args.getString("mode");
+        if ("taps".equals(mode)) {
+            UiAutomation ui=getUiAutomation();
+            int gap=Integer.parseInt(args.getString("gap"));
+            int offset=Integer.parseInt(args.getString("dx"));
+            boolean cancel=Boolean.parseBoolean(args.getString("cancel"));
+            // Preserve event times even when the emulator is slow. A real
+            // pause also lets GestureDetector expire the first tap if needed.
+            long down=SystemClock.uptimeMillis()-24;
+            send(ui,down,0,MotionEvent.ACTION_DOWN,x,from);
+            send(ui,down,24,MotionEvent.ACTION_UP,x,from);
+            SystemClock.sleep(gap);
+            long second=down+gap;
+            send(ui,second,0,MotionEvent.ACTION_DOWN,x+offset,to);
+            send(ui,second,24,cancel?MotionEvent.ACTION_CANCEL:MotionEvent.ACTION_UP,x+offset,to);
+            finish(Activity.RESULT_OK,new Bundle());
+            return;
+        }
         if ("pinch".equals(mode)) {
             pinch(getUiAutomation(),x,Integer.parseInt(args.getString("y")),from,to,
                 Integer.parseInt(args.getString("dx")),Integer.parseInt(args.getString("dy")));

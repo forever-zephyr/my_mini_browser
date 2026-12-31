@@ -138,7 +138,18 @@ def visit(url):
 
 class Page(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == '/rotate':
+        if self.path == '/taps':
+            body = b'''<!doctype html><style>body{margin:0;height:100vh;user-select:none}</style>
+                <script>
+                let events = "";
+                for (const [type, name] of Object.entries({mousedown:"d", mouseup:"u", click:"c", dblclick:"b"}))
+                  document.addEventListener(type, e => {
+                    events += name+e.detail;
+                    document.title = "Taps-"+events;
+                  });
+                onload = () => document.title = "Taps-ready";
+                </script>'''
+        elif self.path == '/rotate':
             self.server.rotations += 1
             body = b'''<!doctype html><meta charset=utf-8><style>
               html,body{margin:0;height:100%;background:#df4422}</style>
@@ -691,6 +702,30 @@ def memory(label, *, allocated=None, expected=None):
         print('AVD proportional swap unavailable', label, flush=True)
     print('AVD combined PSS KiB', label, sum(samples.values()), samples, flush=True)
     return sum(samples.values())
+
+
+def two_taps(x, y, gap=220, dx=0, cancel=False):
+    result = adb('shell', 'am', 'instrument', '-w', '-e', 'mode', 'taps',
+                 '-e', 'x', str(x), '-e', 'from', str(y), '-e', 'to', str(y),
+                 '-e', 'gap', str(gap), '-e', 'dx', str(dx), '-e', 'cancel', str(cancel).lower(),
+                 keyboard+'/.TestSwipe')
+    assert 'INSTRUMENTATION_CODE: -1' in result, result
+
+
+def double_tap_page():
+    x, y = map(int, screen(False, painted=False))
+    single = 'd1u1c1'
+    for label, gap, dx, cancel, expected in (
+            ('pair', 220, 0, False, single+'d2u2c2b2'),
+            ('timeout', 460, 0, False, single*2),
+            ('distance', 110, x//2, False, single*2),
+            ('cancel', 140, 0, True, single)):
+        visit('http://127.0.0.1:8765/taps')
+        find('Taps-ready')
+        two_taps(x, y, gap, dx, cancel)
+        title = find('Taps-d', 20).get('text').split('Taps-', 1)[1]
+        print('Android taps', label, gap, dx, title, flush=True)
+        assert title == expected, (label, expected, title)
 
 
 def pinch_page(server):
@@ -2664,6 +2699,11 @@ try:
         else:
             find('0.1.0-dev  ·  Mini Browser', 100, stop='页面已退出')
         print('Native engine delivered start page title', flush=True)
+        if os.getenv('MMB_UI_SUITE') == 'doubletap':
+            assert 'Success' in adb('install', '--no-streaming', os.path.join(os.environ['RUNNER_TEMP'], 'keyboard.apk'))
+            double_tap_page()
+            server.shutdown()
+            sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage-burst':
             storage_burst_check()
             server.shutdown()
