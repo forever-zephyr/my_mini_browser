@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import select
 import subprocess
+from threading import Thread
 from time import monotonic, sleep
 
 import preference_profile
@@ -83,16 +84,28 @@ def observe(ui, *args):
         adb('shell', 'chmod', '700', remote)
         command = ['adb', '-s', 'emulator-5554', 'shell', '-T', remote, *args]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as observer:
+            # Keep draining the observer during long runs. Waiting until the
+            # last rename can fill the pipe and stall delivery of later events.
+            def drain():
+                for line in observer.stdout:
+                    writers.append(line.strip())
+
+            reader = Thread(target=drain, daemon=True)
             try:
                 assert select.select([observer.stdout], [], [], 15)[0] and observer.stdout.readline().strip() == 'ready'
+                reader.start()
                 yield writers
             finally:
                 try:
-                    output, _ = observer.communicate('done\n', timeout=10)
+                    if observer.poll() is None:
+                        observer.stdin.write('done\n')
+                    observer.stdin.close()
+                    observer.wait(timeout=10)
                 except subprocess.TimeoutExpired:
                     observer.kill()
                     raise
-            writers.extend(output.splitlines())
+            reader.join(timeout=10)
+            assert not reader.is_alive()
             assert observer.returncode == 0
     finally:
         adb('shell', 'rm', '-f', remote)

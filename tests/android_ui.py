@@ -566,9 +566,10 @@ def processes():
     return result
 
 
-def memory(label, *, allocated=None):
+def memory(label, *, allocated=None, expected=None):
     current = processes()
-    expected = 5 if label.startswith('four') else 2
+    if expected is None:
+        expected = 5 if label.startswith('four') else 2
     assert len(current) == expected and 'host' in current, (label, current)
     samples = {}
     totals = {}
@@ -2625,6 +2626,11 @@ try:
                 find('·  Chapter-OK', 35, stop='Chapter-error-')
                 assert find('android.widget.EditText').get('text') == 'http://127.0.0.1:8767/reader/next'
             reader_profile()
+            server.shutdown()
+            sys.exit(0)
+        if os.getenv('MMB_UI_SUITE') == 'storage-long':
+            import android_storage
+            android_storage.exercise(sys.modules[__name__])
             server.shutdown()
             sys.exit(0)
         if os.getenv('MMB_UI_SUITE') == 'storage':
