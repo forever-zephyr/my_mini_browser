@@ -48,7 +48,7 @@ public final class TestKeyboard extends InputMethodService {
         LinearLayout row=null;
         String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
                         "原文","全选","反选","定位","右选","替换","批选","结束","连打",
-                        "置文","复制","剪切","粘贴","纯贴","核对","多项"};
+                        "置文","复制","剪切","粘贴","纯贴","核对","多项","连剪贴"};
         for(int i=0;i<names.length;i++) {
             if (i%8==0) {
                 row=new LinearLayout(this);
@@ -131,6 +131,10 @@ public final class TestKeyboard extends InputMethodService {
                 items.addItem(new ClipData.Item("second"));
                 getSystemService(ClipboardManager.class).setPrimaryClip(items);
                 showRanges("已置多项");
+                break;
+            case 24:
+                chord(editor,KeyEvent.KEYCODE_X,KeyEvent.META_CTRL_ON);
+                chord(editor,KeyEvent.KEYCODE_V,KeyEvent.META_CTRL_ON);
                 break;
         }
     }

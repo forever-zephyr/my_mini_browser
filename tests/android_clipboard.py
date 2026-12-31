@@ -83,6 +83,118 @@ page = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
   };
 </script>'''.encode()
 
+shortcuts = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
+<form action="/submit"><input name="q" id="target" autocomplete="off"
+  style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"></form>
+<input id="other" value="untouched">
+<script>
+  const field=document.querySelector('#target'), other=document.querySelector('#other');
+  const original='a🚀中b', part='🚀中';
+  const keys='CCXVVXVVV';
+  const actions=['','copy','cut','paste','','cut','paste','','paste'];
+  const values=[original,original,'ab',original,original,'ab',original,original,'测试42'];
+  let index=-1, pressed=false, action='', inputs=0, before=0, failed=false;
+  function expect(ok, stage) {
+    if (!ok && !failed) { failed=true; document.title='Chord-error-'+stage+'-'+index; }
+    return ok;
+  }
+  function report() {
+    if (!failed && !pressed && action===actions[index] && field.value===values[index] &&
+        before===inputs && inputs===[0,0,1,2,2,3,4,4,5][index])
+      document.title='Chord-'+(index+1)+'-end';
+  }
+  function valid(e) {
+    const k=keys[index];
+    return e.isTrusted && e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat &&
+      e.shiftKey===(index===8) && e.keyCode===k.charCodeAt(0) &&
+      e.code==='Key'+k && e.key===(index===8?k:k.toLowerCase());
+  }
+  field.onfocus=()=>{if(index<0) document.title='Field-focused'};
+  field.onkeydown=e=>{
+    if (e.keyCode===65) return;
+    expect(!pressed && ++index<keys.length && valid(e),'down');
+    pressed=true;
+    action='';
+    if(index===0 || index===4) e.preventDefault();
+    if(index===7) other.focus();
+  };
+  document.onkeyup=e=>{
+    if (e.keyCode===65) return;
+    expect(pressed && valid(e),'up');
+    pressed=false;
+    if(index===7) { expect(other.value==='untouched','redirect'); field.focus(); }
+    report();
+  };
+  field.oncopy=field.oncut=field.onpaste=e=>{
+    expect(e.isTrusted && pressed && !action && e.type===actions[index],'event');
+    action=e.type;
+    if (action==='paste')
+      expect(e.clipboardData.getData('text/plain')===(index===8?'测试42':part),'paste');
+    else expect(field.selectionStart===1 && field.selectionEnd===4,'selection');
+  };
+  other.onpaste=other.onbeforeinput=other.oninput=()=>expect(false,'wrong-target');
+  field.onbeforeinput=e=>{
+    if(index<0) return;
+    expect(e.isTrusted && ++before===inputs+1 &&
+      e.inputType===(action==='cut'?'deleteByCut':'insertFromPaste'),'before');
+  };
+  field.oninput=e=>{
+    if(index<0) { expect(field.value===original,'initial'); return; }
+    expect(++inputs===before && e.isTrusted && field.value===values[index] &&
+      e.inputType===(action==='cut'?'deleteByCut':'insertFromPaste'),'change');
+    report();
+  };
+</script>'''.encode()
+
+
+def check_shortcuts(find, tap, ranges, adb):
+    def key(label):
+        tap(find('测试键'+label, 20, ime=True))
+
+    def verify(number):
+        find(f'Chord-{number}-end', 20, stop='Chord-error-')
+        print('Android clipboard shortcut checked', number, flush=True)
+
+    def chord(number, *keys):
+        adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', *('KEYCODE_'+k for k in keys))
+        verify(number)
+
+    def system(expected):
+        key('核对')
+        find('剪贴-'+expected+'-end', 15, ime=True, stop='剪贴-异常')
+
+    key('原文')
+    ranges(5, 5)
+    key('反选')
+    ranges(1, 4)
+    key('置文')
+    system('原始')
+    chord(1, 'C')  # keydown cancelled
+    system('原始')
+    chord(2, 'C')
+    system('选区')
+    key('置文')
+    chord(3, 'X')
+    ranges(1, 1)
+    system('选区')
+    chord(4, 'V')
+    ranges(4, 4)
+    chord(5, 'V')  # keydown cancelled
+    key('反选')
+    ranges(1, 4)
+    key('置文')
+    key('连剪贴')  # No delay between IME key events. Must not paste the previous clip.
+    verify(7)
+    ranges(4, 4)
+    system('选区')
+    chord(8, 'V')  # keydown moved focus, neither field may receive a paste
+    key('全选')
+    ranges(0, 5)
+    key('置文')
+    chord(9, 'SHIFT_LEFT', 'V')
+    ranges(4, 4)
+
+
 password = '''<!doctype html><title>Private-ready</title>
 <input type="password" value="fixture" autocomplete="off"
   style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh">

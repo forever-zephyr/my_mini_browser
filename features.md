@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 网页剪贴板快捷键 · in progress**　[模拟器测试](tests/android_clipboard.py)核对系统组合键、输入法连续剪切粘贴、网页取消和焦点变化，最终核对表单提交。待确认开发包行为。
+
 - **Android 网页剪贴板 · implemented**　安装版本 21 的[网页工具栏与输入法](README.md#android-网页剪贴板)可在普通网页文本框全选、复制、剪切和粘贴。系统剪贴板由 Activity 访问，单次传递不超过 64 KiB 的纯文本。[Blink 适配](ci/android-editing.inc)复查焦点、选区及网页取消事件，密码框禁用复制和剪切。已在 Android 14 模拟器验证，暂不支持富文本和正文选择，真机待测。
 
 - **网页链接打开新标签 · implemented**　[Windows 和 Android](README.md#网页链接打开新标签)在独立进程打开用户点击的顶层 HTTP(S) `target="_blank"` 链接，关闭后保留原页。已核对目标的查询串和片段、新页没有 opener、同站与跨站 Cookie、原页草稿以及取消点击。[Blink 适配](ci/auxiliary_links.py)检查可信事件和瞬时激活。暂不支持脚本弹窗、命名窗口、共享 opener 和表单新窗口。
