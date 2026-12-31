@@ -4,6 +4,11 @@
 #include <ctime>
 #include <memory>
 #include <thread>
+#ifdef __ANDROID__
+#include <mutex>
+#include <poll.h>
+#include <sys/socket.h>
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -201,6 +206,12 @@ struct File {
     ~File() { if (fd>=0) close(fd); }
 };
 struct Directory {
+#ifdef __ANDROID__
+    // The four cookie workers and the settings UI now share one process.
+    // POSIX record locks alone do not exclude another thread in that process.
+    // Destroy the lock descriptor before releasing this mutex.
+    std::unique_lock<std::mutex> cookieGuard;
+#endif
     File dir, lock;
     bool open(const fs::path& path,bool writing,bool cookies=false) {
         dir.fd=::open(path.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW);
@@ -209,6 +220,12 @@ struct Directory {
             throw std::runtime_error(busy);
         }
         if (!writing) return true;
+#ifdef __ANDROID__
+        if (cookies) {
+            static std::mutex writers;
+            cookieGuard=std::unique_lock<std::mutex>(writers);
+        }
+#endif
         lock.fd=openat(dir.fd,cookies?cookieLock:".mmb-data.lock",O_WRONLY|O_CREAT|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK,0600);
         struct stat status{};
         struct flock range{};
@@ -331,12 +348,24 @@ void preparePageStorage(const fs::path& profile) {
 }
 #endif
 
+#ifdef __ANDROID__
+CookieSync cookieChannel(int fd) {
+    if (fd<0) throw std::runtime_error("Missing cookie channel");
+    cookieSocket=fd;
+    return syncCookies;
+}
+
+void serveCookies(const fs::path& directory,int fd) noexcept {
+    if (fd>=0 && directory.is_absolute()) serveCookieChannel(directory,fd);
+}
+#else
 CookieSync cookieStore(const fs::path& directory) {
     if (!directory.is_absolute()) return nullptr;
     fs::create_directories(directory);
     cookieDirectory=directory;
     return syncCookies;
 }
+#endif
 
 Usage cookieScopes(const fs::path& directory) {
     return manageCookieScopes(directory,nullptr);

@@ -22,7 +22,13 @@ using Usage = std::map<std::string, std::uint64_t>;
 Usage list(const fs::path& directory);
 void erase(const fs::path& directory, const std::string& origin);
 using CookieSync = void (*)(void*, MmbCookiePolicy);
+#ifdef __ANDROID__
+// Each page borrows a private socket. Only the host knows the cookie path.
+CookieSync cookieChannel(int fd);
+void serveCookies(const fs::path& directory,int fd) noexcept;
+#else
 CookieSync cookieStore(const fs::path& directory);
+#endif
 // Keys are the exact cookie scopes. A leading dot includes subdomains.
 // The UI gets active record counts, never names, paths or values.
 Usage cookieScopes(const fs::path& directory);

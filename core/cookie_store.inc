@@ -1,6 +1,8 @@
 // Included in site_files.cpp. One page process owns one shared curl jar.
 // The engine calls us under its recursive CURL_LOCK_DATA_COOKIE mutex.
+#ifndef __ANDROID__
 fs::path cookieDirectory;
+#endif
 struct CookieRow {
     std::string line;
     std::int64_t expires{};
@@ -56,11 +58,7 @@ bool snapshot(CURL* handle,CookieRows& rows,std::int64_t now,MmbCookiePolicy pol
     return true;
 }
 
-bool readCookieRows(Directory& dir,std::string& bytes,CookieRows& disk,std::int64_t now) {
-    if (!dir.inspect(cookieName,false,&bytes)) return true;
-    std::string_view input(bytes);
-    const bool legacy=input.starts_with(oldCookieMagic);
-    input.remove_prefix(legacy?oldCookieMagic.size():cookieMagic.size());
+bool parseCookieRows(std::string_view input,CookieRows& disk,std::int64_t now,bool legacy=false) {
     while (!input.empty()) {
         // Old records lost the SameSite attribute. Never infer permission
         // to send them on a cross-site navigation during migration.
@@ -75,6 +73,14 @@ bool readCookieRows(Directory& dir,std::string& bytes,CookieRows& disk,std::int6
         input.remove_prefix(end+1);
     }
     return true;
+}
+
+bool readCookieRows(Directory& dir,std::string& bytes,CookieRows& disk,std::int64_t now) {
+    if (!dir.inspect(cookieName,false,&bytes)) return true;
+    std::string_view input(bytes);
+    const bool legacy=input.starts_with(oldCookieMagic);
+    input.remove_prefix(legacy?oldCookieMagic.size():cookieMagic.size());
+    return parseCookieRows(input,disk,now,legacy);
 }
 
 // Never interpret a scope as an origin or a suffix search. Host-only and
@@ -122,15 +128,12 @@ Usage manageCookieScopes(const fs::path& directory,const std::string* remove) {
     return counts;
 }
 
-void syncCookies(void* handle,MmbCookiePolicy policy) noexcept try {
-    static CookieRows previous;
-    const auto now=std::time(nullptr);
-    CookieRows live,disk;
-    if (!snapshot(handle,live,now,policy)) return;
+bool mergeCookies(const fs::path& directory,const CookieRows& previous,const CookieRows& live,
+                  std::int64_t now,CookieRows& disk,std::string& data) {
     Directory dir;
-    if (!dir.open(cookieDirectory,true,true)) return;
+    if (!dir.open(directory,true,true)) return false;
     std::string bytes;
-    if (!readCookieRows(dir,bytes,disk,now)) return;
+    if (!readCookieRows(dir,bytes,disk,now)) return false;
     // Only changes since this process last synchronized can affect disk.
     // A stale tab must not recreate a setting cleared in another process.
     for (const auto& [key,old]:previous) {
@@ -146,14 +149,32 @@ void syncCookies(void* handle,MmbCookiePolicy policy) noexcept try {
         if (row.expires) disk[key]=row;
         else if (old!=previous.end() && old->second.expires) disk.erase(key);
     }
-    std::string data(cookieMagic);
+    data.assign(cookieMagic);
     for (const auto& [key,row]:disk) {
-        if (data.size()+row.line.size()+3>max_profile_size) return;
+        if (data.size()+row.line.size()+3>max_profile_size) return false;
         row.append(data);
     }
     if (disk.empty()) {
         if (!bytes.empty()) dir.inspect(cookieName,true,&bytes);
-    } else if (data!=bytes) replace_file(cookieDirectory/cookieName,data);
+    } else if (data!=bytes) replace_file(directory/cookieName,data);
+    return true;
+}
+
+#ifdef __ANDROID__
+#include "../android/cookie-channel.inc"
+#endif
+
+void syncCookies(void* handle,MmbCookiePolicy policy) noexcept try {
+    static CookieRows previous;
+    const auto now=std::time(nullptr);
+    CookieRows live,disk;
+    if (!snapshot(handle,live,now,policy)) return;
+#ifdef __ANDROID__
+    if (!exchangeCookies(previous,live,now,disk)) return;
+#else
+    std::string data;
+    if (!mergeCookies(cookieDirectory,previous,live,now,disk,data)) return;
+#endif
 
     // Apply external changes one key at a time. Clearing the entire curl jar
     // here would also discard this process's session-only settings.

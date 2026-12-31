@@ -22,7 +22,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Browser extends Activity {
     static { System.loadLibrary("mmb"); }
     private static native byte[] version();
-    static native void start(byte[] dir,byte[] cache,int trustFd);
+    static native void start(byte[] dir,byte[] cache,int trustFd,int cookies);
+    private static native void serveCookies(byte[] dir,int fd);
     static native boolean dispatch(int kind,int x,int y,int arg,byte[] text);
     static native int frame(int fd,int w,int h);
     static native boolean copy(Bitmap bitmap);
@@ -55,6 +56,24 @@ public final class Browser extends Activity {
         SystemRoots current=roots;
         if (current==null) throw new IOException("Missing system trust");
         return current.shared.dup();
+    }
+    // One endpoint lives only for the connected page. This worker must never
+    // run on either main looper or the serial profile/WebDAV executor.
+    static ParcelFileDescriptor pageCookies(Context context) throws IOException {
+        byte[] directory=context.getFilesDir().getAbsolutePath().getBytes(UTF_8);
+        ParcelFileDescriptor[] pair=ParcelFileDescriptor.createSocketPair();
+        try {
+            new Thread(()->{
+                try (ParcelFileDescriptor host=pair[0]) {
+                    serveCookies(directory,host.getFd());
+                } catch (IOException ignored) {}
+            },"PageCookies").start();
+            return pair[1];
+        } catch (RuntimeException | Error failure) {
+            try (ParcelFileDescriptor host=pair[0]; ParcelFileDescriptor page=pair[1]) {
+                throw failure;
+            }
+        }
     }
     private Pages pages;
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;

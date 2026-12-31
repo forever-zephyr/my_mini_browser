@@ -204,8 +204,10 @@ final class Pages {
             service=new Messenger(binder);
             Message hello=Message.obtain(null,HELLO);
             hello.replyTo=inbox;
-            try (ParcelFileDescriptor trust=Browser.pageTrust()) {
+            try (ParcelFileDescriptor trust=Browser.pageTrust();
+                 ParcelFileDescriptor cookies=Browser.pageCookies(context)) {
                 hello.getData().putParcelable("trust",trust);
+                hello.getData().putParcelable("cookies",cookies);
                 if (!send(hello)) return;
                 // Loading the native library and starting Blink can be much
                 // slower than connecting to the bound service on a cold boot.
@@ -213,7 +215,7 @@ final class Pages {
                 dirty=true;
                 android.util.Log.i("MiniBrowser","Connected page slot "+slot+" after "+
                     (SystemClock.elapsedRealtime()-created)+" ms");
-            } catch (IOException e) { failed("页面启动失败","无法传递系统证书，请重新访问。"); }
+            } catch (IOException e) { failed("页面启动失败","无法传递系统证书或连接网站数据服务，请重新访问。"); }
         }
         boolean send(Message msg) {
             if (service==null) return false;

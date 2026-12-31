@@ -244,7 +244,11 @@ extern "C" void mmbKeyboardMode(mbWebView id,int mode) {
 API jbyteArray JNICALL NAME(version)(JNIEnv* env, jclass) {
     return bytes(env, mini::version);
 }
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache, jint trustFd) try {
+API void JNICALL NAME(serveCookies)(JNIEnv* env,jclass,jbyteArray folder,jint fd) try {
+    mini::sites::serveCookies(mini::fs::path(from(env,folder)),fd);
+} catch (const std::exception& ex) { fail(env,ex); }
+
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray cache, jint trustFd, jint cookies) try {
     auto path = from(env, folder);
     auto temp = from(env, cache);
     if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
@@ -258,7 +262,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray folder, jbyteArray 
     void* roots=mmap(nullptr,size,PROT_READ,MAP_SHARED,trustFd,0);
     if (roots==MAP_FAILED) throw std::runtime_error("Cannot map system roots");
     mmbPageTrust(roots,size);
-    mmbCookieProfile(mini::sites::cookieStore(path));
+    mmbCookieProfile(mini::sites::cookieChannel(cookies));
     mmbWatchStorage(mini::sites::changed);
     mbInit(nullptr);
     if (!createTab()) throw std::runtime_error("Engine initialization failed");
