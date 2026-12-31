@@ -8,6 +8,11 @@
 #include <thread>
 
 int main() {
+#if defined(__ANDROID__) && defined(__aarch64__)
+    // Match the static Bionic executables used by the other ARM64 checks.
+    alignas(64) static thread_local volatile unsigned char tls_alignment=1;
+    assert(tls_alignment==1);
+#endif
     using namespace mini::sites;
     constexpr size_t batches=64, total=batches*maxTopics;
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(30);
