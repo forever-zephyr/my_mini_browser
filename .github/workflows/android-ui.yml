@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       suite:
-        description: Select checks with public_sites off. The trust, todomvc and todoburst suites also use public HTTPS.
+        description: With public_sites off, all runs six local suites. The trust, todomvc and todoburst suites also use public HTTPS.
         type: choice
         options: [all, browsing, profile, upgrade, lifecycle, ime, selection, keyorder, history, frames, frameheap, pageheap, memory, stability, endurance, modules, streaming, startup, coldstart, dav, trust, todomvc, todoburst, websocket, recovery, wss, storage, storage-long, storage-parallel, storage-burst, partitions, embeds, limits, contention, closeguard, navguard, formhistory, uploads, picker, documents, diskfull, preferences, cookiestore, sitefiles, cookiecontext, samesite, cookiehistory, visibility, sleep, tabstart, reopen, slowexit, scroll, doubletap, pinch, attachments, transfer]
         default: all
@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON(inputs.public_sites && '["public"]' || inputs.suite == 'all' && '["browsing","profile","lifecycle","ime"]' || format('["{0}"]', inputs.suite)) }}
+        suite: ${{ fromJSON(inputs.public_sites && '["public"]' || inputs.suite == 'all' && '["browsing","profile","lifecycle","ime","selection","keyorder"]' || format('["{0}"]', inputs.suite)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.suite == 'endurance' && 55 || matrix.suite == 'storage-long' && 35 || 20 }}
     env:

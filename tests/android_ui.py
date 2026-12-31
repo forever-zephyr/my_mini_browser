@@ -1374,8 +1374,7 @@ def chinese_input(server, suite):
         tap(find('测试键提交', 20, ime=True))
         find('已提交-42', 25)
         assert server.submitted == '测试42'
-        print('Android IME', suite,
-              'replacement, deletion and UTF-8 form submission verified', flush=True)
+        print('Android IME', suite, 'edits and UTF-8 form submission verified', flush=True)
     finally:
         if '/' in previous:
             adb('shell', 'ime', 'set', previous, check=False)
