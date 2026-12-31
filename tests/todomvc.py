@@ -14,14 +14,18 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
 
-URL = 'https://demo.playwright.dev/todomvc/'
-RECORD = re.compile(r'local_https_demo\.playwright\.dev_443_-?\d+\.localsto')
+ORIGIN = 'https://demo.playwright.dev'
+URL = ORIGIN+'/todomvc/'
+# The first-party name written by the Windows GUI in run 52923755157.
+# Check this independently of the record's contents and of the parser.
+RECORD = 'local_https_demo.playwright.dev_443_8335955.localsto'
+MAGIC = b'\xffMMBLS1\n'
 FIRST, SECOND = 'orchard', 'meadow'
 
 
 def tasks(data):
-    assert len(data) < 16384 and data.startswith(b'\xffMMBLS1\n')
-    at = 8
+    assert len(data) < 16384 and data.startswith(MAGIC)
+    at = len(MAGIC)
 
     def field():
         nonlocal at
@@ -101,14 +105,10 @@ def windows(ui, exe, folder):
     user.ClientToScreen.argtypes = [wt.HWND, ct.POINTER(wt.POINT)]
     user.WindowFromPoint.argtypes = [wt.POINT]
     user.WindowFromPoint.restype = wt.HWND
-    root = Path(folder)/'MyMiniBrowser'/'LocalStorage'
+    record = Path(folder)/'MyMiniBrowser'/'LocalStorage'/RECORD
 
     def read():
-        files = [p for p in root.glob('*.localsto') if RECORD.fullmatch(p.name)]
-        if not files:
-            return None
-        path, = files
-        return path.read_bytes()
+        return record.read_bytes() if record.exists() else None
 
     def open_page():
         nonlocal keyboard, control, box
@@ -166,8 +166,6 @@ def windows(ui, exe, folder):
     keyboard = control = box = None
     with ExitStack() as stack:
         exercise(open_page, add, lambda: click(box[0]-253, box[1]+94), read, close)
-    path, = [p for p in root.glob('*.localsto') if RECORD.fullmatch(p.name)]
-    print('Verified public origin filename', path.name, flush=True)
 
 
 def android(ui):
@@ -177,11 +175,9 @@ def android(ui):
     folder = '/data/user/0/'+ui.package+'/files'
 
     def read():
-        names = [name for name in adb('shell', 'ls', '-A', folder).splitlines() if RECORD.fullmatch(name)]
-        if not names:
+        if RECORD not in adb('shell', 'ls', '-A', folder).splitlines():
             return None
-        name, = names
-        return subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'cat', folder+'/'+name],
+        return subprocess.check_output(['adb', '-s', 'emulator-5554', 'exec-out', 'cat', folder+'/'+RECORD],
                                        timeout=10)
 
     def open_page():
@@ -224,18 +220,45 @@ def android(ui):
 def linux(exe):
     with TemporaryDirectory() as folder:
         env = dict(HOME=folder, PATH='/usr/bin:/bin', LANG='C.UTF-8', MMB_FONT_DIR='/usr/share/fonts')
-        for args in (['--title'], []):
-            result = subprocess.run([exe, '--require-landlock', '--timeout', '50', '--wait-ms', '1500',
-                                     *args, URL], env=env, cwd=folder, capture_output=True, timeout=60)
-            out = result.stdout.decode().strip()
-            print('Linux public TodoMVC', args or 'body', result.returncode, len(out),
-                  'title', 'TodoMVC' in out, 'heading', 'todos' in out.splitlines(), flush=True)
-            assert result.returncode == 0
-            if args:
-                assert 'TodoMVC' in out
-            else:
-                assert 'todos' in [line.strip().lower() for line in out.splitlines()]
-                assert 'Double-click to edit a todo' in out
+        root = Path(folder)
+
+        def cli(*args):
+            result = subprocess.run([exe, '--config', root/'settings.mmb', *args],
+                                    env=env, cwd=folder, capture_output=True, timeout=60, check=True)
+            return result.stdout.decode().strip()
+
+        def render(route, *expected):
+            body = cli('--require-landlock', '--timeout', '50', '--wait-ms', '1500', URL+route)
+            lines = [line.strip().lower() for line in body.splitlines()]
+            visible = [item for item in (FIRST, SECOND) if item in lines]
+            print('Linux TodoMVC', route or 'empty', 'visible tasks', visible, flush=True)
+            assert 'todos' in lines and 'Double-click to edit a todo' in body
+            assert visible == list(expected)
+            if expected:
+                assert '1 item left' in ' '.join(body.split())
+
+        assert 'TodoMVC' in cli('--require-landlock', '--timeout', '50', '--title', URL)
+        render('')
+        # The CLI has no input device. Seed two newly generated synthetic
+        # entries in its own profile, without sharing a GUI data file.
+        items = [dict(id='test-1', title=FIRST, completed=True),
+                 dict(id='test-2', title=SECOND, completed=False)]
+        record = root/'LocalStorage'/RECORD
+        record.parent.mkdir(exist_ok=True)
+        data = MAGIC
+        for value in ('react-todos', json.dumps(items)):
+            encoded = value.encode('utf-16le')
+            data += struct.pack('<I', len(encoded)//2)+encoded
+        record.write_bytes(data)
+        assert cli('--site-data') == ORIGIN+'\t'+str(len(data))
+        render('#/', FIRST, SECOND)
+        render('#/active', SECOND)
+        render('#/completed', FIRST)
+        assert tasks(record.read_bytes()) == items
+        cli('--clear-site-data', ORIGIN)
+        assert not record.exists() and not cli('--site-data')
+        render('')
+        print('Linux TodoMVC verified live filters and site-specific clearing', flush=True)
 
 
 if __name__ == '__main__':
