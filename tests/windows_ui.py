@@ -528,6 +528,11 @@ if sys.argv[2:] == ['keyboard']:
             wait('first draft', lambda: current() == first and 'Editor-one-[a中]' in text(main))
             focused(first, 'first editor after Ctrl+Tab')
             type_in(first, 'one', 'C', 'a中c')
+            # Check selection in a ready web editor independently of the
+            # asynchronous switch from a TodoMVC label to its edit field.
+            keyboard.press(first, 'A', ctrl=True)
+            type_in(first, 'one', 'Z', 'z')
+            focused(first, 'web editor after replacing the selection')
             keyboard.press(first, 'W', ctrl=True)
             wait('second draft', lambda: current() == second and 'Editor-two-[b]' in text(main))
             focused(second, 'second editor after Ctrl+W')
