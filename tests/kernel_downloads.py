@@ -94,7 +94,8 @@ def verify(target):
                     edits.append(Path("windows/page_access.hpp"))
                 if target == "android":
                     edits.extend(Path("android") / name for name in
-                                 ("host.cpp", "PageService.java", "Pages.java", "UploadSelection.java", "AndroidManifest.xml"))
+                                 ("host.cpp", "cookie-channel.inc", "PageService.java", "Pages.java",
+                                  "UploadSelection.java", "AndroidManifest.xml"))
                 if scenario == "engine":
                     edits.append(Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py"))
                 expected = {}
