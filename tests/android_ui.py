@@ -13,7 +13,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from android_crashes import native_reports
-from android_install import install_development
+from android_install import install_development, prepare_profile_checks
 import webapp
 import viewport
 
@@ -2797,10 +2797,7 @@ try:
                                       'stability', 'endurance', 'todomvc', 'todoburst'):
         # Inspect only the disposable emulator's test profile and processes.
         # Keep the ordinary package unchanged and non-debuggable.
-        assert adb('shell', 'getprop', 'ro.debuggable') == '1'
-        adb('root')
-        adb('wait-for-device')
-        assert adb('shell', 'id', '-u') == '0'
+        prepare_profile_checks(adb)
     if os.getenv('MMB_UI_SUITE') == 'upgrade':
         import android_upgrade
         android_upgrade.exercise(sys.modules[__name__])

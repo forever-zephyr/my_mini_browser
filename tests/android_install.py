@@ -4,6 +4,33 @@ import subprocess
 import time
 
 
+def prepare_profile_checks(adb):
+    # adbd can restart before its "root" reply reaches the host. Confirm
+    # the result on the same disposable emulator before repeating anything.
+    for attempt in range(2):
+        adb('wait-for-device')
+        if (adb('shell', 'getprop', 'ro.kernel.qemu') != '1' or
+                adb('shell', 'getprop', 'ro.debuggable') != '1'):
+            raise RuntimeError('Profile checks require the debuggable Actions emulator')
+        disconnected = False
+        try:
+            adb('root', capture_errors=True)
+        except subprocess.CalledProcessError as error:
+            if not re.fullmatch(r'adb: (unable to connect for root: closed|device offline)',
+                                (error.stderr or '').strip()):
+                raise
+            disconnected = True
+            print('Emulator ADB disconnected during restart, checking its effective UID', flush=True)
+        adb('wait-for-device')
+        uid = adb('shell', 'id', '-u')
+        if uid == '0':
+            print('Disposable emulator profile checks ready, attempt', attempt+1, flush=True)
+            return
+        if not disconnected or uid != '2000' or attempt:
+            raise RuntimeError('Emulator ADB did not restart with the required UID')
+        time.sleep(1)
+
+
 def install_development(adb):
     for delay in (3, 6, None):
         try:
@@ -45,3 +72,25 @@ if __name__ == '__main__':
             else:
                 raise AssertionError('Installation failure was ignored')
     print('Verified bounded package manager retries and immediate APK rejection')
+
+    closed = subprocess.CalledProcessError(1, 'adb', stderr='adb: unable to connect for root: closed\n')
+    denied = subprocess.CalledProcessError(1, 'adb', stderr='adb: unauthorized')
+    restart = ['', '1', '1', closed, '']
+    with patch('time.sleep'), redirect_stdout(StringIO()):
+        for replies, expected in ((restart+['0'], 1), (restart+['2000']+restart+['0'], 2)):
+            client = Mock(side_effect=replies)
+            prepare_profile_checks(client)
+            assert sum(c.args == ('root',) for c in client.call_args_list) == expected
+        for replies, expected, failure in ((['', '0'], 0, RuntimeError),
+                                           (['', '1', '0'], 0, RuntimeError),
+                                           (['', '1', '1', denied], 1, subprocess.CalledProcessError),
+                                           (['', '1', '1', '', '', '2000'], 1, RuntimeError),
+                                           ((restart+['2000'])*2, 2, RuntimeError)):
+            client = Mock(side_effect=replies)
+            try:
+                prepare_profile_checks(client)
+            except failure:
+                assert sum(c.args == ('root',) for c in client.call_args_list) == expected
+            else:
+                raise AssertionError('Unexpected emulator or ADB error accepted')
+    print('Verified emulator restart, bounded retry and immediate rejection of other ADB failures')
