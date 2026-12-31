@@ -5,6 +5,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 from threading import Thread
 import os
+import platform
 import re
 import socket
 import ssl
@@ -72,7 +73,7 @@ def verify():
     expected = None if stage == "write" else "theme=dark"
     assert visits == [("reader.mmb.test:18443", "/draft", expected)], visits
     match = re.search(r"Page file restrictions enabled, Landlock ABI (\d+)", loaded.stderr)
-    expected_abi = {"noble": "4", "trixie": "6"}[os.freedesktop_os_release()["VERSION_CODENAME"]]
+    expected_abi = {"noble": "4", "trixie": "6"}[platform.freedesktop_os_release()["VERSION_CODENAME"]]
     assert match and match[1] == expected_abi, loaded
     print("Guest verified HTTPS", stage, "Landlock ABI", match[1], "bookmark, draft and cookie lifetime")
     if stage == "read":
