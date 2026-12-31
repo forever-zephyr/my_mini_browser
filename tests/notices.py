@@ -81,6 +81,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["RestrictedCookieManagerImpl::GetCookiesString"] == 2
         assert symbols["matches"]["WebSocketHandshake::clientHandshakeMessage"] == 1
         assert symbols["matches"]["StorageNamespace::GetCachedArea"] > 0
+        assert symbols["matches"]["content::observeStoragePartition"] == 1, (target, symbols["matches"])
         for function in ("WebSocketChannelCurl::BlobLoader::DidFinishLoading", "BlobEntry::read"):
             assert symbols["matches"][function] > 0, (target, function)
         assert symbols["matches"]["mmbCookieProfile"] == 1
