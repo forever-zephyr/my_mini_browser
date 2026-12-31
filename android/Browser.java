@@ -96,7 +96,7 @@ public final class Browser extends Activity {
     private FrameLayout content;
     private LinearLayout failure;
     private ProgressBar progress;
-    private Button back,next,retry,tabButton,cancelRead,refresh;
+    private Button back,next,retry,tabButton,cancelRead,refresh,stop;
     private int document;
     private Button editText,copyText,cutText;
     private LinearLayout navigationBar,editingBar;
@@ -247,15 +247,19 @@ public final class Browser extends Activity {
         back=action("‹","后退",()->requestNavigation(2,"后退",null));
         next=action("›","前进",()->requestNavigation(3,"前进",null));
         tabButton=action("1","标签页",this::showTabs);
+        // Distinct touch targets in the same toolbar slot. A press that
+        // outlives its request must never become a click on Refresh.
+        stop=action("×","停止加载",this::stopDocument);
+        stop.setVisibility(View.GONE);
         refresh=action("↻","刷新",()->{
-            if (document>0) stopDocument();
-            else if (failed) retryPage();
+            if (document>0) return;
+            if (failed) retryPage();
             else if (!loading) requestNavigation(4,"刷新",null);
         });
         tabButton.setTextSize(16);
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                refresh,
+                refresh,stop,
                 tabButton,action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
@@ -343,6 +347,16 @@ public final class Browser extends Activity {
         }
     };
     private void showPage(Pages.Tab tab) {
+        int pending=tab.dead || !tab.ready || !tab.error.isEmpty() ? 0 : tab.document;
+        if (activeTab!=tab.id || document!=pending) {
+            for (Button button:new Button[]{refresh,stop}) {
+                button.cancelPendingInputEvents();
+                button.setPressed(false);
+            }
+            document=pending;
+            stop.setVisibility(document>0?View.VISIBLE:View.GONE);
+            refresh.setVisibility(document>0?View.GONE:View.VISIBLE);
+        }
         if (tab.id!=activeTab || (tab.flags&4)!=0 || !tab.error.isEmpty() || !tab.url.equals(current))
             page.stopScroll();
         if (tab.id!=activeTab) {
@@ -359,10 +373,7 @@ public final class Browser extends Activity {
         if (!address.hasFocus()) address.setText(current);
         loading=(tab.flags&4)!=0;
         failed=!tab.error.isEmpty();
-        document=tab.dead || !tab.ready || failed ? 0 : tab.document;
-        refresh.setText(document>0?"×":"↻");
-        refresh.setContentDescription(document>0?"停止加载":"刷新");
-        refresh.setEnabled(document>0 || !loading);
+        refresh.setEnabled(!loading);
         String caption=tab.title;
         if (!tab.dead) {
             if (!tab.ready) caption="正在"+tab.startupPhase()+"…";
