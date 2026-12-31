@@ -92,6 +92,7 @@ for target, package in evidence["packages"].items():
         assert symbols["matches"]["mmbPendingForm"] == 1
         assert symbols["matches"]["mmbAnswerForm"] == int(target == "android")
         for function in ("mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
+                         "mmbTakeTabLink", "mmbLoadCrossSiteLink",
                          "Browser.shareReadOnly", "Browser.receiveUpload", "mmbPageTrust"):
             assert symbols["matches"][function] == int(target == "android"), (target, function, symbols["matches"])
         for function in ("mmbRetryStorage", "mmbWatchStorage", "mmbRefreshStorage",
@@ -137,6 +138,7 @@ for row in evidence["inventories"]:
         assert {"mbnet/WebURLLoaderManagerUtil.cpp", "mbnet/websocket/SocketStreamHandleCurl.cpp"} <= set(path.read_text().splitlines())
         if row["target"] == "android":
             assert {"mbvip/core/mb.cpp", "content/renderer/PlatformEventHandler.cpp",
+                        "third_party/blink/renderer/core/page/chrome_client_impl.cc",
                     "third_party/blink/renderer/core/html/forms/file_input_type.cc",
                     "content/viz/OffscreenDisplayClient.cpp",
                     "third_party/blink/common/input/web_gesture_event.cc",

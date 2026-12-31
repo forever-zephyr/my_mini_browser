@@ -21,9 +21,9 @@ out = Path("review")
 engine = "191f82c33fc0ff9ddaeedab90e6406a54a8e76c6"
 # The corresponding tagged binary distributions have not been released.
 builds = {
-    "windows": (52940306496, "31c33f52c580bf3f882b8fd566d433a0073ac3d1", "windows-x64-development", "MyMiniBrowser.exe"),
-    "linux": (52940295068, "31c33f52c580bf3f882b8fd566d433a0073ac3d1", "linux-x64-development", "mmb"),
-    "android": (52940281147, "31c33f52c580bf3f882b8fd566d433a0073ac3d1", "android-arm64-development", "MiniBrowser-dev.apk"),
+    "windows": (52947487096, "1a330a762b05d3545b2dd617c815bb77750e75c7", "windows-x64-development", "MyMiniBrowser.exe"),
+    "linux": (52947505913, "1a330a762b05d3545b2dd617c815bb77750e75c7", "linux-x64-development", "mmb"),
+    "android": (52947468986, "1a330a762b05d3545b2dd617c815bb77750e75c7", "android-arm64-development", "MiniBrowser-dev.apk"),
 }
 # Comparison sources only. Chromium's DEPS and README.chromium provide the
 # first two revisions. The pinned libuv version header specifies 1.50.0.
@@ -114,6 +114,7 @@ def symbol_evidence(platform, run):
     for symbol in ("mmbScroll", "mmbPinch", "mmbEdit", "mmbTrimHiddenHeap", "mmbCookieProfile", "mmbStorageStatus", "mmbRetryStorage",
                    "mmbWatchStorage", "mmbRefreshStorage", "mmbStorageChannel", "mmbPageSocketPolicy", "mmbConfigurePageSocket",
                    "mmbPendingForm", "mmbAnswerForm", "mmbPendingFiles", "mmbAnswerFiles", "mmbInvalidateFiles",
+                   "mmbTakeTabLink", "mmbLoadCrossSiteLink",
                    "mmb_net_compress2", "mmb_net_uncompress", "mmbPageTrust"):
         # Count defined C functions only, excluding local lambdas and imports.
         counts[symbol] = len(re.findall(rb"(?m)^[0-9a-fA-F]+ [tT] " + symbol.encode("ascii") + rb"$", listing))
