@@ -166,6 +166,26 @@ class Readiness(unittest.TestCase):
         self.assertIn("Current fingerprint · receipt | [42]", report)
         self.assertIn("Current fingerprint · link kit | Unavailable", report)
 
+    def test_only_successful_builds_can_supply_a_matching_receipt(self):
+        name = "receipt-" + self.tag
+        newest, older = self.item("42", name), self.item("41", name)
+        row = dict(self.pin, baseline=engine_cache.key("linux"))
+
+        def download(item, path):
+            self.assertIs(item, older)
+            path.write_text(json.dumps(row), encoding="ascii")
+
+        for status, conclusion in (("in_progress", None), ("completed", "failure"), ("completed", "cancelled")):
+            runs = {"artifacts?name=" + name + "&per_page=100": {"artifacts": [newest, older]},
+                    "runs/42": dict(self.api("runs/42"), status=status, conclusion=conclusion),
+                    "runs/41": self.api("runs/41")}
+            with (self.subTest(status=status, conclusion=conclusion),
+                  patch.dict(os.environ, GITHUB_REPOSITORY="test/repo"),
+                  patch.object(engine_cache, "api", side_effect=runs.__getitem__),
+                  patch.object(engine_cache, "download", side_effect=download) as read):
+                self.assertEqual(list(engine_cache.matching_receipts("linux", self.tag)), [row])
+                read.assert_called_once()
+
     def test_reject_inconsistent_kit_before_download_or_fallback(self):
         current = self.item("42", self.tag)
         for items in ([self.item("41", self.tag)], [current, current]):

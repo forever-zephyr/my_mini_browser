@@ -1,5 +1,6 @@
 """Check the production cache key on a disposable copy, without downloading any ZIPs."""
 from contextlib import chdir
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -9,6 +10,27 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import kernel_inputs
 from engine_cache import fingerprint
+
+
+def edit_shared_limit(target, tools):
+    """Only call in a disposable checkout. Keep the size and timestamp identical."""
+    header = Path("core/browser.hpp")
+    original = fingerprint(target, tools)
+    before = header.read_bytes()
+    after = before.replace(b"max_attachment_size = 16 ", b"max_attachment_size = 15 ", 1)
+    assert before != after and len(before) == len(after)
+    # A new checkout can change timestamps without changing any sources.
+    info = header.stat()
+    os.utime(header, ns=(info.st_atime_ns, info.st_mtime_ns - 10_000_000_000))
+    touched = header.stat()
+    assert touched.st_mtime_ns != info.st_mtime_ns and fingerprint(target, tools) == original
+    header.write_bytes(after)
+    os.utime(header, ns=(touched.st_atime_ns, touched.st_mtime_ns))
+    current = header.stat()
+    assert (current.st_size, current.st_mtime_ns) == (touched.st_size, touched.st_mtime_ns)
+    assert fingerprint(target, tools) != original
+    print("Ignored touch and detected same-size shared header edit at identical mtime", target, flush=True)
+    return header
 
 
 def check_inputs(target):
@@ -66,7 +88,7 @@ def check_inputs(target):
         "tests/android_cookie_channel.cpp": False, "tests/android_cookie_writer.c": False,
         "tests/android_cookie_store.py": False,
         "android/AttachmentTransfer.java": False, "android/DavCertificate.java": False,
-        "tests/android_ui.py": False, "tests/android_stop.py": False,
+        "tests/android_ui.py": False, "tests/android_stop.py": False, "tests/android_settings_read.py": False,
         "tests/android_upgrade.py": False, "tests/notices.py": False,
         "tests/kernel_downloads.py": False, "tests/kernel_fingerprint.py": False,
         "tests/kernel_store.py": False, "tests/kernel_oci_edits.py": False,
@@ -89,6 +111,11 @@ def check_inputs(target):
                 shutil.copyfile(name, root/name)
         with chdir(root), patch.object(kernel_inputs, "ROOT", root/"ci"):
             assert original == fingerprint(target, compiler), "Incomplete test checkout"
+            header = Path("core/browser.hpp")
+            saved = header.read_bytes()
+            edit_shared_limit(target, compiler)
+            header.write_bytes(saved)
+            assert original == fingerprint(target, compiler)
             for name, invalidate in cases.items():
                 path = Path(name)
                 saved = path.read_bytes()

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 import engine_cache
 import kernel_store
 from engine_cache import files, fingerprint, toolchain
+from kernel_fingerprint import edit_shared_limit
 from kernel_inputs import CACHE, read_lock, verify_all
 
 
@@ -145,7 +146,7 @@ def verify(target):
     reject_damaged_kit(target, original)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
         print("\n- Damaged download · The independent receipt rejected the ZIP before extraction.", file=report)
-    for scenario in ("host", "previous", "engine", "reverted", "expired", "no-receipt", "forced"):
+    for scenario in ("host", "previous", "engine", "shared", "reverted", "expired", "no-receipt", "forced"):
         hit = scenario in ("host", "previous", "reverted")
         mode = {"forced": "rebuild", "no-receipt": "archive", "previous": "archive"}.get(scenario, "auto")
         with TemporaryDirectory() as tmp:
@@ -180,6 +181,10 @@ def verify(target):
                     data = edit.read_bytes() + f"\n{comment}\n".encode()
                     edit.write_bytes(data)
                     expected[edit] = data
+                if scenario == "shared":
+                    header = edit_shared_limit(target, tools)
+                    expected[header] = header.read_bytes()
+                    edits.append(header)
                 if scenario == "reverted":
                     changed = fingerprint(target, tools)
                     assert changed != original
@@ -187,7 +192,7 @@ def verify(target):
                     expected[engine] = saved
                     print("Reverted only the kernel patch", engine, changed, "back to", original, flush=True)
                 tag = fingerprint(target, tools)
-                assert (tag == original) == (scenario != "engine"), edits
+                assert (tag == original) == (scenario not in ("engine", "shared")), edits
                 names = ", ".join(map(str, edits))
                 print("Testing", mode, "after editing", names, "expected hit", hit, flush=True)
                 output = root / "selection.txt"
@@ -235,6 +240,7 @@ def verify(target):
                 print(result, flush=True)
                 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as report:
                     case = {"previous": "latest ZIP missing, earlier pair retained",
+                            "shared": "shared limit changed at identical size and modification time",
                             "reverted": "kernel patch reverted, host and other platform edits retained",
                             "expired": "simulated kit expiry", "no-receipt": "no live Actions receipt",
                             "forced": "forced rebuild"}.get(scenario, scenario + " edits")

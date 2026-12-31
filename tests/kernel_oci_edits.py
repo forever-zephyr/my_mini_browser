@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import engine_cache
 import kernel_store
+from kernel_fingerprint import edit_shared_limit
 from kernel_inputs import CACHE, digest, read_lock, verify_all
 from kernel_store import transfer
 from oci import receipts
@@ -34,7 +35,7 @@ def check_edit_routing(target, folder, row):
     # Exercise one test tag before it exists, with a different ZIP, and
     # finally with the reviewed ZIP. Never touch the original build's tag.
     for scenario in ("missing", "mismatch", "pinned", "discovered", "stale-pin", "compiler",
-                     "engine", "reverted", "forced"):
+                     "engine", "shared", "reverted", "forced"):
         mode = "rebuild" if scenario == "forced" else "auto"
         build_tools = {"cc": "next-compiler"} if scenario == "compiler" else tools
         if scenario == "mismatch":
@@ -79,9 +80,12 @@ def check_edit_routing(target, folder, row):
                     if scenario == "reverted":
                         engine.write_bytes(saved)
                     edits[engine] = engine.read_bytes()
+                if scenario == "shared":
+                    header = edit_shared_limit(target, tools)
+                    edits[header] = header.read_bytes()
                 tag = engine_cache.fingerprint(target, build_tools)
                 hit = scenario in ("pinned", "discovered", "stale-pin", "reverted")
-                assert (tag == original) == (scenario not in ("engine", "compiler"))
+                assert (tag == original) == (scenario not in ("engine", "shared", "compiler"))
                 output = root / "selection.txt"
                 rejected = []
 
@@ -129,7 +133,7 @@ def check_edit_routing(target, folder, row):
                     load.assert_not_called()
                 else:
                     load.assert_called_once_with(target, tag, mode)
-                assert kit.call_count == (0 if scenario in ("engine", "compiler", "forced") else 1)
+                assert kit.call_count == (0 if scenario in ("engine", "shared", "compiler", "forced") else 1)
                 if scenario in ("pinned", "reverted", "forced"):
                     lookup.assert_not_called()
                 else:
