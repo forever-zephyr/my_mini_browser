@@ -1,5 +1,7 @@
 package org.minibrowser.mmb.testime;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.inputmethodservice.InputMethodService;
 import android.text.InputType;
 import android.os.SystemClock;
@@ -45,7 +47,8 @@ public final class TestKeyboard extends InputMethodService {
         keys.addView(report);
         LinearLayout row=null;
         String[] names={"拼音","候选","确认","退格","追加","插入","双删","提交",
-                        "原文","全选","反选","定位","右选","替换","批选","结束","连打"};
+                        "原文","全选","反选","定位","右选","替换","批选","结束","连打",
+                        "置文","复制","剪切","粘贴","纯贴","核对"};
         for(int i=0;i<names.length;i++) {
             if (i%8==0) {
                 row=new LinearLayout(this);
@@ -106,6 +109,20 @@ public final class TestKeyboard extends InputMethodService {
                 }
                 chord(editor,KeyEvent.KEYCODE_A,KeyEvent.META_CTRL_ON);
                 editor.commitText("测试42",1);
+                break;
+            case 17:
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("fixture","测试42"));
+                showRanges("已置文");
+                break;
+            case 18: editor.performContextMenuAction(android.R.id.copy); break;
+            case 19: editor.performContextMenuAction(android.R.id.cut); break;
+            case 20: editor.performContextMenuAction(android.R.id.paste); break;
+            case 21: editor.performContextMenuAction(android.R.id.pasteAsPlainText); break;
+            case 22:
+                // Only compare fixed test values. Never display clipboard contents.
+                ClipData clip=getSystemService(ClipboardManager.class).getPrimaryClip();
+                CharSequence raw=clip==null || clip.getItemCount()!=1 ? null:clip.getItemAt(0).getText();
+                showRanges("剪贴-"+("🚀中".equals(raw)?"选区":"测试42".equals(raw)?"原始":"异常")+"-end");
                 break;
         }
     }

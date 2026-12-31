@@ -349,6 +349,9 @@ class Page(BaseHTTPRequestHandler):
                     b'<script>document.title="Android-"+(6*7);'
                     b'let count=48;document.onclick=()=>{document.title="Touch-"+(++count)};'
                     b'onscroll=()=>{if(scrollY>0)document.title="Scrolled-OK"}</script>')
+        elif self.path == '/clipboard':
+            import android_clipboard
+            body = android_clipboard.page
         elif self.path == '/keyorder':
             body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
               <form action="/submit"><input name="q" id="field" autocomplete="off"
@@ -1356,6 +1359,9 @@ def chinese_input(server, suite):
             find('Order-124-end', 30, stop='Order-error-')
             ime_ranges(4, 4)
             print('Android 124 ordered DOM key and input events verified', flush=True)
+        elif suite == 'clipboard':
+            import android_clipboard
+            android_clipboard.check(find, tap, ime_ranges)
         elif suite == 'selection':
             selection_edits()
         else:
@@ -3055,7 +3061,7 @@ try:
             stability(server, {'memory': 1, 'frameheap': 1, 'stability': 4, 'endurance': 12}[os.environ['MMB_UI_SUITE']])
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') in ('ime', 'selection', 'keyorder'):
+        if os.getenv('MMB_UI_SUITE') in ('ime', 'selection', 'keyorder', 'clipboard'):
             chinese_input(server, os.environ['MMB_UI_SUITE'])
             server.shutdown()
             sys.exit(0)

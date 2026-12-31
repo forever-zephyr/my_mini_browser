@@ -8,6 +8,8 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 
 ## 最近的兼容性验证
 
+- **Android 网页剪贴板 · in progress**　用[临时输入法](ci/ime/TestKeyboard.java)和[表单](tests/android_clipboard.py)验证系统剪贴板与网页选区之间传递纯文本，检查取消、焦点切换和事件顺序。
+
 - **网页链接打开新标签 · implemented**　[Windows 和 Android](README.md#网页链接打开新标签)在独立进程打开用户点击的顶层 HTTP(S) `target="_blank"` 链接，关闭后保留原页。已核对目标的查询串和片段、新页没有 opener、同站与跨站 Cookie、原页草稿以及取消点击。[Blink 适配](ci/auxiliary_links.py)检查可信事件和瞬时激活。暂不支持脚本弹窗、命名窗口、共享 opener 和表单新窗口。
 
 - **Android 网页双击 · implemented**　[页面视图](android/Browser.java)按设备触摸时间和移动容差配对，[页面进程](android/host.cpp)将第二次按下标为双击。[模拟器验证](README.md#android-网页双击)覆盖正常双击、超时、不同位置、取消和改为拖动。真机触控仍待核对。
@@ -109,6 +111,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2026-12-31　新增 `suite=clipboard`，在临时 Android 14 模拟器上对照输入法、系统剪贴板、网页事件和最终表单请求。
 - 2026-12-31　[三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949375779)每端覆盖 113 项文件变更、14 项预检和 7 种下载情形，解包前均拒绝了损坏的 ZIP。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949361577)按固定记录恢复了链接包和 84 份基线，未发布到 Docker Hub。三端[重链](README.md#内核缓存实测)均复用 `1a330a7` 的链接包，相比从基线重编，Windows、Linux、Android 分别少用 5 分 7 秒、1 分 34 秒和 3 分 5 秒。
 - 2026-12-31　[开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52949856177)和[三端存储回归](README.md#当前开发包的验证)通过。Android 版本 1 和 19 分别[升级到 20](README.md#android-覆盖安装与数据保留)后保留配置和草稿。首次从 19 升级时模拟器在装包前断连，[检查脚本](tests/android_install.py)现会在重连后先核对实际 UID，限制重试范围和次数。
 - 2026-12-31　[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52946643078) 和 [Android 版本 19](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52946629259) 收到点击后没有访问目标。两端在 `1a330a7` 改为由宿主分配新标签，[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52948581515) 和 [Android 版本 20](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52948197239) 都通过了同站打开、跨站打开和刷新的实际请求检查。
