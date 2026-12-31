@@ -96,7 +96,8 @@ public final class Browser extends Activity {
     private FrameLayout content;
     private LinearLayout failure;
     private ProgressBar progress;
-    private Button back,next,retry,tabButton,cancelRead;
+    private Button back,next,retry,tabButton,cancelRead,refresh;
+    private int document;
     private Button editText,copyText,cutText;
     private LinearLayout navigationBar,editingBar;
     private long activeTab;
@@ -246,10 +247,15 @@ public final class Browser extends Activity {
         back=action("‹","后退",()->requestNavigation(2,"后退",null));
         next=action("›","前进",()->requestNavigation(3,"前进",null));
         tabButton=action("1","标签页",this::showTabs);
+        refresh=action("↻","刷新",()->{
+            if (document>0) stopDocument();
+            else if (failed) retryPage();
+            else if (!loading) requestNavigation(4,"刷新",null);
+        });
         tabButton.setTextSize(16);
         back.setEnabled(false); next.setEnabled(false);
         for(Button b:new Button[]{back,next,action("⌂","主页",this::openHome),
-                action("↻","刷新",()->{ if (failed) retryPage(); else requestNavigation(4,"刷新",null); }),
+                refresh,
                 tabButton,action("⋯","菜单",this::menu)})
             bar.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
         root.addView(bar,-1,dp(52));
@@ -317,6 +323,9 @@ public final class Browser extends Activity {
         if (current.isEmpty()) openHome();
         else navigate(current);
     }
+    private void stopDocument() {
+        if (document>0) command(PageService.STOP_DOCUMENT,document,0,0,null);
+    }
     private final Runnable pump=new Runnable() {
         public void run() {
             if (!visible) return;
@@ -350,6 +359,10 @@ public final class Browser extends Activity {
         if (!address.hasFocus()) address.setText(current);
         loading=(tab.flags&4)!=0;
         failed=!tab.error.isEmpty();
+        document=tab.dead || !tab.ready || failed ? 0 : tab.document;
+        refresh.setText(document>0?"×":"↻");
+        refresh.setContentDescription(document>0?"停止加载":"刷新");
+        refresh.setEnabled(document>0 || !loading);
         String caption=tab.title;
         if (!tab.dead) {
             if (!tab.ready) caption="正在"+tab.startupPhase()+"…";
@@ -525,7 +538,8 @@ public final class Browser extends Activity {
         } catch(IllegalArgumentException e) { notice("请输入有效的 HTTP 或 HTTPS 网址"); }
     }
     @Override public void onBackPressed() {
-        if (address.hasFocus()) { address.setText(current); page.requestFocus(); }
+        if (address.hasFocus()) { address.setText(current); if (!page.requestFocus()) content.requestFocus(); }
+        else if (document>0) stopDocument();
         else if (back.isEnabled()) requestNavigation(2,"后退",null);
         else if (tabTitles.length>1) requestClose(false);
         else if (Build.VERSION.SDK_INT<31 && pages.canRetryStorage(activeTab)) requestClose(true);

@@ -24,6 +24,8 @@ extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
 extern "C" int mmbTakeTabLink(char*,size_t);
 extern "C" void mmbLoadCrossSiteLink(mbWebView,const char*);
+extern "C" int mmbPendingDocument();
+extern "C" void mmbStopDocument(mbWebView,int,void (*)(int));
 extern "C" void mmbPageTrust(const void*,size_t);
 using HeapReport = void (*)(bool, bool, size_t, size_t, size_t, size_t, int64_t);
 extern "C" void mmbTrimHiddenHeap(mbWebView, bool, HeapReport);
@@ -44,6 +46,7 @@ struct Tab {
     int storageStatus=0;
     int formRequest=0;
     int uploadRequest=0;
+    int document=0, stopping=0;
     mini::PageFrame frames;
 } page;
 mini::Attachments downloads;
@@ -90,7 +93,15 @@ void MB_CALL_TYPE moved(mbWebView id, void*, const utf8* url, BOOL canBack, BOOL
 }
 void beginNavigation(std::string_view url) {
     std::lock_guard guard(metadata);
+    page.stopping=0;
     page.nav.begin(url);
+    dirty=true;
+}
+void stopped(int request) {
+    std::lock_guard guard(metadata);
+    if (page.stopping!=request) return;
+    page.stopping=0;
+    if (page.nav.loading) page.nav.dismiss();
     dirty=true;
 }
 void offer(mini::Attachment file,void*) {
@@ -145,6 +156,15 @@ void MB_CALL_TYPE execute(void* ptr, void*) {
         pinching=false;
     }
     switch (kind) {
+    case 40: {
+        {
+            std::lock_guard guard(metadata);
+            if (x<=0 || x!=page.document || x!=mmbPendingDocument()) break;
+            page.stopping=x;
+        }
+        mmbStopDocument(view,x,stopped);
+        break;
+    }
     case 28: if (x>0) mmbAnswerForm(x,y==1); break;
     case 27: mmbRetryStorage(); break;
     case 21:
@@ -342,14 +362,16 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     const int upload=mmbPendingFiles(site,sizeof(site),&multiple);
     char target[8193];
     const int link=mmbTakeTabLink(target,sizeof(target));
+    const int document=mmbPendingDocument();
     if (!link && !dirty && change.empty() && storageStatus==page.storageStatus && page.formRequest==request &&
-        page.uploadRequest==upload) return nullptr;
+        page.uploadRequest==upload && page.document==document) return nullptr;
+    page.document=document;
     page.uploadRequest=upload;
     page.formRequest=request;
     page.storageStatus=storageStatus;
     dirty=false;
     const auto& nav=page.nav;
-    auto out=env->NewObjectArray(18+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
+    auto out=env->NewObjectArray(19+page.editor.size()+visits.size(),env->FindClass("[B"),nullptr);
     if (!out) return nullptr;
     auto flags=std::to_string((nav.back || !nav.error.empty()) + 2*nav.forward +
                               4*nav.loading + 8*storageStatus);
@@ -374,6 +396,7 @@ API jobjectArray JNICALL NAME(status)(JNIEnv* env, jclass) {
     put(std::to_string(page.copyRequest));
     put(std::to_string(page.copyStart));
     put(page.copied);
+    put(std::to_string(document));
     page.copyRequest=0;
     page.copied.clear();
     for (auto it=visits.rbegin();it!=visits.rend();++it) put(*it);

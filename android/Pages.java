@@ -76,7 +76,7 @@ final class Pages {
         final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
         final Set<String> storageTopics=new HashSet<>();
         String title="",url="",error="",pending;
-        int pendingKind, linkKind;
+        int pendingKind, linkKind, document;
         String linkTarget="";
         int copyRequest,copyStart;
         String copied="";
@@ -302,6 +302,7 @@ final class Pages {
             url=values[1];
             if (!title.isEmpty() || !url.isEmpty()) ui.removeCallbacks(timeout);
             flags=Integer.parseInt(values[2]);
+            document=Integer.parseInt(values[24]);
             error=values[3];
             editor=new EditorState(values);
             download=values[5];
@@ -441,6 +442,9 @@ final class Pages {
         if (op==9) zoom=value;
         Tab tab=selected;
         if (tab==null || (op!=9 && from!=tab.id)) return false;
+        if (op==STOP_DOCUMENT)
+            return visible && tab.ready && !tab.dead && x>0 && x==tab.document &&
+                   tab.command(op,x,0,0,null);
         if (op==14) return add("");
         if (op==15) {
             if (value<0 || value>=tabs.size()) return false;
@@ -462,6 +466,7 @@ final class Pages {
                 return true;
             }
             ++tab.navigationRevision;
+            tab.document=0;
             tab.linkTarget="";
             if (!tab.ready) { tab.pending=tab.url=url; tab.pendingKind=0; dirty=true; return true; }
             ui.removeCallbacks(tab.timeout);

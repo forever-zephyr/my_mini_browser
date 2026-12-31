@@ -14,10 +14,11 @@ public class PageService extends Service {
     public static final class Fourth extends PageService {}
     static final int DELETE_CODE_POINTS=18, PINCH=19;
     static final int HELLO=20, STATE=21, FRAME=22, HIDE=23, SAVE=24, SAVED=25, VISIBILITY=26, RETRY_STORAGE=27;
-    static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=24;
+    static final int ANSWER_FORM=28, UPLOAD=29, STATE_FIELDS=25;
     static final int SET_SELECTION=30, SELECT_ALL=31;
     static final int COPY_TEXT=32, CUT_TEXT=33, PASTE_TEXT=34, FINISH_CUT=35;
     static final int CTRL_COPY=36, CTRL_CUT=37, CTRL_PASTE=38, CTRL_SHIFT_PASTE=39;
+    static final int STOP_DOCUMENT=40;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbox=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
     private Messenger host;
@@ -161,6 +162,7 @@ public class PageService extends Service {
             },"SaveAttachment").start();
             break;
         }
+        case STOP_DOCUMENT:
         case SET_SELECTION:
         case SELECT_ALL:
         case COPY_TEXT:
