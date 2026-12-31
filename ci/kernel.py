@@ -8,6 +8,7 @@ from tls_defaults import secure_sources
 from view_defaults import prepare_browser_sources, restrict_defaults
 from windows_kernel_network import prepare
 from windows_menu import prepare_menu
+from windows_keyboard import prepare_keyboard
 from site_data import prepare_keys
 from cookie_adapter import prepare_context
 
@@ -20,6 +21,7 @@ prepare_renderer(root)
 restrict_defaults(root)
 # Match bridge.py. Remove the source BOM before adding any C++ declarations.
 secure_sources(root, windows=True)
+prepare_keyboard(root)
 prepare_browser_sources(root)
 prepare_menu(root)
 prepare_keys(root)

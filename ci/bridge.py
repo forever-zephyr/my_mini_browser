@@ -6,6 +6,7 @@ from view_defaults import prepare_browser_sources, restrict_defaults
 from tls_defaults import secure_sources
 from windows_kernel_network import prepare, verify_shards
 from windows_menu import prepare_menu
+from windows_keyboard import prepare_keyboard
 from site_data import prepare_keys
 from cookie_adapter import prepare_context
 from file_picker import prepare as prepare_picker
@@ -13,6 +14,7 @@ from file_picker import prepare as prepare_picker
 verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
+prepare_keyboard(root)
 for index, name in enumerate((*prepare_browser_sources(root), prepare_menu(root), prepare_keys(root),
                               *prepare_context(root), prepare_picker(root))):
     project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"

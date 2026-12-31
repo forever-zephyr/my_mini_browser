@@ -25,7 +25,9 @@ def check_edit_routing(target, folder, row):
     kernel_store.transfer(ref, folder, {"kernel.zip": "sha256:" + row["sha256"]}, publish=True)
     host = Path({"windows": "windows/main.cpp", "linux": "linux/main.cpp",
                  "android": "android/Browser.java"}[target])
-    engine = Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py")
+    other = Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py")
+    engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
+                   "android": "ci/android_page_trust.py"}[target])
 
     for scenario in ("pinned", "discovered", "engine"):
         with TemporaryDirectory() as tmp:
@@ -41,7 +43,8 @@ def check_edit_routing(target, folder, row):
                 else:
                     pin.write_text(json.dumps(fixture), encoding="ascii")
                 assert engine_cache.fingerprint(target, tools) == original
-                edits = {host: host.read_bytes() + b"\n// edited host\n"}
+                edits = {host: host.read_bytes() + b"\n// edited host\n",
+                         other: other.read_bytes() + b"\n# edited another platform\n"}
                 if scenario == "engine":
                     edits[engine] = engine.read_bytes() + b"\n# edited kernel patch\n"
                 for path, data in edits.items():

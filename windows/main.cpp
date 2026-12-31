@@ -220,7 +220,13 @@ void title(DesktopTab* tab,const char* text) {
         if (!checkShortcut(closeButton,'W')) PostMessageW(window,WM_CLOSE,0,0);
         return;
     }
-    if (tabCheck==3 && tab->caption=="Retained-43") {
+    if (tabCheck==3 && tab->caption=="Resumed-42" && tabs.size()==1) {
+        tabCheck=4;
+        std::fputs("Original tab resumed rendering after close\n",stderr);
+        tab->worker.send(ipc::Op::click);
+        return;
+    }
+    if (tabCheck==4 && tab->caption=="Retained-43") {
         verified=tabs.size()==1 && TabCtrl_GetItemCount(tabBar)==1 && IsWindowVisible(page);
         if (verified) std::fputs("Live Win32 tab survived close and retained state\n",stderr);
         PostMessageW(window,WM_CLOSE,0,0);
@@ -420,10 +426,6 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 selected && selected->worker.link ? ipc::read(selected->worker.link->startup) : -1L);
             PostMessageW(window,WM_CLOSE,0,0);
         }
-        if (w==3 && !quitting) {
-            KillTimer(window,3);
-            selected->worker.send(ipc::Op::click);
-        }
         return 0;
     case WM_GETMINMAXINFO:
         reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(420),px(260)};
@@ -493,7 +495,6 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             return 0;
         case closeTab:
             closeCurrentTab();
-            if (tabCheck==3) SetTimer(window,3,2600,nullptr);
             return 0;
         case cycleTab:
             if (!tabs.empty()) selectTab((TabCtrl_GetCurSel(tabBar)+1)%int(tabs.size()));
@@ -667,6 +668,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int show) {
         if (checkUrl.empty()) {
             tabCheck=1;
             selected->worker.send(ipc::Op::html,"<!doctype html><p id=x>7</p><script>window.n=6*x.textContent;"
+                "let hiddenOnce=false;document.onvisibilitychange=()=>{"
+                "if(document.hidden){hiddenOnce=true;return;}if(!hiddenOnce)return;"
+                "requestAnimationFrame(()=>requestAnimationFrame(()=>{"
+                "if(!document.hidden)document.title='Resumed-'+n;}));};"
                 "document.onclick=()=>document.title='Retained-'+(++n);document.title='Mini-'+n</script>");
         } else {
             SetWindowTextW(field,wide(checkUrl.c_str()).c_str());

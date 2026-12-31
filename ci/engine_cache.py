@@ -17,11 +17,23 @@ from oci.receipts import kit_reference, pinned_receipt
 KIT = Path("link-kit")
 RECEIPT = Path("link-receipt.json")
 
+# Only narrow the scope for reviewed files with platform-specific callers.
+# An unlisted patch (including a newly added file) still affects every target.
+SCOPED_INPUTS = {
+    "bridge.py": {"windows"}, "kernel.py": {"windows"},
+    "windows_keyboard.py": {"windows"}, "windows_menu.py": {"windows"},
+    "windows_kernel_network.py": {"windows"}, "windows-pipe.cpp": {"windows"},
+    "elf_revision.py": {"linux", "android"},
+    "android_page_trust.py": {"android"}, "android_teardown.py": {"android"},
+    "android-heap.inc": {"android"},
+}
+
 
 def fingerprint(target, tools):
     # Include new patch modules by default. Host sources are compiled on every hit.
     transport = {"install-oci.sh", "kernel_store.py", "notices.py"}
-    paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name not in transport)
+    paths = sorted(p for p in Path("ci").iterdir() if p.is_file() and p.name not in transport
+                   and target in SCOPED_INPUTS.get(p.name, TARGETS))
     paths += sorted(Path("core").glob("*.hpp")) + sorted(Path("core").glob("*.inc"))
     workflows = ["kernel", "snapshot"] if target == "windows" else ["ports", "relink", "elf-v8"]
     if target == "windows":

@@ -163,8 +163,11 @@ def verify(target):
                                  ("host.cpp", "cookie-channel.inc", "channel-io.inc", "storage-channel.inc",
                                   "PageService.java", "Pages.java",
                                   "UploadSelection.java", "AndroidManifest.xml"))
+                # Also change an unrelated platform's patch on every path.
+                edits.append(Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py"))
                 if scenario == "engine":
-                    edits.append(Path("ci/android_page_trust.py" if target == "android" else "ci/file_picker.py"))
+                    edits.append(Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
+                                       "android": "ci/android_page_trust.py"}[target]))
                 expected = {}
                 for edit in edits:
                     comment = f"Cache selection check {marker}"
