@@ -113,7 +113,9 @@ def exercise(ui):
     adb, tap, find = ui.adb, ui.tap, ui.find
     with observe(ui) as writers:
         current = ui.new_tab()
-        with preference_profile.site() as server:
+        # UIAutomator must switch tabs and type the second URL while the
+        # server holds the first response. Keep the two-request barrier.
+        with preference_profile.site(pair_timeout=60) as server:
             adb('reverse', 'tcp:8767', f'tcp:{server.server_port}')
             url = 'http://127.0.0.1:8767/layout/'
 

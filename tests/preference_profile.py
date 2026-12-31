@@ -65,7 +65,7 @@ class Reader(BaseHTTPRequestHandler):
         self.server.observed.append((stage, valid))
         print('Reader profile', stage, 'request matches', valid, 'count', len(actual), flush=True)
         if stage in ('left', 'right'):
-            self.server.barrier.wait(timeout=25)
+            self.server.barrier.wait(timeout=self.server.pair_timeout)
         body = f"""<!doctype html><title>Reader</title><script>
           for (const entry of {json.dumps(writes)}) document.cookie = entry+'; Path=/layout';
           const values = document.cookie.split(';').map(x=>x.trim()).filter(x=>x.startsWith('reader_'));
@@ -90,9 +90,10 @@ class Reader(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def site():
+def site(*, pair_timeout=25):
     with ThreadingHTTPServer(('127.0.0.1', 0), Reader) as server:
         server.observed = []
+        server.pair_timeout = pair_timeout
         server.barrier = Barrier(2)
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
