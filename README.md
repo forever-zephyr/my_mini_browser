@@ -36,6 +36,20 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 | `mmb` | 34,074,664 | `95bdfe959df0abe95c786ec26f2e6628e2e09a6a1be6553eeb6c9e9b3bec4357` |
 | `MiniBrowser-dev.apk` | 95,891,976 | `406b180b806160972fa7cff45bae31508d65287403671423e0f08c320c993d28` |
 
+[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873715981)核对了下载表、Android 安装版本 10 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
+
+#### 当前开发包的浏览和 Cookie 回归
+
+以下测试使用上表的开发包。Windows 和 Linux 均测试压缩后的程序。Android 使用 Android 14 模拟器，基本浏览一栏含配置、前后台切换和输入法检查，另测了[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872306583)、[文档授权](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872333602)和[页面退出恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872347708)。
+
+| 检查内容 | Windows x64 | Linux x64 | Android arm64 |
+| --- | --- | --- | --- |
+| 基本浏览 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872722625) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872661120) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872319049) |
+| 持久偏好与清理 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872733709) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872671332) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872251515) |
+| 跨站嵌入 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872746575) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872685799) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872266076) |
+| SameSite 导航 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872759527) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872697811) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872277144) |
+| 导航历史 | [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872769683) | [Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872710829) | [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872291913) |
+
 #### Windows 已有配置的权限检查
 
 [Windows `48dde37`](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52861743807)复用 `52856507291` 的内核，跳过内核编译。程序从 71,913,984 字节压至 28,606,464 字节。压缩前后都通过窗口自检、TLS 1.2 和 1.3、未知证书及主机名错误检查。
@@ -46,13 +60,15 @@ Windows x64 原生浏览器和 Linux x64 静态 CLI 已从源码链接 MiniBlink
 
 [两窗口交替写入](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52862112370)在约 348 秒内逐次核对了 4,096 次改动的旧值和新值。两个宿主和两个可见页面合计私有内存较首次采样增加 2,684 KiB，句柄减少 8 个。第三个窗口读到了最终值，且会话存储为空。两窗口同时写入同一键后结果一致，重启仍能读回。这是一次运行的采样。
 
-[上一批开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869422642)核对了当时各包的下载链接、构建提交、大小和摘要，以及 Android 安装版本 9 的清单、DEX 和 ARM64 库。复核材料含 76 份编译清单、118 份文本和 41 份去重的文件头声明，见[复核 ZIP 及覆盖范围](DEPENDENCIES.md#三端开发构建的复核材料)。
+[上一批开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869422642)核对了当时各包的下载链接、构建提交、大小和摘要，以及 Android 安装版本 9 的清单、DEX 和 ARM64 库。
 
 #### Android 安装版本 10 的持久 Cookie
 
 [双标签测试](tests/android_cookie_store.py)让两个页面分别设置阅读偏好，再检查合并、清除、旧页面继续访问和重启后的结果。[版本 9](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871074841)与[版本 10](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872239418)的 7 次请求和页面检查都通过。两次测试各观察到 5 次文件替换。旧版由两个页面进程写入，未通过新增的写入进程检查。新版全部由主进程写入。复现时选 `suite=cookiestore`、`build=52871488113`。[观察程序](tests/android_cookie_writer.c)只在一次性模拟器中配对重命名事件，从临时文件名读取进程号，不读取 Cookie 内容。
 
 [主进程](android/Browser.java)为每个页面服务创建一对套接字。[页面端](android/cookie-channel.inc)只提交持久记录的增改和删除，主进程在文件锁内合并，解锁后返回仍有效的持久记录。会话 Cookie 留在原页面进程。文件暂时不可用时，下次同步可重试。通信中断后，该页面只使用内存，关闭后可能丢失未保存的偏好。
+
+[四标签复测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874147805)先重跑上述双标签检查，再让四页同时保持打开。主进程的 `PageCookies` 工作线程从 1 个增至 4 个，休眠三个后台标签后只剩前台页的原线程。重新访问第三页时建立新线程，关闭该页后回到 1 个。第三页删除的持久偏好在第四页下次访问时消失，第四页自己的会话偏好仍在。两阶段各核对 7 次 HTTP 请求及页面结果。
 
 [ARM64 检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871907824)用四个工作线程合并 80 次更新，并验证残缺消息、超长输入、断连和旧格式迁移。[公网 HTTPS](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872306583)验证了两个标签的地址、标题及证书文件清理。页面服务与主进程仍共用应用 UID，页面端会收到完整的有效持久记录，仍能访问应用文件和网络。跨网站的 Cookie 选择由浏览内核执行。
 
@@ -357,14 +373,15 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 | 只改应用，选择 `auto` | 指纹不变，`hit=true`，直接还原链接包 |
 | 应用和内核补丁一起改，选择 `auto` | 指纹改变，`hit=false`，还原基线 |
 | 应用变更，模拟匹配的链接包已过期，独立校验记录仍在 | 跳过过期文件，`hit=false`，还原基线 |
+| 链接包仍在，模拟所有对应的 Actions 校验记录都已失效，选择 `archive` | 不下载未经独立校验的链接包，`hit=false`，还原基线 |
 | 有可用链接包，选择 `rebuild` | 不查询链接包，`hit=false`，还原基线 |
 | 在下载后给临时链接包追加字节 | 独立校验记录与包的 SHA-256 不符，解包前报错，目标目录为空 |
 
-前四项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`cookie-channel.inc`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
+前五项都会修改平台入口和 `core/site_files.cpp`。Windows 另改 `windows/page_access.hpp`，Android 另改 `host.cpp`、`cookie-channel.inc`、`PageService.java`、`Pages.java`、`UploadSelection.java` 和应用清单。第二项还会修改 Android 的 `ci/android_page_trust.py` 或其他两端的 `ci/file_picker.py`。每次恢复后逐字节核对所有修改，重算指纹并检查实际解包内容。最后一项先通过 Actions 外层 ZIP 的传输校验，再只改内层 `kernel.zip`，以验证两次校验各自发挥作用。
 
-[版本 10 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873046078)在每个平台通过 10 项预检、75 项文件改动检查和上表五种情况。Android 单独修改 Cookie 通信代码时保留指纹，修改共享的 `core/cookie_store.inc` 会使三端指纹失效。只改应用时，Windows 取回 291 个文件，Linux 和 Android 各取回 226 个。进入重编路径时，三个平台分别验证了 36、24、24 份基线 ZIP。损坏的链接包都在解压前被拒绝。当前链接包预计在北京时间 2027-01-14 08:38 至 08:41 到期。
+[版本 10 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873046078)后，[补测](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52874453058)在每个平台通过 10 项预检、75 项文件改动检查和上表六种情况。先用同一指纹实际取回链接包，再仅在测试进程内把对应的 Actions 校验记录标记为失效。`archive` 模式跳过了未获校验的包，未查询 OCI 仓库。Android 单独修改 Cookie 通信代码时保留指纹，修改共享的 `core/cookie_store.inc` 会使三端指纹失效。只改应用时，Windows 取回 291 个文件，Linux 和 Android 各取回 226 个。进入重编路径时，三个平台分别验证了 36、24、24 份基线 ZIP。损坏的链接包都在解压前被拒绝。当前链接包预计在北京时间 2027-01-14 08:38 至 08:41 到期。[基线归档](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52755028733)预计在北京时间 2027-01-29 21:00 左右到期，之后仍需有可用的原始分片或其他已核验的备份才能恢复。
 
-[版本 9 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869858260)在每个平台通过 10 项预检、70 项文件改动检查和上表五种情况。只改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁、链接包过期和强制重编时，三端都能取回各自的 36、24、24 份基线 ZIP。三次损坏检测都在解包前停止。当时的链接包预计在北京时间 2027-01-14 06:53 至 06:56 到期，届时可从仍保留的基线重编适配代码。
+[版本 9 的三端缓存验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52869858260)在每个平台通过 10 项预检、70 项文件改动检查和当时的五种情况。只改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁、链接包过期和强制重编时，三端都能取回各自的 36、24、24 份基线 ZIP。三次损坏检测都在解包前停止。当时的链接包预计在北京时间 2027-01-14 06:53 至 06:56 到期，届时可从仍保留的基线重编适配代码。
 
 [三端下载与到期测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52864378316)覆盖三个平台共九次恢复。仅改应用时，Windows 复用了 291 个文件，Linux 和 Android 各复用 226 个。改动内核补丁时，以及指纹匹配但链接包已过期时，三端均返回 `hit=false`，分别下载并核验 36、24、24 份基线 ZIP。所有源码改动都保留了下来。此处只模拟链接包过期，校验记录和基线均取自真实 Actions 归档。
 
@@ -434,6 +451,16 @@ Android 从 `12586a6` 起还可以保留标签位置，手动释放后台网页�
 [三端恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52799157265)用 Actions 运行器上的临时 OCI 仓库验证了同一套[恢复逻辑](ci/oci/verify_backup.py)。测试先上传已复核的真实文件，随后禁止写入和查询 Actions 归档，成功恢复了三份链接包和 Windows 36 份、Linux 24 份、Android 24 份基线 ZIP。Docker Hub 私有仓库的实际登录、上传和下载仍待验证。
 
 #### 内核缓存实测
+
+`d5e25a1` 修改共享 Cookie 接口和构建脚本，三个平台都从固定基线重编适配代码。[临时仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52872647235)复核的新链接包分别为 277,512,681、168,186,159 和 185,898,596 字节。后续提交 `7890a3f` 只改变了测试、升级验证和校验记录，三端都使用原构建的链接包，跳过内核编译，重新链接应用并通过平台检查。
+
+| 平台 | 从基线重编 | 命中缓存后重链 | 本次减少 |
+| --- | ---: | ---: | ---: |
+| Windows x64 | [7 分 06 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871510361) | [2 分 23 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873213131) | 4 分 43 秒 |
+| Linux x64 | [7 分 34 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871498553) | [4 分 36 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873200235) | 2 分 58 秒 |
+| Android arm64 | [4 分 30 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52871488113) | [1 分 31 秒](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52873187574) | 2 分 59 秒 |
+
+以上六次均使用 `cache_mode=archive`，从第一个作业启动计到最后一个实际作业结束，包含中间等待和测试。每种情况只记录一次，未测 Docker Hub 的传输时间。
 
 `9136c3a` 增加 Android 证书补丁并修改共享构建脚本。当前指纹纳入 `ci/` 顶层的内核补丁，即使只在一个目标上应用，其他两端也会保守地重编适配代码。三个目标都保留了原始源码基线。[临时 HTTPS 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52857790203)验证了 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856507291)、[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856522376) 和 [Android](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52856266118) 的新链接包，分别为 277,512,670、168,186,159 和 185,898,596 字节。禁用对 Actions 归档的访问后均能从临时仓库恢复。
 
@@ -737,7 +764,7 @@ Android 从安装版本 6 起在系统选择器返回后单独读取文件。约
 
 安装版本 9 只向上传读取服务转交读权限，只向附件保存操作转交写权限。[授权管理](android/Browser.java)在等待服务接手超过 10 秒时放弃交接，服务收到请求 90 秒后也会尝试释放授权。上传仍按 30 秒超时处理。系统可能延迟调度，已经打开的流还要由读取方关闭。网页已收到的副本无法撤回。页面服务与主窗口仍共用 Android UID，临时授权生效时没有按页面隔离。
 
-复现时，在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 选 `suite=documents`，使用构建 `52867454506`，关闭 `public_sites`。[测试程序](tests/android_documents.py)通过系统选择器打开[单独安装的文档服务](ci/documents/TestDocuments.java)生成的文件。文档提供方检查本次授权从生效到释放，测试程序还核对浏览器的系统授权列表。已知长度的短文件和主动报告错误的管道都应被拒绝，原控件保留此前的文件。服务器只收到未提供长度的 16 MiB 文件和新页面重选的 65,539 字节，均逐字节相符。
+复现时，在 [Android 模拟器工作流](.github/workflows/android-ui.yml) 选 `suite=documents`，使用构建 `52871488113`，关闭 `public_sites`。[测试程序](tests/android_documents.py)通过系统选择器打开[单独安装的文档服务](ci/documents/TestDocuments.java)生成的文件。文档提供方检查本次授权从生效到释放，测试程序还核对浏览器的系统授权列表。已知长度的短文件和主动报告错误的管道都应被拒绝，原控件保留此前的文件。服务器只收到未提供长度的 16 MiB 文件和新页面重选的 65,539 字节，均逐字节相符。
 
 [Windows 运行记录](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52837880208)使用[文件锁测试](tests/upload_reads.py)锁住第三个 256 KiB 数据块中的一个字节。解锁后服务器逐字节核对了 16,777,216 字节。保持锁时，取消、切换标签和等待超时都保留原文件。读取期间切换文档后，服务端只收到新页面重新选择的 65,539 字节。最后保持文件锁并正常退出。该验证使用运行器上的 NTFS 文件，尚未覆盖网络共享和失去响应的设备驱动。
 
