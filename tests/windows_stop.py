@@ -46,6 +46,7 @@ def exercise(ui):
         page(f'Draft-{n-1}', '/draft', first)
         container, = ui.windows(main, 'Static')
         control = user.GetWindow(container, 5)
+        wait('draft painted', lambda: keyboard.painted(control, 'draft', (223, 68, 34)))
         point_at(control, 120)
         mouse(2)
         mouse(4)

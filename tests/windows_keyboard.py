@@ -94,7 +94,7 @@ class Keyboard:
         self.gdi.GetPixel.argtypes = [wt.HDC, ct.c_int, ct.c_int]
         self.gdi.GetPixel.restype = wt.DWORD
 
-    def painted(self, control, name):
+    def painted(self, control, name, expected=None):
         # An animation callback can run before the compositor presents a new
         # document. Sample a single known point of the browser child itself.
         if not control or not self.user.IsWindowVisible(control):
@@ -107,7 +107,7 @@ class Keyboard:
         finally:
             self.user.ReleaseDC(control, dc)
         rgb = tuple((pixel >> shift) & 255 for shift in (0, 8, 16))
-        if pixel == 0xffffffff or any(abs(a-b) > 7 for a,b in zip(rgb, colors[name])):
+        if pixel == 0xffffffff or any(abs(a-b) > 7 for a,b in zip(rgb, expected or colors[name])):
             return False
         print('Win32 editor painted', name, rgb, flush=True)
         return True
