@@ -474,20 +474,20 @@ final class Pages {
         }
     }
     LeavePlan planLeave(boolean all) { return new LeavePlan(all); }
-    // Snapshot the individual generations and addresses shown to the user.
-    // A page can change while the confirmation dialog is open.
+    // A background document can reload at the same address while the
+    // confirmation dialog is open. Recheck each tab independently.
     final class SleepPlan {
         private final Tab keep=selected;
-        private final Map<Tab,String> targets=new LinkedHashMap<>();
+        private final Map<Tab,Long> targets=new LinkedHashMap<>();
         SleepPlan() {
             if (keep!=null && keep.ready)
-                for (Tab tab:tabs) if (tab.canSleep()) targets.put(tab,tab.url);
+                for (Tab tab:tabs) if (tab.canSleep()) targets.put(tab,tab.navigationRevision);
         }
         int count() { return targets.size(); }
         int apply() {
             if (selected!=keep || keep==null || !keep.ready) return 0;
             int count=0;
-            for (Tab tab:tabs) if (tab.canSleep() && tab.url.equals(targets.get(tab))) {
+            for (Tab tab:tabs) if (tab.canSleep() && Long.valueOf(tab.navigationRevision).equals(targets.get(tab))) {
                 tab.sleepPage();
                 ++count;
             }

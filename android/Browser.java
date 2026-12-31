@@ -425,7 +425,8 @@ public final class Browser extends Activity {
             .setNegativeButton("取消",null)
             .setPositiveButton("休眠",(d,k)->{
                 int count=plan.apply();
-                notice(count==0?"没有可休眠的后台网页":"已休眠 "+count+" 个后台标签");
+                if (count==0) notice("后台标签状态已变化，请重新确认");
+                else notice("已休眠 "+count+" 个后台标签"+(count<plan.count()?"，已跳过状态变化的标签":""));
             }).show();
     }
     private void prepareSwitch() {
