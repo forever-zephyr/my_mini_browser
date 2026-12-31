@@ -353,18 +353,35 @@ class Page(BaseHTTPRequestHandler):
             body = '''<!doctype html><meta charset=utf-8><title>Form-ready</title>
               <form action="/submit"><input name="q" id="field" autocomplete="off"
               style="position:fixed;left:5vw;top:20vh;width:90vw;height:55vh"></form>
+              <input id="second" autocomplete="off" value="a🚀b">
               <script>
                 const field=document.getElementById('field');
+                const other=document.getElementById('second');
                 let shortcuts=0, arrows=0;
                 function report() {
-                  if (!field.value) return;
+                  if (!field.value || document.activeElement!==field) return;
                   document.title=['Sel',field.value.replaceAll('🚀','R'),field.selectionStart,
                     field.selectionEnd,shortcuts,arrows].join('-')+'-end';
                 }
                 field.onfocus=()=>document.title='Field-focused';
                 field.onkeydown=e=>{
+                  if (field.value==='测试42' && e.keyCode===36) {
+                    e.preventDefault();
+                    other.setSelectionRange(1,3);
+                    other.focus();
+                    document.title='Second-'+other.selectionStart+'-'+other.selectionEnd+'-end';
+                    return;
+                  }
                   if(e.ctrlKey && e.keyCode===65 && ++shortcuts===2) e.preventDefault();
                   if(e.shiftKey && [37,39].includes(e.keyCode)) ++arrows;
+                };
+                other.oninput=()=>document.title='Second-'+other.value+'-end';
+                other.onkeydown=e=>{
+                  if(e.keyCode===35) {
+                    e.preventDefault();
+                    field.focus();
+                    report();
+                  }
                 };
                 field.onkeyup=field.oninput=document.onselectionchange=report;
               </script>'''.encode()
@@ -1263,6 +1280,18 @@ def selection_edits():
     key('确认', '测试43-4-4-2-2')
     key('退格', '测试4-3-3-2-2')
     key('追加', '测试42-4-4-2-2')
+    # Both fields request the same keyboard type. A new connection must start
+    # with the second field's own range, then restore the first field's caret.
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_HOME')
+    find('Second-1-3-end', 20)
+    find('初始-1-3-end', 20, ime=True)
+    tap(find('测试键替换', 20, ime=True))
+    find('Second-aXb-end', 20)
+    ime_ranges(2, 2)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_MOVE_END')
+    check('restored first field', '测试42-4-4-2-2')
+    find('初始-4-4-end', 20, ime=True)
+    print('Android IME selection restored across same-type fields', flush=True)
 
 
 def chinese_input(server, selection=False):
