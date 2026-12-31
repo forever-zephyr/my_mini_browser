@@ -171,7 +171,9 @@ class Keyboard:
 
     def press(self, target, key, ctrl=False, shift=False):
         keys = ([17] if ctrl else []) + ([16] if shift else []) + [ord(key) if isinstance(key, str) else key]
-        sequence = [Input(1, Payload(key=Key(vk, 0, flags)))
+        # The dedicated navigation block sends E0-prefixed scan codes.
+        extended = {33, 34, 35, 36, 37, 38, 39, 40, 45, 46}
+        sequence = [Input(1, Payload(key=Key(vk, 0, flags | int(vk in extended))))
                     for flags, order in ((0, keys), (2, reversed(keys))) for vk in order]
         self.send(target, sequence)
         label = {8: 'Backspace', 9: 'Tab', 13: 'Enter'}.get(key, str(key))

@@ -1,4 +1,4 @@
-"""Carry the Win32 message queue's modifier state into Blink key events."""
+"""Carry Win32 physical keys, named keys and modifier state into Blink."""
 from key_modifiers import apply_modifiers
 
 
@@ -12,14 +12,17 @@ def prepare_keyboard(root):
     marker = b"const WCHAR* kClassWndName = mbu16(\"mbWebWindowClass\");"
     if src.count(marker) != 1:
         raise ValueError("Review the Win32 key handler namespace")
-    src = src.replace(marker, b"""
-static unsigned mmbCaptureKeyState(unsigned flags)
+    src = b'#include "ui/events/keycodes/dom/keycode_converter.h"\n' + src.replace(marker, b"""
+static unsigned mmbCaptureKeyState(unsigned flags, LPARAM message)
 {
     int state = 0;
     if (::GetKeyState(VK_CONTROL) & 0x8000) state |= blink::WebInputEvent::kControlKey;
     if (::GetKeyState(VK_SHIFT) & 0x8000) state |= blink::WebInputEvent::kShiftKey;
     if (::GetKeyState(VK_MENU) & 0x8000) state |= blink::WebInputEvent::kAltKey;
-    return flags | (1u << 31) | (static_cast<unsigned>(state) << 16);
+    // The private high word carries modifiers (16..18), scan code
+    // (20..27) and the snapshot marker. MB_EXTENDED stays in the low word.
+    return flags | (1u << 31) | (static_cast<unsigned>(state) << 16)
+        | ((static_cast<unsigned>(HIWORD(message)) & 0xffu) << 20);
 }
 
 """ + marker)
@@ -27,5 +30,53 @@ static unsigned mmbCaptureKeyState(unsigned flags)
         send = b"mbFireKey"+name+b"EventImpl(getWebviewHandle(), "+code+b", flags,"
         if src.count(send) != 1:
             raise ValueError("Review Win32 key message dispatch")
-        src = src.replace(send, send.replace(b", flags,", b", mmbCaptureKeyState(flags),"))
-    view.write_bytes(apply_modifiers(src))
+        src = src.replace(send, send.replace(b", flags,", b", mmbCaptureKeyState(flags, lParam),"))
+    src = apply_modifiers(src)
+    marker = b"static void mmbApplyKeyState("
+    call = b"    mmbApplyKeyState(keyEvent, flags);"
+    if src.count(marker) != 1 or src.count(call) != 3:
+        raise ValueError("Review Win32 key identity dispatch")
+    src = src.replace(marker, b"""
+static void mmbApplyWinKey(blink::WebKeyboardEvent& event, unsigned flags)
+{
+    // Preserve WM_CHAR / IME text and programmatic events. A virtual key
+    // is not a Unicode scalar or USB usage. Keep the physical code separate
+    // from the logical key (e.g. numeric keypad Enter versus main Enter).
+    if (!(flags & (1u << 31)) || !event.windows_key_code) return;
+    const int scan = (flags >> 20) & 0xff;
+    if (scan) {
+        const auto code = ::ui::KeycodeConverter::NativeKeycodeToDomCode(
+            scan | ((flags & MB_EXTENDED) ? 0xe000 : 0));
+        if (code != ::ui::DomCode::NONE) event.dom_code = static_cast<int>(code);
+    }
+    using Key = ::ui::DomKey;
+    const int vk = event.windows_key_code;
+    if (vk >= VK_F1 && vk <= VK_F24) {
+        static_assert(Key::F24 - Key::F1 == VK_F24 - VK_F1);
+        event.dom_key = Key::F1 + (vk - VK_F1);
+        return;
+    }
+    switch (vk) {
+    case VK_BACK: event.dom_key = Key::BACKSPACE; break;
+    case VK_TAB: event.dom_key = Key::TAB; break;
+    case VK_RETURN: event.dom_key = Key::ENTER; break;
+    case VK_ESCAPE: event.dom_key = Key::ESCAPE; break;
+    case VK_INSERT: event.dom_key = Key::INSERT; break;
+    case VK_DELETE: event.dom_key = Key::DEL; break;
+    case VK_HOME: event.dom_key = Key::HOME; break;
+    case VK_END: event.dom_key = Key::END; break;
+    case VK_PRIOR: event.dom_key = Key::PAGE_UP; break;
+    case VK_NEXT: event.dom_key = Key::PAGE_DOWN; break;
+    case VK_LEFT: event.dom_key = Key::ARROW_LEFT; break;
+    case VK_RIGHT: event.dom_key = Key::ARROW_RIGHT; break;
+    case VK_UP: event.dom_key = Key::ARROW_UP; break;
+    case VK_DOWN: event.dom_key = Key::ARROW_DOWN; break;
+    case VK_SHIFT: event.dom_key = Key::SHIFT; break;
+    case VK_CONTROL: event.dom_key = Key::CONTROL; break;
+    case VK_MENU: event.dom_key = Key::ALT; break;
+    case VK_CAPITAL: event.dom_key = Key::CAPS_LOCK; break;
+    }
+}
+
+""" + marker)
+    view.write_bytes(src.replace(call, call + b"\n    mmbApplyWinKey(keyEvent, flags);"))
