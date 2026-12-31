@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.minibrowser.mmb.dev" android:versionCode="23" android:versionName="0.1.0-dev">
+    package="org.minibrowser.mmb.dev" android:versionCode="24" android:versionName="0.1.0-dev">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:label="Mini Browser Dev" android:allowBackup="false" android:extractNativeLibs="false"
@@ -12,6 +12,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
         <service android:name=".Browser$DocumentAccess" android:exported="false" android:stopWithTask="true"/>
+        <service android:name=".Browser$SettingsAccess" android:exported="false" android:stopWithTask="true"/>
         <service android:name=".Browser$UploadAccess" android:exported="false" android:stopWithTask="true"/>
         <activity android:name=".Browser" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">

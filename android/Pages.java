@@ -629,13 +629,13 @@ final class Pages {
         DocumentRead(Selection selection,Browser.DocumentGrant access) { request=selection; grant=access; }
         void start() {
             ui.postDelayed(reveal,300);
-            ui.postDelayed(timeout,30000);
+            ui.postDelayed(timeout,DocumentInput.TIMEOUT_MS);
             reader.execute(()->{
                 try {
                     ParcelFileDescriptor file=packet.read(context.getContentResolver(),grant.documents,request.multiple);
                     ui.post(()->complete(file));
                 } catch (Exception e) {
-                    if (!packet.signal.isCanceled())
+                    if (!packet.input.signal.isCanceled())
                         android.util.Log.w("MiniBrowser","Upload document read failed: "+e.getClass().getSimpleName());
                     ui.post(()->complete(null));
                 }
@@ -650,12 +650,12 @@ final class Pages {
         }
         void stop(boolean answer) {
             detach();
-            packet.signal.cancel();
+            packet.input.signal.cancel();
             if (answer) request.finish(null);
         }
         void complete(ParcelFileDescriptor file) {
             readerBusy=false;
-            if (SystemClock.elapsedRealtime()>=packet.deadline) timeout.run();
+            if (SystemClock.elapsedRealtime()>=packet.input.deadline) timeout.run();
             if (reading!=this) {
                 if (file!=null) try { file.close(); } catch (IOException ignored) {}
                 return;

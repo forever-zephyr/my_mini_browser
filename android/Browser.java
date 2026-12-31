@@ -88,6 +88,8 @@ public final class Browser extends Activity {
     private static final int INK=0xff183637, TEAL=0xff00766b, PAPER=0xfff1f6f5;
     private static final int IMPORT=71, EXPORT=72, DOWNLOAD=73, DAV_CA=74, PICK_FILES=75;
     private DavForm dav;
+    private SettingsRead importing;
+    private AlertDialog importDialog;
     private AlertDialog downloadDialog,leaveDialog,formDialog,uploadDialog;
     private final String brand="Mini Browser  "+new String(version(),UTF_8);
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -301,6 +303,8 @@ public final class Browser extends Activity {
     }
     @Override protected void onStart() { super.onStart(); pages.setVisible(true); }
     @Override protected void onStop() {
+        cancelImport();
+        if (dav!=null) dav.cancelRead();
         // A paused Activity may still be visible in a split screen.
         if (!isChangingConfigurations()) pages.setVisible(false);
         super.onStop();
@@ -317,6 +321,7 @@ public final class Browser extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        cancelImport();
         if (dav!=null) dav.dialog.dismiss();
         if (downloadDialog!=null) downloadDialog.dismiss();
         if (leaveDialog!=null) leaveDialog.dismiss();
@@ -1240,7 +1245,8 @@ public final class Browser extends Activity {
             }
             pending=UUID.randomUUID().toString();
             DocumentAccess.waiting.put(pending,this);
-            Intent work=new Intent(this,op==PICK_FILES?UploadAccess.class:DocumentAccess.class).putExtra("id",pending)
+            Class<?> service=op==PICK_FILES?UploadAccess.class:writing?DocumentAccess.class:SettingsAccess.class;
+            Intent work=new Intent(this,service).putExtra("id",pending)
                 .addFlags(writing?Intent.FLAG_GRANT_WRITE_URI_PERMISSION:Intent.FLAG_GRANT_READ_URI_PERMISSION);
             work.setClipData(documents);
             main.postDelayed(abort,10000);
@@ -1276,9 +1282,10 @@ public final class Browser extends Activity {
     // The system ties the narrower grant to a specific service start.
     // Keep the start only until its operation ends. Never replay an old
     // selection after process loss, even if Android redelivers its intent.
-    // Upload reads and the host file queue run independently. They need
-    // independent start IDs so a pending save cannot retain an upload URI.
+    // Independent workers need separate start IDs so a pending save
+    // cannot retain access to a finished upload, profile or certificate.
     public static final class UploadAccess extends DocumentAccess {}
+    public static final class SettingsAccess extends DocumentAccess {}
     public static class DocumentAccess extends Service {
         private static final Map<String,DocumentPicker> waiting=new HashMap<>();
         private static final Map<String,DocumentGrant> ready=new HashMap<>();
@@ -1311,6 +1318,89 @@ public final class Browser extends Activity {
             super.onDestroy();
         }
     }
+    // A slow provider must not hold the serial profile/WebDAV executor.
+    // Keep at most one worker even if a provider ignores cancellation.
+    // Only the main looper changes busy, the callback and the URI grant.
+    private static final class SettingsRead {
+        interface Result { void accept(byte[] profile,DavCertificate ca,boolean timedOut); }
+        private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+        private static final Handler main=new Handler(Looper.getMainLooper());
+        static boolean busy;
+        private final DocumentInput input=new DocumentInput();
+        private final DocumentGrant grant;
+        private Result callback;
+        private final Runnable timeout=this::expire;
+
+        SettingsRead(ContentResolver resolver,DocumentGrant grant,boolean certificate,Result result) {
+            this.grant=grant;
+            callback=result;
+            busy=true;
+            main.postDelayed(timeout,DocumentInput.TIMEOUT_MS);
+            worker.execute(()->{
+                try {
+                    byte[] bytes=input.read(resolver,grant.first(),certificate?65536:262144);
+                    DavCertificate ca=certificate?DavCertificate.read(new ByteArrayInputStream(bytes)):null;
+                    main.post(()->complete(certificate?null:bytes,ca));
+                } catch (Exception e) {
+                    main.post(()->complete(null,null));
+                }
+            });
+        }
+        private Result detach() {
+            main.removeCallbacks(timeout);
+            grant.close();
+            Result result=callback;
+            callback=null;  // Never retain a dismissed form while waiting for a provider.
+            return result;
+        }
+        void cancel() {
+            if (callback==null) return;
+            detach();
+            input.signal.cancel();
+        }
+        private void expire() {
+            Result result=callback;
+            if (result==null) return;
+            cancel();
+            result.accept(null,null,true);
+        }
+        private void complete(byte[] profile,DavCertificate ca) {
+            busy=false;
+            if (callback==null) return;
+            if (SystemClock.elapsedRealtime()>=input.deadline) { expire(); return; }
+            detach().accept(profile,ca,false);
+        }
+    }
+    private boolean canReadSettings(DocumentGrant grant) {
+        if (!isFinishing() && !isDestroyed() && !SettingsRead.busy) return true;
+        grant.close();
+        if (SettingsRead.busy) notice("上次配置或证书读取尚未结束，请稍后重试");
+        return false;
+    }
+    private void cancelImport() {
+        if (importing==null) return;
+        importing.cancel();
+        importing=null;
+        importDialog.dismiss();
+        importDialog=null;
+    }
+    private void importProfile(DocumentGrant grant) {
+        if (!canReadSettings(grant)) return;
+        importDialog=new AlertDialog.Builder(this).setTitle("正在读取配置")
+            .setMessage("读取完成后将替换本机配置。超过 30 秒会自动取消。")
+            .setNegativeButton("取消读取",(d,i)->cancelImport())
+            .setOnCancelListener(d->cancelImport()).show();
+        importing=new SettingsRead(getApplicationContext().getContentResolver(),grant,false,(bytes,ca,timedOut)->{
+            boolean accept=importDialog.isShowing() && !isFinishing() && !isDestroyed();
+            importing=null;
+            importDialog.dismiss();
+            importDialog=null;
+            if (!accept) return;
+            if (timedOut) notice("读取配置超时，已保留原配置");
+            else if (bytes==null) notice("无法完整读取配置，已保留原配置");
+            else update(1,bytes,null,null);
+        });
+    }
     private void sync(int op) {
         if (!attached) { notice("内核正在启动"); return; }
         if (dav==null) dav=new DavForm(op);
@@ -1323,6 +1413,7 @@ public final class Browser extends Activity {
         final Button choose,submit;
         AlertDialog preview;
         DavCertificate selected;
+        SettingsRead reading;
         boolean picking;
 
         DavForm(int op) {
@@ -1347,6 +1438,7 @@ public final class Browser extends Activity {
                            selected==null?null:selected.pem);
                 }).create();
             dialog.setOnDismissListener(d->{
+                cancelRead();
                 pass.getText().clear();
                 if(preview!=null) preview.dismiss();
                 selected=null;
@@ -1356,6 +1448,7 @@ public final class Browser extends Activity {
             choose=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
             submit=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             choose.setOnClickListener(v->{
+                if(reading!=null) { cancelRead(); return; }
                 if(selected!=null) { select(null); return; }
                 Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
@@ -1376,18 +1469,24 @@ public final class Browser extends Activity {
         void picked(DocumentGrant grant) {
             if(!picking) { if (grant!=null) grant.close(); return; }
             picking=false;
-            if(grant==null) return;
-            choose.setEnabled(false); submit.setEnabled(false);
+            if(grant==null || !canReadSettings(grant)) return;
+            choose.setText("取消读取"); submit.setEnabled(false);
             source.setText("正在读取证书…");
-            files.execute(()->{
-                try(grant) {
-                    DavCertificate ca;
-                    try(InputStream input=getContentResolver().openInputStream(grant.first())) {
-                        ca=DavCertificate.read(input);
-                    }
-                    ui.post(()->confirmCertificate(ca));
-                } catch(Exception e) { ui.post(()->confirmCertificate(null)); }
+            reading=new SettingsRead(getApplicationContext().getContentResolver(),grant,true,(bytes,ca,timedOut)->{
+                reading=null;
+                if (timedOut) {
+                    select(null);
+                    submit.setEnabled(true);
+                    notice("读取证书超时，请重新选择");
+                } else confirmCertificate(ca);
             });
+        }
+        void cancelRead() {
+            if (reading==null) return;
+            reading.cancel();
+            reading=null;
+            select(null);
+            submit.setEnabled(true);
         }
         void confirmCertificate(DavCertificate ca) {
             if(isDestroyed() || isFinishing() || dav!=this || !dialog.isShowing()) return;
@@ -1503,30 +1602,17 @@ public final class Browser extends Activity {
             return;
         }
         if (grant==null) return;
-        if (op!=IMPORT && op!=EXPORT) { grant.close(); return; }
+        if (op==IMPORT) { importProfile(grant); return; }
+        if (op!=EXPORT) { grant.close(); return; }
         files.execute(()->{
             ContentResolver resolver=getContentResolver();
             try(grant) {
-                Uri uri=grant.first();
-                if (op==IMPORT) {
-                    ByteArrayOutputStream buf=new ByteArrayOutputStream();
-                    try(InputStream in=resolver.openInputStream(uri)) {
-                        if (in==null) throw new IOException();
-                        byte[] block=new byte[8192];
-                        for(int n;(n=in.read(block))!=-1;) {
-                            if (n==0 || buf.size()+n>262144) throw new IOException();
-                            buf.write(block,0,n);
-                        }
-                    }
-                    apply(1,settings(dir,1,buf.toByteArray(),null,null,null));
-                } else {
-                    byte[] profile=settings(dir,0,null,null,null,null);
-                    try(OutputStream out=resolver.openOutputStream(uri,"wt")) {
-                        if (out==null) throw new IOException();
-                        out.write(profile);
-                    }
-                    ui.post(()->{ if(!isDestroyed()) notice("已导出配置"); });
+                byte[] profile=settings(dir,0,null,null,null,null);
+                try(OutputStream out=resolver.openOutputStream(grant.first(),"wt")) {
+                    if (out==null) throw new IOException();
+                    out.write(profile);
                 }
+                ui.post(()->{ if(!isDestroyed()) notice("已导出配置"); });
             } catch(Exception e) { report(e); }
         });
     }
