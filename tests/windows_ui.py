@@ -578,11 +578,13 @@ if sys.argv[2:] == ['keyboard']:
     sys.exit(0)
 
 
-if sys.argv[2:] in (['formhistory'], ['uploads'], ['picker']):
+if sys.argv[2:] in (['formhistory'], ['frameforms'], ['uploads'], ['picker']):
     if sys.argv[2] == 'picker':
         from file_picker import exercise, fixtures, oversize
     elif sys.argv[2] == 'uploads':
         from uploads import exercise
+    elif sys.argv[2] == 'frameforms':
+        from frame_forms import exercise
     else:
         from form_history import exercise
     from windows_startup import running

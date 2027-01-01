@@ -14,7 +14,7 @@ on:
         type: choice
         description: Browsing, public TodoMVC, WebSocket, forms, storage or preferences. Storage-long, storage-burst, accounts, embeds, contention, closeguard, navguard, picker, diskfull, visibility, links, stop and keyboard require Windows.
         default: standard
-        options: [standard, todomvc, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, uploads, picker, diskfull, visibility, links, stop, keyboard]
+        options: [standard, todomvc, websocket, storage, storage-long, storage-burst, accounts, partitions, embeds, limits, preferences, cookiecontext, samesite, cookiehistory, contention, closeguard, navguard, formhistory, frameforms, uploads, picker, diskfull, visibility, links, stop, keyboard]
 permissions:
   actions: read
   contents: read
@@ -108,6 +108,9 @@ jobs:
       - name: Keep the first receipt when a form result script requests a reload
         if: matrix.suite == 'formhistory'
         run: python3 tests/form_history.py ./mmb
+      - name: Keep the original embedded receipt when no user can answer
+        if: matrix.suite == 'frameforms'
+        run: python3 tests/frame_forms.py ./mmb
       - name: Check binary File and multipart uploads through a real HTTP receiver
         if: matrix.suite == 'uploads'
         run: python3 tests/uploads.py ./mmb
@@ -223,6 +226,9 @@ jobs:
       - name: Verify cancellation and explicit form resubmission during reload and history traversal
         if: inputs.suite == 'formhistory'
         run: python tests/windows_ui.py MyMiniBrowser.exe formhistory
+      - name: Verify cancellation, replay and frame removal on an embedded receipt
+        if: inputs.suite == 'frameforms'
+        run: python tests/windows_ui.py MyMiniBrowser.exe frameforms
       - name: Check binary File, multipart upload and native replay decisions
         if: inputs.suite == 'uploads'
         run: python tests/windows_ui.py MyMiniBrowser.exe uploads

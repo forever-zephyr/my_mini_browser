@@ -1593,6 +1593,8 @@ def file_picker_check():
 def form_history_check():
     if os.environ['MMB_UI_SUITE'] == 'uploads':
         from uploads import exercise
+    elif os.environ['MMB_UI_SUITE'] == 'frameforms':
+        from frame_forms import exercise
     else:
         from form_history import exercise
     first = processes()
@@ -3053,7 +3055,7 @@ try:
             android_documents.exercise(sys.modules[__name__])
             server.shutdown()
             sys.exit(0)
-        if os.getenv('MMB_UI_SUITE') in ('formhistory', 'uploads'):
+        if os.getenv('MMB_UI_SUITE') in ('formhistory', 'frameforms', 'uploads'):
             form_history_check()
             server.shutdown()
             sys.exit(0)
