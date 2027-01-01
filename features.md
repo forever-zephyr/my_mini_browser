@@ -106,6 +106,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 - **Android 界面 · in progress**　原生 Activity、JNI、导航、键盘、文件导入导出和同步已接入。开发 APK 已签名，待系统界面和设备验收。
 
 ## 计划功能
+- **Android 页面生命周期诊断 · implemented**　每次页面服务启动使用一份独立的 64 字节共享记录，宿主只读取页面 PID、最后成功阶段、显式失败阶段和正常退出标志，不记录网址或页面数据。`android/host.cpp` 覆盖证书、网站数据通道、内核、视图、消息循环和完整销毁阶段；`android/Pages.java` 只在自动重试日志、启动超时及异常退出提示中读取结果，正常关闭、休眠和主动释放不显示误报。纯 C++ 状态机、JNI 契约、native 入口前退出、就绪后强制退出、八次冷启动、生命周期和第四页反复启动均已通过 GitHub Actions。该探针为偶发退出提供阶段证据；网络与临时目录进一步代理化后再评估 `isolatedProcess`。
 - **浏览体验 · in progress**　Android 14 模拟器曾在旋转和后台恢复后关闭标签时退出。已修正两个线程同时更新视图销毁计数以及合成器解除双向引用时的竞争，原崩溃调用栈仍待确认。需要继续测量长期占用，并验证真机输入法、系统文档选择和 WebDAV 交互。
 - **发布准备 · in progress**　复核依赖版本和再分发许可，验证页面进程权限边界、真机稳定性、内存及安装体积。完成前仅供开发验证。
 - **分发 · in progress**　Linux 提供纯静态可执行文件，检查动态依赖。可由 UPX 处理的可执行文件超过 20 MiB 时压缩并再次测试。单独核对 Windows 系统 DLL 和 Android 平台依赖。
@@ -122,6 +123,7 @@ implemented 表示该项的指定验证已通过。in progress 表示尚缺验�
 3. **稳定分发**　核对各平台最终链接的依赖、许可和对应源码，用长期保管的密钥签署连续两个版本，在真机验证覆盖安装和配置保留。当前 Actions 下载有有效期，Android 按次签名的开发包不能直接覆盖其他签名的安装。
 
 ## 变更记录
+- 2027-01-01　Android 页面生命周期探针记录页面 PID、最后成功阶段、显式失败阶段和正常退出标志。[宿主与 ARM64 组件](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53103458050)、[APK 重链](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53103655568)和[三端指纹预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104518347)通过；模拟器验证了[启动失败与自动重试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104445784)、[就绪页恢复](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104460690)、[生命周期](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104475820)、[八次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104486165)和[第四页四次启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104505945)。
 - 2027-01-01　首次网络导航不再单独改写初始空文档来源，由 Blink 在提交时统一分配来源与代理集群。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53096934751)、[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53097616230)和 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53099073007)通过同站、跨站嵌入框架的 POST 取消、精确重发及框架移除后旧确认失效检查。Windows 的 23 个边界对象保持原编号，新单元固定为 `boundary-22`。
 - 2027-01-01　[三端实际下载](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53006100139)每端通过 15 项预检、125 项文件改动和 9 种下载情形。[临时 OCI 仓库](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53073414414)通过 36 项检查，同一内核改动缺少记录时只取基线，有匹配记录时只取对应的链接包。发布已跳过。
 - 2027-01-01　[Android 版本 25](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53006325477)在取消导出后允许导入，迟到的写端收到 0 字节，重试成功。通过[两条覆盖安装路径](README.md#android-覆盖安装与数据保留)、[八项基础回归](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53004528948)、[八次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53005182162)及[三端开发包复核](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53006050925)。

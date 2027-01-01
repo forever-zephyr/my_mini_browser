@@ -2207,6 +2207,16 @@ Android 14 模拟器通过了[版本 1 升到 4](https://github.com/forever-zeph
 
 `android/host.cpp` 在页面服务的独立线程运行 MiniBlink。关闭标签时解除服务绑定，旧服务的回调不会投递给重新打开的页面。Activity 重建不保留旧的 Java 界面引用。浏览器和 C++ 依赖静态链接进 `libmmb.so`，Android 平台通过 JNI 加载它。仅允许 libc、libm、libdl、liblog、libandroid、libjnigraphics 系统库。APK 和 JNI 动态库不使用 UPX。开发包使用隔离包名 `org.minibrowser.mmb.dev` 和单次 CI 临时签名，不可用作正式升级包。
 
+### Android 页面生命周期诊断
+
+每次页面服务启动前，主进程创建一份独立的 64 字节匿名共享记录。页面进程进入 JNI 后写入自己的 PID，并依次记录系统证书映射、Cookie 与本地存储通道接入、`mbInit`、网页视图创建、消息循环、视图销毁和 `mbUninit`。阶段与结束状态共用一个原子字，阶段只能前进；首次显式异常和正常退出互斥。记录不包含网址、Cookie、网页内容或配置。信号中止可能来不及写入失败阶段，但已经完成的最后阶段仍留在共享页中。
+
+首次启动失败仍只自动重试一次。自动重试把诊断写入 Logcat；连续两次启动失败、启动超时或已经就绪的页面意外退出时，错误页追加页面 PID、最后阶段和可用的失败阶段。正常关页、休眠和主动退出会关闭宿主描述符，不显示诊断。每次重试和用户重新访问都会创建新记录，旧进程不能覆盖新页面的状态。本机制只提高可定位性，页面服务仍共用应用 UID；启用 `isolatedProcess` 前还需把页面网络和临时目录进一步代理到宿主。
+
+[Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53103458050)编译了 Java、DEX、JNI 和原生宿主，并在 ARM64 运行器验证记录大小、阶段单调、失败只记一次、正常/失败互斥及损坏记录拒绝。[重链构建](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53103655568)通过 APK 对齐、签名、依赖和页面检查。[启动故障副本](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104445784)在 native 入口前先后结束四个页面进程，宿主均读到“尚未进入原生入口、最后阶段为宿主创建记录”；55 秒人工延迟的页面在 59,877 毫秒内就绪。连续两次失败停止自动重试，用户重新访问后只向新进程发送待访问地址。
+
+[恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104460690)结束已经就绪以及正在下载脚本的页面进程，界面核对实际 PID 和“运行消息循环”，保留其他页面，只有点击“重新访问”后才再次请求文档与脚本。[八次冷启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104486165)每次只请求一次保存的主页且自动重试数为零；[生命周期](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104475820)继续通过旋转、后台恢复和标签释放；[第四页启动](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104505945)使用四个新页面进程逐次加载并释放，前三页进程和原文档保持不变。[三端指纹预检](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53104518347)确认宿主探针头文件不改变内核链接指纹。以上均为 Android 14 x86_64 模拟器上的 ARM64 转译验证，不代表真机结果。
+
 [配置恢复测试](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52548430869/job/162584112105)使用 Android 系统文件选择器导出 `profile.mmb`，对比文件中的书签和 125% 缩放。只在新建的 Actions 模拟器上清除临时应用数据，确认缩放回到 100% 后，选择同一文件导入。重启进程后缩放仍为 125%，点击恢复的书签可以重新加载测试页。此测试未连接真机或远端 WebDAV 账户。
 
 [Android 宿主检查](https://github.com/forever-zephyr/my_mini_browser/actions/workflows/android-host.yml) 编译 Java、DEX、清单、JNI 和共享配置代码。完整链接另由内核工作流完成，检查依赖、16 KiB 对齐和签名。源码检查、内核运行、APK 安装和真机操作是不同的验证步骤。当前尚无真机验收结果。
