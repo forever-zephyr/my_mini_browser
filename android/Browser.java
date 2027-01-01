@@ -25,7 +25,7 @@ public final class Browser extends Activity {
     private static native byte[] version();
     static native int createPageProbe();
     static native int[] readPageProbe(int fd);
-    static native void start(byte[] cache,int trustFd,int cookies,int storage,int probe);
+    static native void start(int trustFd,int cookies,int storage,int probe);
     private static native void serveCookies(byte[] dir,int fd);
     private static native void serveStorage(byte[] dir,int fd);
     static native boolean dispatch(int kind,int x,int y,int arg,byte[] text);

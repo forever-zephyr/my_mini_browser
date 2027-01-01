@@ -30,7 +30,7 @@ def check_edit_routing(target, folder, row):
                  "android": "android/Browser.java"}[target])
     other = Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py")
     engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
-                   "android": "ci/android_page_trust.py"}[target])
+                   "android": "ci/android_shared_memory.py"}[target])
 
     edited_tag = None
     # Exercise one test tag before it exists, with a different ZIP, and

@@ -2832,6 +2832,10 @@ def stability(server, cycles):
 
 def lifecycle(server):
     pid = adb('shell', 'pidof', package)
+    page = processes()['page0']
+    allocation = adb('logcat', '-d', '--pid', page, 'MiniBrowser:I', '*:S')
+    assert re.search(r'Page shared memory allocator active count=1 size=\d+', allocation), allocation
+    print('Android page anonymous shared memory allocator verified in PID', page, flush=True)
     server.rotations = 0
     url = 'http://127.0.0.1:8765/rotate'
     visit(url)

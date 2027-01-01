@@ -89,6 +89,8 @@ def revise(root, target, units, *, android):
         from key_modifiers import apply_modifiers
         import android_page_trust
         android_page_trust.apply(patch)
+        import android_shared_memory
+        android_shared_memory.apply(patch)
         import android_teardown
         android_teardown.apply(patch)
         # The Android view can change size as the address keyboard opens

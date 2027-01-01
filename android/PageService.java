@@ -4,7 +4,6 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.*;
 import java.io.IOException;
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 // Only the app can bind. Each manifest slot lives in a separate process,
 // with one native event loop and no reference to an Activity.
@@ -102,8 +101,7 @@ public class PageService extends Service {
                      ParcelFileDescriptor cookies=data.getParcelable("cookies");
                      ParcelFileDescriptor storage=data.getParcelable("storage")) {
                     if (probe==null || trust==null || cookies==null || storage==null) return;
-                    Browser.start(getCacheDir().getAbsolutePath().getBytes(UTF_8),
-                                  trust.getFd(),cookies.getFd(),storage.getFd(),probe.getFd());
+                    Browser.start(trust.getFd(),cookies.getFd(),storage.getFd(),probe.getFd());
                 } catch (IOException ignored) {
                     // No renderer may outlive a failed startup or shutdown.
                 } finally { terminate(); }

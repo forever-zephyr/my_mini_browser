@@ -25,6 +25,7 @@ extern "C" void mmbPinch(mbWebView, int, int, int, bool);
 extern "C" void mmbPageVisible(mbWebView, bool);
 extern "C" int mmbTakeTabLink(char*,size_t);
 extern "C" void mmbLoadCrossSiteLink(mbWebView,const char*);
+extern "C" void mmbSetPageSharedMemoryCallbacks(int (*)(size_t), bool (*)(int), size_t (*)(int));
 extern "C" int mmbPendingDocument();
 extern "C" void mmbStopDocument(mbWebView,int,void (*)(int));
 extern "C" void mmbPageTrust(const void*,size_t);
@@ -56,6 +57,20 @@ jlong offerId=0;
 bool dirty;
 std::atomic<bool> running;
 mbWebView view{};
+
+std::atomic<unsigned> sharedMemoryAllocations;
+int allocateSharedMemory(size_t size) {
+    int fd=ASharedMemory_create("mmb-page-engine",size);
+    if (fd>=0) {
+        unsigned count=sharedMemoryAllocations.fetch_add(1,std::memory_order_relaxed)+1;
+        if (count==1)
+            __android_log_print(ANDROID_LOG_INFO,"MiniBrowser",
+                                "Page shared memory allocator active count=1 size=%zu",size);
+    }
+    return fd;
+}
+bool protectSharedMemory(int fd) { return ASharedMemory_setProt(fd,PROT_READ)==0; }
+size_t sharedMemorySize(int fd) { return ASharedMemory_getSize(fd); }
 
 
 constexpr jsize maxTrustBytes=4*1024*1024;
@@ -353,14 +368,10 @@ API void JNICALL NAME(serveStorage)(JNIEnv* env,jclass,jbyteArray folder,jint fd
     mini::sites::serveStorage(mini::fs::path(from(env,folder)),fd);
 } catch (const std::exception& ex) { fail(env,ex); }
 
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray cache, jint trustFd, jint cookies,
-                             jint storage, jint probeFd) {
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jint trustFd, jint cookies, jint storage, jint probeFd) {
     PageProbe probe;
     try {
         probe.open(probeFd);
-        auto temp = from(env, cache);
-        if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
-            throw std::runtime_error("Application cache unavailable");
         // The service runs exactly one engine and exits when this function returns.
         // Keep both mappings alive through teardown, including outstanding curl handles.
         probe.attempting(mini::page_probe::Phase::trust_mapped);
@@ -376,6 +387,7 @@ API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray cache, jint trustFd
         mmbWatchStorage(mini::sites::changed);
         probe.reached(mini::page_probe::Phase::channels_attached);
         probe.attempting(mini::page_probe::Phase::engine_initialized);
+        mmbSetPageSharedMemoryCallbacks(allocateSharedMemory,protectSharedMemory,sharedMemorySize);
         mbInit(nullptr);
         probe.reached(mini::page_probe::Phase::engine_initialized);
         probe.attempting(mini::page_probe::Phase::web_view_created);

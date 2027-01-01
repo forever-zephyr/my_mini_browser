@@ -168,7 +168,7 @@ def verify(target):
                 edits.append(Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py"))
                 if scenario in ("engine", "reverted"):
                     engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
-                                   "android": "ci/android_page_trust.py"}[target])
+                                   "android": "ci/android_shared_memory.py"}[target])
                     saved = engine.read_bytes()
                     edits.append(engine)
                 expected = {}
