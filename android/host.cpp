@@ -5,6 +5,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include "page-frame.hpp"
+#include "page_probe.hpp"
 #include "../core/navigation.hpp"
 #include "../core/picked_files.hpp"
 #include "../core/site_updates.hpp"
@@ -58,6 +59,34 @@ mbWebView view{};
 
 
 constexpr jsize maxTrustBytes=4*1024*1024;
+class PageProbe {
+    mini::page_probe::Record* record_{};
+    mini::page_probe::Phase attempted_=mini::page_probe::Phase::native_entered;
+public:
+    ~PageProbe() {
+        if (record_) munmap(record_,sizeof(*record_));
+    }
+    void open(int fd) {
+        if (fd<0 || ASharedMemory_getSize(fd)!=sizeof(*record_))
+            throw std::runtime_error("Missing page lifecycle probe");
+        void* shared=mmap(nullptr,sizeof(*record_),PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+        if (shared==MAP_FAILED) throw std::runtime_error("Cannot map page lifecycle probe");
+        record_=static_cast<mini::page_probe::Record*>(shared);
+        if (!mini::page_probe::set_pid(record_,static_cast<std::uint32_t>(getpid())) ||
+            !mini::page_probe::advance(record_,mini::page_probe::Phase::native_entered))
+            throw std::runtime_error("Invalid page lifecycle probe");
+    }
+    void attempting(mini::page_probe::Phase phase) { attempted_=phase; }
+    void reached(mini::page_probe::Phase phase) {
+        if (!mini::page_probe::advance(record_,phase))
+            throw std::runtime_error("Cannot update page lifecycle probe");
+    }
+    void failed() { if (record_) mini::page_probe::fail(record_,attempted_); }
+    void clean() {
+        if (!mini::page_probe::finish(record_))
+            throw std::runtime_error("Cannot complete page lifecycle probe");
+    }
+};
 std::string from(JNIEnv* env, jbyteArray bytes, jsize limit=mini::max_profile_size) {
     if (!bytes) return {};
     jsize n = env->GetArrayLength(bytes);
@@ -293,6 +322,29 @@ extern "C" void mmbKeyboardMode(mbWebView,int mode,int node,int start,int end,in
 API jbyteArray JNICALL NAME(version)(JNIEnv* env, jclass) {
     return bytes(env, mini::version);
 }
+API jint JNICALL NAME(createPageProbe)(JNIEnv*,jclass) {
+    int fd=ASharedMemory_create("mmb-page-probe",sizeof(mini::page_probe::Record));
+    if (fd<0) return -1;
+    void* shared=mmap(nullptr,sizeof(mini::page_probe::Record),PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+    if (shared==MAP_FAILED) { close(fd); return -1; }
+    mini::page_probe::initialize(static_cast<mini::page_probe::Record*>(shared));
+    munmap(shared,sizeof(mini::page_probe::Record));
+    return fd;
+}
+API jintArray JNICALL NAME(readPageProbe)(JNIEnv* env,jclass,jint fd) {
+    if (fd<0 || ASharedMemory_getSize(fd)!=sizeof(mini::page_probe::Record)) return nullptr;
+    void* shared=mmap(nullptr,sizeof(mini::page_probe::Record),PROT_READ,MAP_SHARED,fd,0);
+    if (shared==MAP_FAILED) return nullptr;
+    mini::page_probe::Snapshot snapshot;
+    const bool valid=mini::page_probe::read(static_cast<mini::page_probe::Record*>(shared),snapshot);
+    munmap(shared,sizeof(mini::page_probe::Record));
+    if (!valid) return nullptr;
+    const jint values[]={static_cast<jint>(snapshot.pid),static_cast<jint>(mini::page_probe::number(snapshot.phase)),
+                         static_cast<jint>(mini::page_probe::number(snapshot.failure)),snapshot.clean?1:0};
+    auto result=env->NewIntArray(4);
+    if (result) env->SetIntArrayRegion(result,0,4,values);
+    return result;
+}
 API void JNICALL NAME(serveCookies)(JNIEnv* env,jclass,jbyteArray folder,jint fd) try {
     mini::sites::serveCookies(mini::fs::path(from(env,folder)),fd);
 } catch (const std::exception& ex) { fail(env,ex); }
@@ -301,29 +353,54 @@ API void JNICALL NAME(serveStorage)(JNIEnv* env,jclass,jbyteArray folder,jint fd
     mini::sites::serveStorage(mini::fs::path(from(env,folder)),fd);
 } catch (const std::exception& ex) { fail(env,ex); }
 
-API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray cache, jint trustFd, jint cookies, jint storage) try {
-    auto temp = from(env, cache);
-    if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
-        throw std::runtime_error("Application cache unavailable");
-    // The service runs exactly one engine and exits when this function returns.
-    // Keep the mapping alive through teardown, including outstanding curl handles.
-    size_t size=trustFd<0?0:ASharedMemory_getSize(trustFd);
-    if (!size || size>maxTrustBytes) throw std::runtime_error("Missing system roots");
-    void* roots=mmap(nullptr,size,PROT_READ,MAP_SHARED,trustFd,0);
-    if (roots==MAP_FAILED) throw std::runtime_error("Cannot map system roots");
-    mmbPageTrust(roots,size);
-    mmbCookieProfile(mini::sites::cookieChannel(cookies));
-    mmbStorageChannel(mini::sites::storageChannel(storage));
-    mmbWatchStorage(mini::sites::changed);
-    mbInit(nullptr);
-    if (!createTab()) throw std::runtime_error("Engine initialization failed");
-    running.store(true);
-    { std::lock_guard guard(metadata); dirty=true; }
-    mbRunMessageLoop();
-    running.store(false);
-    mbDestroyWebView(view);
-    mbUninit();
-} catch (const std::exception& ex) { fail(env, ex); }
+API void JNICALL NAME(start)(JNIEnv* env, jclass, jbyteArray cache, jint trustFd, jint cookies,
+                             jint storage, jint probeFd) {
+    PageProbe probe;
+    try {
+        probe.open(probeFd);
+        auto temp = from(env, cache);
+        if (temp.empty() || temp.front() != '/' || setenv("TMPDIR", temp.c_str(), 1))
+            throw std::runtime_error("Application cache unavailable");
+        // The service runs exactly one engine and exits when this function returns.
+        // Keep both mappings alive through teardown, including outstanding curl handles.
+        probe.attempting(mini::page_probe::Phase::trust_mapped);
+        size_t size=trustFd<0?0:ASharedMemory_getSize(trustFd);
+        if (!size || size>maxTrustBytes) throw std::runtime_error("Missing system roots");
+        void* roots=mmap(nullptr,size,PROT_READ,MAP_SHARED,trustFd,0);
+        if (roots==MAP_FAILED) throw std::runtime_error("Cannot map system roots");
+        mmbPageTrust(roots,size);
+        probe.reached(mini::page_probe::Phase::trust_mapped);
+        probe.attempting(mini::page_probe::Phase::channels_attached);
+        mmbCookieProfile(mini::sites::cookieChannel(cookies));
+        mmbStorageChannel(mini::sites::storageChannel(storage));
+        mmbWatchStorage(mini::sites::changed);
+        probe.reached(mini::page_probe::Phase::channels_attached);
+        probe.attempting(mini::page_probe::Phase::engine_initialized);
+        mbInit(nullptr);
+        probe.reached(mini::page_probe::Phase::engine_initialized);
+        probe.attempting(mini::page_probe::Phase::web_view_created);
+        if (!createTab()) throw std::runtime_error("Engine initialization failed");
+        probe.reached(mini::page_probe::Phase::web_view_created);
+        running.store(true);
+        { std::lock_guard guard(metadata); dirty=true; }
+        probe.attempting(mini::page_probe::Phase::message_loop_running);
+        probe.reached(mini::page_probe::Phase::message_loop_running);
+        probe.attempting(mini::page_probe::Phase::message_loop_exited);
+        mbRunMessageLoop();
+        probe.reached(mini::page_probe::Phase::message_loop_exited);
+        running.store(false);
+        probe.attempting(mini::page_probe::Phase::web_view_destroyed);
+        mbDestroyWebView(view);
+        probe.reached(mini::page_probe::Phase::web_view_destroyed);
+        probe.attempting(mini::page_probe::Phase::engine_uninitialized);
+        mbUninit();
+        probe.reached(mini::page_probe::Phase::engine_uninitialized);
+        probe.clean();
+    } catch (const std::exception& ex) {
+        probe.failed();
+        fail(env, ex);
+    }
+}
 
 API jboolean JNICALL NAME(dispatch)(JNIEnv* env, jclass, jint kind, jint x, jint y, jint value, jbyteArray text) try {
     if (!running.load()) return false;

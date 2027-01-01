@@ -162,7 +162,7 @@ def verify(target):
                 if target == "android":
                     edits.extend(Path("android") / name for name in
                                  ("host.cpp", "cookie-channel.inc", "channel-io.inc", "storage-channel.inc",
-                                  "PageService.java", "Pages.java",
+                                  "PageService.java", "Pages.java", "page_probe.hpp",
                                   "UploadSelection.java", "AndroidManifest.xml"))
                 # Also change an unrelated platform's patch on every path.
                 edits.append(Path("ci/android_page_trust.py" if target == "windows" else "ci/windows_keyboard.py"))

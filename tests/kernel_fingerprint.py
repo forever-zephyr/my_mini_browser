@@ -52,6 +52,7 @@ def check_inputs(target):
         "tests/site_data.py": False, "tests/windows_ui.py": False, "tests/windows_storage.py": False,
         "android/AndroidManifest.xml": False, "core/webdav.cpp": False,
         "android/host.cpp": False, "android/PageService.java": False,
+        "android/page_probe.hpp": False,
         "ci/android_page_trust.py": target == "android", "ci/android_teardown.py": target == "android",
         "ci/android-heap.inc": target == "android", "ci/elf_revision.py": not windows,
         "ci/elf_system.py": not windows, "ci/elf-page.cpp": not windows,

@@ -140,6 +140,8 @@ def symbol_evidence(platform, run):
                         ("BlobEntry::read", b"_ZN7content9BlobEntry4readE"),
                         ("StorageNamespace::GetCachedArea", b"_ZN5blink16StorageNamespace13GetCachedAreaE"),
                         ("content::observeStoragePartition", b"_ZN7content23observeStoragePartitionE"),
+                        ("Browser.createPageProbe", b"Java_org_minibrowser_mmb_dev_Browser_createPageProbe"),
+                        ("Browser.readPageProbe", b"Java_org_minibrowser_mmb_dev_Browser_readPageProbe"),
                         ("Browser.shareReadOnly", b"Java_org_minibrowser_mmb_dev_Browser_shareReadOnly"),
                         ("Browser.receiveUpload", b"Java_org_minibrowser_mmb_dev_Browser_receiveUpload"),
                         ("Browser.serveCookies", b"Java_org_minibrowser_mmb_dev_Browser_serveCookies"),
@@ -192,7 +194,8 @@ def android_evidence(binary):
                            "Lorg/minibrowser/mmb/dev/Pages$LeavePlan;", "requestNavigation", "navigationRevision",
                            "Lorg/minibrowser/mmb/dev/Pages$SleepPlan;", "后台标签状态已变化，请重新确认",
                            "confirmForm", "answerForm", "重新提交表单？",
-                           "Restarting page slot ", "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
+                           "Restarting page slot ", "createPageProbe", "readPageProbe", "最后阶段为",
+                           "MiniBrowserFrames", "MiniBrowserHeap", "重试保存",
                            "仍然关闭", "仍然退出", "Test exit ", "Holding retired second page", "Test attachment channel ",
                            "MMBTestFrame", "org/minibrowser/mmb/testime/")
                 parts[member]["markers"] = {text: text.encode("utf-8") in data for text in markers}

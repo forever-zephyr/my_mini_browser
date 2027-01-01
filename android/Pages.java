@@ -72,6 +72,7 @@ final class Pages {
         final long created=SystemClock.elapsedRealtime();
         private Messenger service;
         private IBinder previous;
+        private ParcelFileDescriptor probe;
         boolean bound,ready,dead;
         final Set<CompletableFuture<Boolean>> writes=new HashSet<>();
         final Set<String> storageTopics=new HashSet<>();
@@ -108,6 +109,12 @@ final class Pages {
             pendingKind=first.pendingKind;
         }
         void bind() {
+            int probeFd=Browser.createPageProbe();
+            if (probeFd<0) {
+                failed("页面启动失败","无法创建页面生命周期记录，请重新访问。");
+                return;
+            }
+            probe=ParcelFileDescriptor.adoptFd(probeFd);
             ui.postDelayed(timeout,45000);
             previous=retiring[slot];
             if (previous!=null) {
@@ -139,9 +146,10 @@ final class Pages {
         }
         void expired() {
             String phase=startupPhase();
+            String diagnosis=probeDiagnosis();
             android.util.Log.w("MiniBrowser","Page timeout in slot "+slot+" after "+
-                (SystemClock.elapsedRealtime()-created)+" ms, phase "+phase);
-            failed("页面启动超时",phase+"超时，请重新访问。");
+                (SystemClock.elapsedRealtime()-created)+" ms, phase "+phase+diagnosis);
+            failed("页面启动超时",phase+"超时，请重新访问。"+diagnosis);
         }
         void release() {
             if (reading!=null && reading.request.tab==this) reading.stop(false);
@@ -161,15 +169,48 @@ final class Pages {
             }
             service=null;
             ready=false;
+            if (probe!=null) {
+                try { probe.close(); } catch (IOException ignored) {}
+                probe=null;
+            }
+        }
+        private String probeDiagnosis() {
+            if (probe==null) return "";
+            int[] state=Browser.readPageProbe(probe.getFd());
+            if (state==null || state.length!=4) return "";
+            String phase=probePhase(state[1]);
+            StringBuilder text=new StringBuilder(" 诊断：");
+            if (state[0]>0) text.append("页面 PID ").append(state[0]).append("，");
+            else text.append("页面进程尚未进入原生入口，");
+            text.append("最后阶段为").append(phase);
+            if (state[2]>0) text.append("，失败阶段为").append(probePhase(state[2]));
+            if (state[3]!=0) text.append("，原生引擎已正常退出");
+            return text.append('。').toString();
+        }
+        private String probePhase(int phase) {
+            switch (phase) {
+            case 1: return "宿主创建记录";
+            case 2: return "进入原生启动";
+            case 3: return "映射系统证书";
+            case 4: return "接入网站数据通道";
+            case 5: return "初始化浏览内核";
+            case 6: return "创建网页视图";
+            case 7: return "运行消息循环";
+            case 8: return "退出消息循环";
+            case 9: return "销毁网页视图";
+            case 10: return "卸载浏览内核";
+            default: return "未知阶段";
+            }
         }
         void lost() {
             int index=tabs.indexOf(this);
             if (dead || index<0) return;
+            String diagnosis=probeDiagnosis();
             // The first STATE enables navigation. Never replay a request
             // after that point, even if the reply to a send was lost.
             if (!ready && bound && service!=null && !secondAttempt) {
                 android.util.Log.w("MiniBrowser","Restarting page slot "+slot+" before ready after "+
-                    (SystemClock.elapsedRealtime()-created)+" ms");
+                    (SystemClock.elapsedRealtime()-created)+" ms"+diagnosis);
                 release();
                 Tab next=new Tab(this);
                 tabs.set(index,next);
@@ -179,10 +220,10 @@ final class Pages {
                 return;
             }
             if (!ready && secondAttempt) {
-                failed("页面已退出","浏览内核连续两次启动失败，请重新访问。");
+                failed("页面已退出","浏览内核连续两次启动失败，请重新访问。"+diagnosis);
                 return;
             }
-            failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。");
+            failed("页面已退出","页面进程已退出，请重新访问。未保存的页面内容已丢失。"+diagnosis);
         }
         boolean canRetryStorage() { return ready && !dead && (flags&8)!=0; }
         String storageWarning() {
@@ -226,9 +267,11 @@ final class Pages {
             service=new Messenger(binder);
             Message hello=Message.obtain(null,HELLO);
             hello.replyTo=inbox;
-            try (ParcelFileDescriptor trust=Browser.pageTrust();
+            try (ParcelFileDescriptor pageProbe=probe.dup();
+                 ParcelFileDescriptor trust=Browser.pageTrust();
                  ParcelFileDescriptor cookies=Browser.pageCookies(context);
                  ParcelFileDescriptor storage=Browser.pageStorage(context)) {
+                hello.getData().putParcelable("probe",pageProbe);
                 hello.getData().putParcelable("trust",trust);
                 hello.getData().putParcelable("cookies",cookies);
                 hello.getData().putParcelable("storage",storage);

@@ -2,7 +2,7 @@ name: Android host source checks
 on:
   workflow_dispatch:
   push:
-    paths: ['android/**', 'core/frame.hpp', 'core/picked_files.hpp', 'core/site_files.*', 'core/site_updates.hpp', 'core/cookie_store.inc', 'core/profile.*', 'core/storage_records.hpp', 'ci/android-input.sh', 'tests/android_cookie_channel.cpp', 'tests/android_storage_channel.cpp', 'tests/storage_topics.cpp', 'tests/android_page_frame.cpp', 'tests/picked_files.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
+    paths: ['android/**', 'core/frame.hpp', 'core/picked_files.hpp', 'core/site_files.*', 'core/site_updates.hpp', 'core/cookie_store.inc', 'core/profile.*', 'core/storage_records.hpp', 'ci/android-input.sh', 'tests/android_cookie_channel.cpp', 'tests/android_storage_channel.cpp', 'tests/storage_topics.cpp', 'tests/android_page_frame.cpp', 'tests/page_probe.cpp', 'tests/picked_files.cpp', 'tests/DavCertificateTest.java', 'tests/dav_certificate.sh', '.github/workflows/android-host.yml']
 permissions:
   contents: read
   actions: read
@@ -39,6 +39,9 @@ jobs:
           "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
             tests/storage_topics.cpp -pthread -o topics-check
           if readelf -d topics-check | grep NEEDED; then exit 1; fi
+          "$cc" -std=c++20 -Os -static -fno-emulated-tls -ftls-model=local-exec \
+            tests/page_probe.cpp -o probe-check
+          if readelf -d probe-check | grep NEEDED; then exit 1; fi
       - name: Link both Android page channels with the APK's curl and storage code
         run: |
           set -euo pipefail
@@ -57,6 +60,7 @@ jobs:
             frame-check
             picker-check
             topics-check
+            probe-check
             cookie-check
             storage-check
           retention-days: 1
@@ -71,6 +75,7 @@ jobs:
       - run: chmod +x frame-check && timeout 45 ./frame-check
       - run: chmod +x picker-check && timeout 45 ./picker-check
       - run: chmod +x topics-check && timeout 45 ./topics-check
+      - run: chmod +x probe-check && timeout 45 ./probe-check
       - run: |
           chmod +x cookie-check
           mkdir cookie-profile

@@ -1132,6 +1132,7 @@ def retry_cold_start():
     log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
     victim, = re.findall(r'Test exit PageService before ready pid (\d+)', log)
     assert log.count('Restarting page slot 0 before ready') == 1
+    assert '页面进程尚未进入原生入口，最后阶段为宿主创建记录' in log
     assert log.count('Engine ready in slot 0') == 1 and log.count('Binding page slot 0') == 2
     current = processes()
     assert set(current) == {'host', 'page0'} and current['host'] == host and current['page0'] != victim
@@ -1143,6 +1144,8 @@ def repeated_start_failure(server, initial):
     tap(find('标签页'))
     tap(find('新建标签页'))
     find('连续两次启动失败', 90)
+    find('页面进程尚未进入原生入口')
+    find('最后阶段为宿主创建记录')
     find('重新访问', button=True)
     assert processes() == initial and server.recoveries == 1
     log = adb('logcat', '-d', 'MiniBrowser:I', '*:S')
@@ -1232,6 +1235,8 @@ def recovery(server):
     assert adb('shell', 'pidof', package+':page1') == victim
     adb('shell', 'kill', '-9', victim)
     find('页面已退出', 25)
+    find(f'页面 PID {victim}')
+    find('最后阶段为运行消息循环')
     log = adb('logcat', '-d', '--pid', initial['host'], 'MiniBrowser:I', '*:S')
     assert 'Restarting page slot 1 before ready' not in log.split('Engine ready in slot 1')[-1]
     assert find('android.widget.EditText').get('text') == url
