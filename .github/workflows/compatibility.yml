@@ -48,10 +48,10 @@ jobs:
               .head_branch=="main" and .head_repository.full_name==$repo and
               .event=="workflow_dispatch" and .conclusion=="success" and .head_sha'
           gh run download "$BUILD" -n linux-x64-development
-          if [[ "${{ matrix.suite }}" =~ ^(public|websocket|formhistory|uploads)$ ]]; then
+          if [[ "${{ matrix.suite }}" =~ ^(public|websocket|formhistory|frameforms|uploads)$ ]]; then
             gh run download "$BUILD" -n cli-symbols
           fi
-          if [[ "${{ matrix.suite }}" =~ ^(websocket|formhistory|uploads)$ ]]; then
+          if [[ "${{ matrix.suite }}" =~ ^(websocket|formhistory|frameforms|uploads)$ ]]; then
             # The pre-UPX executable retains unwind information for GDB.
             source=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" --jq .path)
             artifact=page-linux
@@ -99,7 +99,7 @@ jobs:
         if: matrix.suite == 'cookiehistory'
         run: python3 tests/cookie_history.py ./mmb
       - name: Prepare page worker diagnostics
-        if: matrix.suite == 'formhistory' || matrix.suite == 'websocket' || matrix.suite == 'uploads'
+        if: matrix.suite == 'formhistory' || matrix.suite == 'frameforms' || matrix.suite == 'websocket' || matrix.suite == 'uploads'
         run: |
           if ! command -v gdb >/dev/null; then
             sudo apt-get update -qq

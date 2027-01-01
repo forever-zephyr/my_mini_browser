@@ -148,12 +148,19 @@ if __name__ == '__main__':
     for cross in (False, True):
         with site(cross) as (server, url), TemporaryDirectory() as folder:
             server.commands.put('reload')
-            result = subprocess.run([binary, '--config', Path(folder)/'profile.mmb', '--title',
-                                     '--require-landlock', '--allow-ip', '127.0.0.1',
-                                     '--timeout', '18', '--wait-ms', '2500', url],
-                                    env=dict(os.environ, HOME=folder, LANG='C.UTF-8'), cwd=folder,
+            command = [binary, '--config', Path(folder)/'profile.mmb', '--title',
+                       '--require-landlock', '--allow-ip', '127.0.0.1',
+                       '--timeout', '18', '--wait-ms', '2500', url]
+            env = dict(os.environ, HOME=folder, LANG='C.UTF-8')
+            result = subprocess.run(command, env=env, cwd=folder,
                                     text=True, capture_output=True, timeout=25)
             print('CLI embedded form', result.returncode, result.stdout, result.stderr, flush=True)
+            if 'Page worker terminated by signal' in result.stderr and Path('linux-symbols.txt').exists():
+                from realtime import diagnose_linux
+                with site(cross) as (retry, retry_url):
+                    retry.commands.put('reload')
+                    diagnose_linux([*command[:-1], retry_url], folder, env)
+                raise AssertionError('Original embedded form worker crashed')
             assert server.commands.empty() and server.requests == expected(1)
             assert result.returncode == 0 and result.stdout.strip() == 'Order-receipt-1'
             assert 'Form resubmission skipped in non-interactive mode' in result.stderr
