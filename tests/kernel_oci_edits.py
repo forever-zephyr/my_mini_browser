@@ -32,11 +32,12 @@ def check_edit_routing(target, folder, row):
     engine = Path({"windows": "ci/windows_keyboard.py", "linux": "ci/elf_revision.py",
                    "android": "ci/android_page_trust.py"}[target])
 
+    edited_tag = None
     # Exercise one test tag before it exists, with a different ZIP, and
     # finally with the reviewed ZIP. Never touch the original build's tag.
     for scenario in ("missing", "mismatch", "pinned", "discovered", "stale-pin", "compiler",
-                     "engine", "shared", "reverted", "forced"):
-        mode = "rebuild" if scenario == "forced" else "auto"
+                     "engine", "engine-hub", "engine-cached", "shared", "reverted", "forced"):
+        mode = {"forced": "rebuild", "engine-hub": "hub"}.get(scenario, "auto")
         build_tools = {"cc": "next-compiler"} if scenario == "compiler" else tools
         if scenario == "mismatch":
             with TemporaryDirectory() as wrong:
@@ -71,7 +72,7 @@ def check_edit_routing(target, folder, row):
                 for path, data in edits.items():
                     path.write_bytes(data)
                 assert engine_cache.fingerprint(target, tools) == original
-                if scenario in ("engine", "reverted"):
+                if scenario in ("engine", "engine-hub", "engine-cached", "reverted"):
                     # Reverting just the kernel patch should recover the old
                     # link kit even though the host and another port changed.
                     saved = engine.read_bytes()
@@ -84,19 +85,31 @@ def check_edit_routing(target, folder, row):
                     header = edit_shared_limit(target, tools)
                     edits[header] = header.read_bytes()
                 tag = engine_cache.fingerprint(target, build_tools)
-                hit = scenario in ("pinned", "discovered", "stale-pin", "reverted")
-                assert (tag == original) == (scenario not in ("engine", "shared", "compiler"))
+                changed = scenario in ("engine", "engine-hub", "engine-cached", "shared", "compiler")
+                hit = scenario in ("pinned", "discovered", "stale-pin", "engine-cached", "reverted")
+                assert (tag != original) == changed
+                expected_ref = receipts.kit_reference(tag, row["sha256"])
+                if scenario == "engine":
+                    edited_tag = tag
+                if scenario in ("engine-hub", "engine-cached"):
+                    assert tag == edited_tag and expected_ref != ref
+                if scenario == "engine-cached":
+                    # Model an earlier build of the edited source. Only the
+                    # temporary registry sees this test tag. Use identical
+                    # payloads so a digest check alone cannot hide a stale hit.
+                    kernel_store.transfer(expected_ref, folder, {"kernel.zip": "sha256:" + row["sha256"]},
+                                          publish=True)
                 output = root / "selection.txt"
                 rejected = []
 
                 def read_kit(name, destination, expected):
-                    assert name == ref and expected == {"kernel.zip": "sha256:" + row["sha256"]}
+                    assert name == expected_ref and expected == {"kernel.zip": "sha256:" + row["sha256"]}
                     try:
                         # Keep the kit probe out of the baseline call counter.
                         transfer(name, destination, expected)
                     except subprocess.CalledProcessError as error:
                         assert error.cmd[:3] == ["oras", "manifest", "fetch"]
-                        assert error.cmd[-1] == kernel_store.LOCAL + ":" + ref
+                        assert error.cmd[-1] == kernel_store.LOCAL + ":" + expected_ref
                         assert any(reason in error.stderr.lower() for reason in
                                    (b"not found", b"manifest unknown", b"manifest_unknown", b"404")), error.stderr
                         assert not destination.exists()
@@ -110,7 +123,7 @@ def check_edit_routing(target, folder, row):
 
                 # Use fixture compiler identities and receipt lookup results.
                 # No Actions ZIP or original source fallback is permitted.
-                records = [fixture] if scenario in ("discovered", "stale-pin") else []
+                records = [dict(fixture, tag=tag)] if scenario in ("discovered", "stale-pin", "engine-cached") else []
                 with (patch.dict(os.environ, GITHUB_OUTPUT=str(output)),
                       patch.object(receipts, "LOCKS", locks),
                       patch.object(engine_cache, "toolchain", return_value=build_tools),
@@ -133,7 +146,7 @@ def check_edit_routing(target, folder, row):
                     load.assert_not_called()
                 else:
                     load.assert_called_once_with(target, tag, mode)
-                assert kit.call_count == (0 if scenario in ("engine", "shared", "compiler", "forced") else 1)
+                assert kit.call_count == int(hit or scenario in ("missing", "mismatch"))
                 if scenario in ("pinned", "reverted", "forced"):
                     lookup.assert_not_called()
                 else:
