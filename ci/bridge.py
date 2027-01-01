@@ -16,8 +16,13 @@ verify_shards(prepare(root))
 restrict_defaults(root)
 secure_sources(root, windows=True)
 prepare_keyboard(root)
-for index, name in enumerate((*prepare_browser_sources(root), prepare_menu(root), prepare_keys(root),
-                              *prepare_context(root), prepare_picker(root), prepare_links(root))):
+browser_sources = prepare_browser_sources(root)
+initial_navigation = "third_party/blink/renderer/core/frame/web_local_frame_impl.cc"
+if browser_sources[-1] != initial_navigation:
+    raise ValueError("Keep the initial navigation boundary after the stable Windows bridge objects")
+for index, name in enumerate((*browser_sources[:-1], prepare_menu(root), prepare_keys(root),
+                              *prepare_context(root), prepare_picker(root), prepare_links(root),
+                              initial_navigation)):
     project = "mb_platform" if name.startswith("third_party/blink/") else "miniblink108"
     obj = compile_file(("miniblink108/" + project, Path(name)))
     if not obj:
