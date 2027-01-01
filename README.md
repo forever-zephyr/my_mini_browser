@@ -1212,11 +1212,13 @@ Android 从安装版本 6 起在系统选择器返回后单独读取文件。约
 
 刷新订单回执、通过前进或后退回到表单结果时，浏览器可能需要重新发送原来的 POST。Windows 和 Android 会在原生对话框中显示目标网站。选择“取消”会保留当前页面，选择“重新提交”可能再次下单或发布。若只想查看结果，请先取消，再从网站的订单列表或记录页查看。
 
-[页面进程](ci/form-navigation.inc)把请求正文保留在内存中，界面只接收请求编号和网站来源。离开原页面或更换待确认请求后，先前的确认失效。本项目处理 301、302、303 时会把 POST 转成 GET，刷新结果页无需重提。307 和 308 保留 POST 正文，刷新时仍需确认。此处理适用于顶层页面的历史导航及刷新，无法阻止网站自行发起新的提交或脚本请求。
+[页面进程](ci/form-navigation.inc)把请求正文保留在内存中，界面只接收请求编号和网站来源。离开原页面、更换待确认请求或移除对应框架后，先前的确认失效。本项目处理 301、302、303 时会把 POST 转成 GET，刷新结果页无需重提。307 和 308 保留 POST 正文，刷新时仍需确认。此处理适用于顶层页面的历史导航和刷新，也适用于嵌入框架回执页的刷新；无法阻止网站自行发起新的提交或脚本请求。
 
 [回环测试](tests/form_history.py)逐次核对请求方法、表单正文、偏好和页面地址。[Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52814756496) 与 [Android 模拟器的首轮修复验证](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52812397760)覆盖取消、重提、前进后退、重定向及跨站表单。[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52813014126) 在回执脚本请求刷新时只提交一次，标准输出仍为第一次的页面标题，标准错误提示 `Form resubmission skipped in non-interactive mode`。
 
 扩展后的 `suite=formhistory` 在 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817624441) 和 [Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817857270)各核对 42 次页面请求。测试让订单回执在确认框打开后跳转。新文档执行脚本并报告加载完成后，测试再点击原来的“重新提交”。服务器只收到一次对原地址的 POST，新页面的首次访问和刷新均为 GET。[Linux CLI](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817873805) 也通过五种重定向检查，只有保留 POST 的 307 和 308 在脚本刷新时提示已跳过重提。
+
+`suite=frameforms` 使用[同一回环测试](tests/frame_forms.py)让同站和跨站子框架自动提交含中文字段的 POST，再由父页面请求刷新回执。Windows 和 Android 取消时仍显示第一次回执且服务器不收到第二次 POST；明确重提时服务器收到正文完全相同的第二次 POST；确认框打开后移除框架，再点击旧确认不会产生请求。[Linux](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53096934751)、[Android 14 模拟器](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53097616230)和 [Windows](https://github.com/forever-zephyr/my_mini_browser/actions/runs/53099073007)均已通过。Linux 没有交互确认界面，因此保留第一次回执并记录跳过重提。
 
 [Windows 首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817234075)和 [Android 首轮](https://github.com/forever-zephyr/my_mini_browser/actions/runs/52817218049)在等待新页面时超时。测试页原来使用一次跨越刷新的 Fetch 等待通知，后来改为定时检查。新旧测试使用相同的程序，均要求收到新页面的回执后才能点击旧确认框。
 
