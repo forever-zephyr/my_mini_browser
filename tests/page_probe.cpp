@@ -6,6 +6,11 @@
 using namespace mini::page_probe;
 
 int main() {
+#if defined(__ANDROID__) && defined(__aarch64__)
+    // Bionic requires a 64-byte TLS alignment for static ARM64 executables.
+    alignas(64) static thread_local volatile unsigned char tls_alignment = 1;
+    assert(tls_alignment == 1);
+#endif
     Record failed{};
     initialize(&failed);
     Snapshot first{};
