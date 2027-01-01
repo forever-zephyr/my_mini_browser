@@ -52,7 +52,33 @@ def prepare_browser_sources(root, *, gui=True):
     body = setup.replace(marker, marker + early) + cross.removeprefix(b"    ").rstrip()
     path.write_bytes(src[:start] + body + src[end:])
     return (*files, name, prepare_history_controller(root), prepare(root), *prepare_pipe_wait(root),
-            prepare_site_data(root), prepare_cookies(root), prepare_blob_slices(root))
+            prepare_site_data(root), prepare_cookies(root), prepare_blob_slices(root),
+            prepare_initial_navigation(root))
+
+
+def prepare_initial_navigation(root):
+    """Let Blink assign the first network document and its WindowAgent together."""
+    name = "third_party/blink/renderer/core/frame/web_local_frame_impl.cc"
+    path = root / name
+    src = path.read_bytes().replace(b"\r\n", b"\n")
+    old = b"""    LocalDOMWindow* origin_window = GetFrame()->DomWindow();
+    SecurityOrigin* orig = origin_window->GetMutableSecurityOrigin();
+    if (orig->Protocol().empty()) {
+        url::Origin url_origin = url::Origin::Create((GURL)(KURL)(request.Url()));
+        scoped_refptr<SecurityOrigin> new_security_origin = SecurityOrigin::CreateFromUrlOrigin(url_origin);
+""" + b"        \n" + b"""
+        new_security_origin->GrantLoadLocalResources();
+        origin_window->GetSecurityContext().SetSecurityOriginForTesting(nullptr);
+        origin_window->GetSecurityContext().SetSecurityOrigin(new_security_origin);
+    }
+""" + b"    \n"
+    if src.count(old) != 1:
+        raise ValueError("Review the upstream initial navigation origin override")
+    # Mutating the initial empty document makes DocumentLoader reuse its old
+    # WindowAgent for an HTTP document. That agent is absent from the factory's
+    # HTTP map, so a later same-origin frame commit receives a different cluster.
+    path.write_bytes(src.replace(old, b""))
+    return name
 
 
 def prepare_history_controller(root):

@@ -94,11 +94,14 @@ def verify_network(path):
         if not any(" mmbPageVisible " in line and "boundary-1.obj" in line for line in table):
             sys.exit("Missing GUI page visibility bridge")
         print("Page visibility from boundary-1.obj:", path, flush=True)
+    if not any("Load@WebLocalFrameImpl" in line and "boundary-22.obj" in line for line in table):
+        sys.exit(f"Missing initial navigation origin fix in {path}")
+    print("Initial navigation origin fix from boundary-22.obj:", path, flush=True)
 
 
 archives = [f"kernel{i}.lib" for i in range(20)]
 boundary = sorted(str(path) for path in Path(".").glob("boundary-*.obj"))
-if boundary != sorted(f"boundary-{i}.obj" for i in range(22)):
+if boundary != sorted(f"boundary-{i}.obj" for i in range(23)):
     sys.exit("Missing browser boundary objects")
 view_archive, = [a for a in archives if "content/browser/MbWebview.cpp" in Path(a).with_suffix(".txt").read_text()]
 marker = Path(Path(view_archive).stem + ".defaults")
