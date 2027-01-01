@@ -1,4 +1,4 @@
-"""Retain top-level POST history in Blink and defer resubmission until a native answer."""
+"""Retain POST receipts in Blink and defer resubmission until a native answer."""
 from pathlib import Path
 
 
@@ -42,8 +42,8 @@ namespace content {""")
     gate = Path(__file__).with_name("form-navigation.inc").read_text(encoding="ascii")
     start = "void WebLocalFrameClientImpl::BeginNavigation(std::unique_ptr<blink::WebNavigationInfo> info)\n{"
     replace(start, gate + "\n" + start + """
-    if (m_frame->IsOutermostMainFrame()) {
-        invalidateForm();
+    {
+        invalidateForm(m_frame);
         using Load = blink::WebFrameLoadType;
         if ((info->frame_load_type == Load::kReload || info->frame_load_type == Load::kReloadBypassingCache) &&
                 info->url_request.HttpMethod().Utf8() == "POST") {
@@ -54,13 +54,13 @@ namespace content {""")
     replace("    m_frame->UpdateCurrentHistoryItem();", """    m_frame->UpdateCurrentHistoryItem();
     formCommitted(m_frame);""")
     replace("    m_frame->Close(blink::DetachReason::kFrameDeletion);",
-            """    if (m_frame->IsOutermostMainFrame()) invalidateForm();
+            """    invalidateForm(m_frame);
     m_frame->Close(blink::DetachReason::kFrameDeletion);""")
     # Same-document entries have already returned in view_defaults.py. For a
     # POST wait for a real response instead of precommitting a synthetic GET.
     anchor = "    blink::HistoryItem* historyItem = item;\n"
     replace(anchor, anchor + """    if (frame->IsOutermostMainFrame()) {
-        invalidateForm();
+        invalidateForm(frame);
         if (!isSameDocument && !item.HttpBody().IsNull()) {
             auto info = std::make_unique<blink::WebNavigationInfo>();
             info->frame_type = blink::mojom::RequestContextFrameType::kTopLevel;
@@ -113,7 +113,7 @@ void rememberFormHistory(const blink::WebNavigationInfo* info, const blink::WebH
     replace("    navigationParams->url = url;", """    navigationParams->url = url;
     if (form != formLoads().end()) navigationParams->history_item = form->second;
     auto& submitted = m_info->url_request;
-    if (frame->IsOutermostMainFrame() && submitted.HttpMethod().Utf8() == "POST") {
+    if (submitted.HttpMethod().Utf8() == "POST") {
         navigationParams->http_method = submitted.HttpMethod();
         navigationParams->http_body = submitted.HttpBody();
         navigationParams->http_content_type = submitted.HttpHeaderField(blink::WebString::FromASCII("Content-Type"));

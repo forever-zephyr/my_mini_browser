@@ -18,12 +18,16 @@ FormPrompt& formPrompt()
     return *prompt;
 }
 
-void invalidateForm()
+// A top-level navigation replaces the whole page. Sibling frames may
+// navigate independently while a native confirmation is open.
+void invalidateForm(blink::WebLocalFrame* frame)
 {
     auto& state = formPrompt();
     std::unique_ptr<FormDecision> old;
     {
         std::lock_guard guard(state.lock);
+        if (!state.pending || (!frame->IsOutermostMainFrame() &&
+                state.pending->frame != frame->GetLocalFrameToken())) return;
         old = std::move(state.pending);
         state.origin.clear();
     }
@@ -39,8 +43,8 @@ std::deque<int64_t>& firstPartyForms()
 
 void formCommitted(blink::WebLocalFrame* frame)
 {
+    invalidateForm(frame);
     if (!frame->IsOutermostMainFrame()) return;
-    invalidateForm();
     auto item = frame->GetCurrentHistoryItem();
     if (item.IsNull()) return;
     auto& entries = firstPartyForms();
@@ -64,6 +68,8 @@ void deferForm(blink::WebLocalFrame* frame, std::unique_ptr<blink::WebNavigation
     auto& state = formPrompt();
     auto decision = std::make_unique<FormDecision>(FormDecision{frame->GetLocalFrameToken(), std::move(info), item});
     std::lock_guard guard(state.lock);
+    // Never replace another frame's unanswered prompt.
+    if (state.pending) return;
     state.serial = state.serial == INT_MAX ? 1 : state.serial + 1;
     state.origin = std::move(origin);
     state.pending = std::move(decision);
@@ -92,7 +98,7 @@ extern "C" void mmbAnswerForm(int number, bool accept)
         }
         if (!accept) return;
         auto* frame = blink::WebLocalFrame::FromFrameToken(next->frame);
-        if (!frame || !frame->IsOutermostMainFrame()) return;
+        if (!frame) return;
         auto* client = static_cast<WebLocalFrameClientImpl*>(frame->Client());
         if (!client || !client->getNavigationControl()) return;
         beginNavigation(std::move(next->info), client->getNavigationControl(), client->getMbwebviewId(),

@@ -54,9 +54,9 @@ def prepare(root):
 
     frame = root / "content/renderer/WebLocalFrameClientImpl.cpp"
     text = frame.read_bytes()
-    anchor = b"void invalidateForm()\n{"
+    anchor = b"void invalidateForm(blink::WebLocalFrame* frame)\n{"
     if text.count(anchor) != 1:
         raise ValueError("Review top-level navigation invalidation")
     frame.write_bytes(b'extern "C" void mmbInvalidateFiles();\n' +
-                      text.replace(anchor, anchor + b"\n    mmbInvalidateFiles();"))
+                      text.replace(anchor, anchor + b"\n    if (frame->IsOutermostMainFrame()) mmbInvalidateFiles();"))
     return name
