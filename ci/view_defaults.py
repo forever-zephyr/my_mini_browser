@@ -61,23 +61,16 @@ def prepare_initial_navigation(root):
     name = "third_party/blink/renderer/core/frame/web_local_frame_impl.cc"
     path = root / name
     src = path.read_bytes().replace(b"\r\n", b"\n")
-    old = b"""    LocalDOMWindow* origin_window = GetFrame()->DomWindow();
-    SecurityOrigin* orig = origin_window->GetMutableSecurityOrigin();
-    if (orig->Protocol().empty()) {
-        url::Origin url_origin = url::Origin::Create((GURL)(KURL)(request.Url()));
-        scoped_refptr<SecurityOrigin> new_security_origin = SecurityOrigin::CreateFromUrlOrigin(url_origin);
-""" + b"        \n" + b"""
-        new_security_origin->GrantLoadLocalResources();
-        origin_window->GetSecurityContext().SetSecurityOriginForTesting(nullptr);
-        origin_window->GetSecurityContext().SetSecurityOrigin(new_security_origin);
-    }
-""" + b"    \n"
-    if src.count(old) != 1:
+    start = b"    LocalDOMWindow* origin_window = GetFrame()->DomWindow();"
+    end = b"    FrameLoadRequest frame_load_request = FrameLoadRequest("
+    required = (start, b"SetSecurityOriginForTesting(nullptr);",
+                b"SetSecurityOrigin(new_security_origin);", end)
+    if any(src.count(item) != 1 for item in required):
         raise ValueError("Review the upstream initial navigation origin override")
     # Mutating the initial empty document makes DocumentLoader reuse its old
     # WindowAgent for an HTTP document. That agent is absent from the factory's
     # HTTP map, so a later same-origin frame commit receives a different cluster.
-    path.write_bytes(src.replace(old, b""))
+    path.write_bytes(src[:src.index(start)] + src[src.index(end):])
     return name
 
 
